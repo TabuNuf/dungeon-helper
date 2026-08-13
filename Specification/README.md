@@ -1,0 +1,35 @@
+# Weather & Time — Specification
+
+This folder is the living specification for the project: what's built, what's designed but not built yet, and what's still an open question. It's meant to be read before making changes and updated alongside them, not written once and left to drift — see the root `CLAUDE.md` for the rule that keeps that true.
+
+## What the display is for
+
+Worth repeating here because every file in this folder assumes it. The tablet sits in the background of the table and is meant to be *felt*, not read. Success is a player glancing up, noticing the light has gone orange, and saying "we should get moving," not a player studying a readout. So the default answer to "should this be bigger, more prominent, more informative" is no. Ambient wins over legible. The time and date are there for when someone deliberately looks, not to demand attention.
+
+That's also why the forecast is staged the way it is (see `forecast.md`), and why the day/night transition being a hard snap is a real bug and not a cosmetic one (see `display-shell.md`): a snap is the one thing guaranteed to pull every eye at the table to the screen at once.
+
+## How this folder is organized
+
+`ARCHITECTURE.md` is the module system itself: the `GameModule`/`UIModule` contract, the class diagrams, how today's code maps onto it, and how to add or remove a module. Read this first. It's the one file here that shouldn't change often, since it describes the pattern rather than any one feature.
+
+`architecture-class-diagram.mermaid` is the server-side class diagram as a standalone file, same content as embedded in `ARCHITECTURE.md`, kept separate so it can be opened directly in a mermaid viewer.
+
+`regions-and-weather.md` covers the Region data shape, the four starter region templates, and the still-open question of how temperature, wind, and cloud cover should combine into a weather state.
+
+`seasonal-tree.md` covers the seasonal tree's behavior across the year and how it gets built.
+
+`display-shell.md` covers the day/night crossfade and the fullscreen/responsive layout work, including the two root causes already found (a transition on a property CSS can't interpolate, and a `100vh` sizing bug).
+
+`forecast.md` covers the two-stage forecast plan.
+
+`open-questions.md` collects every open question from every file in one place, so there's a single spot to check before assuming something's settled, and a single spot to update when one gets answered.
+
+`build-plan.md` is the sequence: every step from the code as it stands today to the finished architecture, what each one touches, how you know it worked, and which steps are gated on an open question. The other files describe *what* is being built; this one describes *in what order* and *how you'll know*.
+
+`smoke-checklist.md` is the two-minute manual pass to run after every step in the build plan. There's no automated test suite, and most of what matters is visual, so this is the safety net.
+
+## Where to start
+
+`build-plan.md`, step 0. The short version of its ordering: the module refactor first with nothing visibly changing, then the two display fixes (the cut-off bottom and the day/night snap), then regions and the weather axes, then the seasonal tree and the forecast label, then food, encounters, sound, and themes.
+
+Steps 0 through 6 need no decisions from `open-questions.md` at all, so there's a good stretch of work available before anything has to be settled.

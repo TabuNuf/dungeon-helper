@@ -1,0 +1,14 @@
+# Dependencies (restored with `npm install`)
+node_modules/
+
+# macOS
+.DS_Store
+
+# Logs
+npm-debug.log*
+*.log
+
+# Editor / OS cruft
+.vscode/
+.idea/
+*.swp

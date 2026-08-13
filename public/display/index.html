@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Weather &amp; Time</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="scene">
+    <div id="sky"></div>
+    <div id="stars"></div>
+    <div id="celestial"></div>
+    <div id="clouds-layer"></div>
+    <div id="precip-layer"></div>
+    <div id="fog-layer"></div>
+    <div id="flash-layer"></div>
+    <div id="vignette"></div>
+
+    <div id="hud">
+      <div id="clock"><span id="clock-time">--:--</span></div>
+      <div id="date-row">
+        <span id="date-str">-</span>
+        <span id="season-str">-</span>
+      </div>
+      <div id="weather-row">
+        <span id="weather-icon" class="icon"></span>
+        <span id="weather-text">-</span>
+      </div>
+      <div id="connection-status" class="hidden">Reconnecting…</div>
+    </div>
+  </div>
+
+  <script src="/shared/format.js"></script>
+  <script src="display.js"></script>
+</body>
+</html>

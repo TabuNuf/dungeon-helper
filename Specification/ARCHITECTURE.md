@@ -1,0 +1,325 @@
+# Weather & Time — module architecture
+
+## Why this doc exists
+
+Right now `GameState` (`state/gameState.js`) is one class that owns both the clock and the weather engine, and `server.js` has a hardcoded switch statement mapping each incoming message type to a method call on that one object. That works fine for two concerns. It stops working once there are six: food/rations, monster or encounter tracking, sound, seasons, a graphics/theme system, plus the existing clock and weather. Every new feature currently means editing the same shared class, the same switch statement, and the two front-end scripts (`public/gm/gm.js`, `public/display/display.js`), which are themselves single files full of hardcoded DOM lookups.
+
+The fix is to turn `GameState` into a small engine that hosts independent modules, each owning one concern, each shaped the same way. Adding food tracking becomes "write a `FoodModule` and register it," not "go find every file that needs to know about it."
+
+## The module contract
+
+Every module, existing or new, implements the same five members:
+
+```js
+class GameModule {
+  id = 'food'; // used as the key in serialized state and in message routing
+
+  init(ctx) {}                           // called once when the engine starts
+  tick(ctx) {}                           // called ~once/second with the current gameTime
+  handleMessage(action, payload, ctx) {} // e.g. action 'addFood' from a 'food.addFood' message
+  serialize() { return {}; }             // plain data sent to every connected client
+}
+```
+
+`ctx` (an `EngineContext`) is how modules talk to each other without depending on each other's files directly: `ctx.gameTime`, `ctx.emit(event, data)`, `ctx.on(event, handler)`, and `ctx.getModule(id)` for reading (never mutating) another module's public state. That's the mechanism that lets `SoundModule` react to weather changing, or `GraphicsThemeModule` react to a season change, without either one importing the other.
+
+## Server-side class diagram
+
+```mermaid
+classDiagram
+    class GameEngine {
+        -modules Map
+        -EventBus events
+        -ClockModule clock
+        +registerModule(module) void
+        +tick() void
+        +handleMessage(msg) void
+        +serialize() object
+    }
+
+    class EventBus {
+        -listeners Map
+        +on(event, handler) void
+        +emit(event, payload) void
+    }
+
+    class EngineContext {
+        +gameTime number
+        +deltaMs number
+        +emit(event, payload) void
+        +on(event, handler) void
+        +getModule(id) GameModule
+    }
+
+    class GameModule {
+        <<interface>>
+        +id string
+        +init(ctx) void
+        +tick(ctx) void
+        +handleMessage(action, payload, ctx) boolean
+        +serialize() object
+    }
+
+    class ClockModule {
+        -gameTime number
+        -running boolean
+        -speedMultiplier number
+        +jumpMs(ms) void
+        +setGameTime(ms) void
+        +setSpeed(n) void
+        +setRunning(bool) void
+    }
+
+    class SeasonModule {
+        -currentSeason string
+        +deriveFromGameTime(gameTime) string
+    }
+
+    class RegionModule {
+        -regionId string
+        +setRegion(id) void
+        +weatherProfile() object
+        +wildlifeTable() object[]
+        +foodProfile() object
+        +themeId() string
+    }
+
+    class RegionDefinition {
+        <<data file>>
+        +id string
+        +name string
+        +seasonalTemperature object
+        +rainfall object
+        +windProfile object
+        +weatherStates object[]
+        +wildlife object[]
+        +food object
+        +themeId string
+    }
+
+    class WeatherModule {
+        -currentWeather object
+        -temperatureC number
+        -windLevel number
+        -cloudCover number
+        -snowAccumulation number
+        -manualWeatherLock boolean
+        -changesAtGameTime number
+        +setWeather(id, lock) void
+        +releaseWeatherLock() void
+        +forecastPending() boolean
+    }
+
+    class FoodModule {
+        -foodUnits number
+        -consumptionPerGameDay number
+        -forageDifficulty number
+        +addFood(amount) void
+        +setConsumptionRate(n) void
+    }
+
+    class EncounterModule {
+        -threatLevel string
+        -activeEncounters object[]
+        -nextRollAtGameTime number
+        +addEncounter(data) void
+        +resolveEncounter(id) void
+        +setThreatLevel(level) void
+    }
+
+    class SoundModule {
+        -ambientTrackId string
+        -oneShotQueue string[]
+        +setAmbient(trackId) void
+        +queueOneShot(soundId) void
+    }
+
+    class GraphicsThemeModule {
+        -activeThemeId string
+        -followRegion boolean
+        +setTheme(id) void
+    }
+
+    class WebSocketHub {
+        -engine GameEngine
+        -wss WebSocketServer
+        +broadcast() void
+        +onConnection(ws) void
+    }
+
+    GameEngine "1" *-- "many" GameModule : modules
+    GameEngine --> EventBus : uses
+    GameEngine ..> EngineContext : builds per tick and message
+    WebSocketHub --> GameEngine : drives
+
+    GameModule <|.. ClockModule
+    GameModule <|.. SeasonModule
+    GameModule <|.. RegionModule
+    GameModule <|.. WeatherModule
+    GameModule <|.. FoodModule
+    GameModule <|.. EncounterModule
+    GameModule <|.. SoundModule
+    GameModule <|.. GraphicsThemeModule
+
+    RegionModule --> RegionDefinition : loads plain data from regions.js
+
+    WeatherModule ..> RegionModule : reads weather profile and wind profile
+    EncounterModule ..> RegionModule : reads wildlife table
+    FoodModule ..> RegionModule : reads food scarcity
+    GraphicsThemeModule ..> RegionModule : reads themeId
+
+    SeasonModule ..> ClockModule : reads gameTime via ctx
+    WeatherModule ..> SeasonModule : biases the roll on season-changed
+    FoodModule ..> SeasonModule : scales foraging on season-changed
+    FoodModule ..> ClockModule : listens for clock-dayChanged
+    EncounterModule ..> ClockModule : rolls against gameTime
+    SoundModule ..> WeatherModule : reacts to weather-changed
+    SoundModule ..> ClockModule : reacts to clock-dayNightChanged
+    SoundModule ..> EncounterModule : reacts to encounter-added
+    GraphicsThemeModule ..> SeasonModule : reacts to season-changed
+```
+
+(Same diagram as the standalone `architecture-class-diagram.mermaid` file, kept here so the explanation and the picture stay together.)
+
+## Region absorbs climate
+
+The biggest change from the first pass is that "climate" stops being a top-level concept and becomes one field on a bigger one. A **Region** is the answer to "where are the players standing," and everything place-dependent hangs off it: the seasonal temperature ranges, the rainfall likelihood and the weighted weather table (which is what `climates.js` already is today), the wildlife and monster tables the encounter roll draws from, how scarce food and forage are, and a reference to the visual theme the display should skin itself with.
+
+`RegionModule` owns only which region is currently selected and the accessors for reading it. It deliberately holds no simulation of its own — it is a lookup surface that `WeatherModule`, `EncounterModule`, `FoodModule` and `GraphicsThemeModule` read through `ctx.getModule('region')`. That keeps the dependency arrows one-directional: four modules read the region, the region reads nobody. Swapping regions is one `region:changed` event and each module re-reads what it cares about.
+
+The region definitions themselves live in `state/regions.js`, replacing `state/climates.js` and keeping the identical promise: plain data, add an entry, no code changes. The `weatherStates` array inside a region keeps exactly the shape `climates.js` uses now (`id`, `label`, `icon`, `weight`), so the weather roll and the display's icon lookup keep working unchanged during the move. `regions-and-weather.md` has the full object shape and four starter regions.
+
+## What the existing code becomes
+
+The clock half of today's `gameState.js` (`gameTime`, `running`, `speedMultiplier`, `jumpMs`, `setGameTime`, `setSpeed`, `setRunning`, the `tick()` real-time-to-game-time math) becomes `ClockModule`, basically unchanged. The weather half (`currentWeather`, `manualWeatherLock`, `setWeather`, `releaseWeatherLock`, the weighted-pick and scheduling logic) becomes `WeatherModule`. The one piece that does not simply move is `climateId` and `setClimate`: those become `regionId` and `setRegion` on the new `RegionModule`, because picking a place now decides more than the weather. `state/climates.js` grows into `state/regions.js` and keeps doing exactly what it does today — a plain data file the module reads from, with no code changes needed to add a place. That data-file pattern is worth reusing for the new modules too, rather than hardcoding tables inside the module classes.
+
+Season, which today only exists client-side inside `public/shared/format.js` (derived from the month index, used purely for display text), moves into a real `SeasonModule` on the server. That's the one change worth calling out specifically, since you mentioned seasons as their own thing: once it's a server-side module, food consumption can scale with season, encounter frequency can shift in winter, and the display can reskin itself, all by listening for the same `season:changed` event instead of each recomputing season independently.
+
+`server.js`'s switch statement collapses to one line, `engine.handleMessage(msg)`, and the individual `case` bodies move into each module's own `handleMessage`.
+
+## Message and state shape
+
+Two conventions make the "just register a module" promise actually hold:
+
+Message types get namespaced as `moduleId.action` — `region.setRegion`, `weather.setWeather`, `food.addFood`, `encounter.resolve` — instead of the current flat `setClimate`, `setWeather`. `GameEngine.handleMessage` splits on the first `.`, looks up the module by id, and calls `handleMessage(action, payload, ctx)`.
+
+`serialize()` output gets nested by module id instead of flat: `{ time: {...}, region: {...}, weather: {...}, food: {...}, encounters: {...}, sound: {...}, theme: {...} }`. This is a real breaking change to the wire format — `gm.js` and `display.js` currently read `state.currentWeather` directly and would need to read `state.weather.currentWeather` instead. Worth doing once during the refactor, not worth hiding.
+
+## The modules, one by one
+
+**Region.** Holds `regionId` and reads `state/regions.js`. Emits `region:changed`. Everything else place-dependent asks it rather than storing its own copy, which is what stops "add a region" from meaning "edit four files."
+
+**Season.** Derives current season from `ClockModule`'s `gameTime` (the logic already exists in `format.js`, it just moves server-side). State is just `currentSeason`; on change it emits `season:changed` for anything else to react to.
+
+**Weather.** Keeps the weighted roll and the scheduled next change, but reads its table off the region instead of off a climate id, and gains the extra axes — temperature, wind, cloud cover — plus `snowAccumulation`, a slowly-rising and slowly-melting number the display uses to decide how deep the snow pile at the bottom of the screen looks. Accumulation lives here rather than in the display because it is world state, not rendering state: it has to survive a tablet reload and be identical on every connected display. `regions-and-weather.md` lays out the options for how the axes should combine, since that isn't decided yet.
+
+**Food.** Holds `foodUnits` and `consumptionPerGameDay`. `tick()` listens for a `clock:dayChanged` event (new — `ClockModule` would need to emit this when `gameTime` crosses a day boundary) and decrements `foodUnits` accordingly. How easy it is to top that back up by foraging comes from the region's food profile and the current season, so berries in a northern winter are near-impossible and a Mediterranean autumn is generous. Messages: `addFood`, `setConsumptionRate`.
+
+**Monsters arriving (encounters).** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes, reused rather than reinvented. The table it rolls on is the region's `wildlife` list, so what shows up in a coastal region differs from what shows up in the north without any code knowing about either. Messages: `addEncounter`, `resolveEncounter`, `setThreatLevel`.
+
+**Sound.** Mostly reactive rather than ticking: it listens for `weather:changed` and `clock:dayNightChanged` and sets an `ambientTrackId`, plus a `oneShotQueue` for one-off stings (thunderclap off a storm, a howl off a new encounter). Actual audio playback stays client-side, in a `SoundUI` display module — this module only tells the display what to play, it doesn't play anything itself.
+
+**Graphics / areas.** Holds an `activeThemeId` (a named asset pack — "default," "gothic," "high-fantasy," whatever you want to skin). By default it follows the region's `themeId`, and a GM override turns that off, which is why it carries a `followRegion` flag. The display's rendering code reads the theme id to decide which sprite set to draw with, and knows nothing about how the id got chosen.
+
+## The front end needs the same pattern
+
+`gm.js` and `display.js` have the identical problem one layer up: hardcoded `getElementById` calls and hardcoded render logic per feature. The fix mirrors the server side — each module gets a small client-side counterpart implementing `renderGM(container, state, send)` and `renderDisplay(container, state)`, and `gm.js`/`display.js` shrink down to a loop over a registered list of these instead of growing by hand every time.
+
+The client contract adds two members the server one doesn't need: `mount(container)`, which builds whatever DOM the module owns and hands back its own root node, and `destroy()`, which removes it and cancels its timers. Those two are what make the display genuinely disposable. Every visual piece has exactly one parent node it created and one method that takes it away again, so replacing the whole look of the display is deleting a folder of UI modules and writing new ones, with nothing on the server or in the other modules to touch.
+
+The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall, branch snow and the ground pile, covered in `seasonal-tree.md`. `ForecastUI` owns the small corner label, covered in `forecast.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`.
+
+```mermaid
+classDiagram
+    class UIModule {
+        <<interface>>
+        +id string
+        +mount(container) HTMLElement
+        +renderGM(container, state, send) void
+        +renderDisplay(container, state) void
+        +destroy() void
+    }
+
+    class GMPanel {
+        -modules UIModule[]
+        +mount() void
+    }
+
+    class DisplayShell {
+        -modules UIModule[]
+        -root HTMLElement
+        +mount() void
+        +toggleFullscreen() void
+        +onResize() void
+        +replaceModules(list) void
+    }
+
+    class ClockUI
+    class TimeDateOverlayUI {
+        -pinnedCorner string
+    }
+    class SkyUI {
+        -layerA HTMLElement
+        -layerB HTMLElement
+        +crossfadeTo(phase) void
+    }
+    class CelestialUI
+    class WeatherFxUI {
+        +rebuildFor(weatherId, wind) void
+    }
+    class SeasonalTreeUI {
+        -canopy HTMLElement
+        -litter HTMLElement
+        -snowPile HTMLElement
+        +applySeason(season) void
+        +applyWind(level) void
+        +applySnowDepth(depth) void
+    }
+    class ForecastUI {
+        -visible boolean
+    }
+    class RegionUI
+    class FoodUI
+    class EncounterUI
+    class SoundUI
+    class ThemeUI
+
+    UIModule <|.. ClockUI
+    UIModule <|.. TimeDateOverlayUI
+    UIModule <|.. SkyUI
+    UIModule <|.. CelestialUI
+    UIModule <|.. WeatherFxUI
+    UIModule <|.. SeasonalTreeUI
+    UIModule <|.. ForecastUI
+    UIModule <|.. RegionUI
+    UIModule <|.. FoodUI
+    UIModule <|.. EncounterUI
+    UIModule <|.. SoundUI
+    UIModule <|.. ThemeUI
+
+    GMPanel o-- UIModule
+    DisplayShell o-- UIModule
+
+    SeasonalTreeUI ..> WeatherFxUI : shares wind and snow values only via state
+    ForecastUI ..> DisplayShell : pinned corner overlay
+    TimeDateOverlayUI ..> DisplayShell : pinned corner overlay
+```
+
+Note what the display diagram does *not* contain: any arrow pointing back at the server classes. Display modules read the serialized state object and nothing else. That one rule is what makes the "tear the visual layer out and rebuild it badly, then rebuild it again" plan safe.
+
+## Adding a new module, once this is in place
+
+1. Create `modules/foodModule.js` exporting a class that implements the five-method contract above.
+2. If it needs tunable data (ration sizes, per-species consumption, whatever), give it a sibling data file the way `regions.js` sits next to the weather and encounter logic — don't hardcode tables inside the class. If the data is place-dependent, it belongs as a field on the region instead of as its own file.
+3. Register it once, in `server.js`: `engine.registerModule(new FoodModule())`.
+4. Add the matching client pieces, `public/gm/modules/food.js` and `public/display/modules/food.js`, implementing `mount`/`renderGM`/`renderDisplay`/`destroy`, and register them in the same loop `gm.js`/`display.js` already run.
+5. Nothing else changes. No other file needs to know `FoodModule` exists.
+6. Add or update the matching file in `Specification/` as part of the same change — see the root `CLAUDE.md` for when this is required.
+
+Removing one is the same list backwards, and it has to stay that cheap. If deleting a module ever requires editing another module, the boundary has leaked and the fix belongs in the boundary, not in the caller.
+
+## Scope, honestly
+
+This is a real refactor before it's a feature: it touches `gameState.js`, `server.js`, the role `climates.js` plays, and both front-end scripts, and it changes the WebSocket wire format. It's worth doing once, up front, rather than after three or four features have already been bolted onto the current monolith by hand. A reasonable first step is doing the refactor with zero new features — split the existing clock/weather code into `ClockModule` and `WeatherModule` behind this engine, confirm the app behaves identically — then add `RegionModule` as the first genuinely new module, since climate is already half of it and the weather table just moves house.
+
+The rest of the `Specification/` folder picks up from here with the concrete data shapes, the rendering approaches, and the handful of questions that still need your answer before parts of it can be built. Start with `README.md`.

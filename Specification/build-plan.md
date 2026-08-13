@@ -1,0 +1,188 @@
+# Build plan
+
+Part of the Weather & Time specification — see `README.md` for the index. This is the sequence: every step from the code as it stands today to the full module architecture, with what each step touches, how you know it worked, and where a decision is needed before it can start.
+
+Steps are ordered so that each one leaves the app working. Nothing here requires a big-bang rewrite, and no step depends on a later step. Where a step is blocked on an unanswered question from `open-questions.md`, it says so at the top of that step rather than burying it.
+
+## Before anything: how to tell a step worked
+
+There's no test suite today, and most of what matters here is visual, so the honest answer is a manual smoke checklist run after each step. It lives in `smoke-checklist.md` and takes about two minutes: connection and reconnection, the clock and its controls, the weather dropdown and manual lock, the display's sky and effects, and from step 3 onward the boundary check that deleting one UI module breaks nothing else.
+
+Anything with pure logic and no DOM is worth a real test instead, and Node's built-in runner (`node --test`, no dependencies) is enough. The candidates are the weighted weather pick, the season and daylight calculation, the weather reinterpretation pass in step 8, and the snow accumulation math in step 8. These are exactly the pieces where a subtle bug is invisible until it produces nonsense weeks later.
+
+## Step 0 — Baseline
+
+**Goal.** A known-good starting point you can get back to.
+
+**Status: done.** The repo is initialised on `main` with a `.gitignore` (excluding `node_modules/` and `.DS_Store`), the baseline commit holds the code untouched plus the specification, and `origin` points at the Bitbucket remote. The app was verified running: both pages serve, and the WebSocket sends its first state frame on connect with the ten flat top-level keys (`climateId`, `climateName`, `availableClimates`, `weatherOptions`, `currentWeather`, `manualWeatherLock`, `speedMultiplier`, `running`, `gameTime`, `serverNow`) that step 1's `legacySerialize` has to reproduce exactly.
+
+Every step below is worth one commit, so a broken step is one `git revert` away rather than an archaeology problem.
+
+## Phase 1 — The refactor, with nothing visibly changing
+
+Three steps, no new features, no visual difference at the end. This is the phase most likely to get skipped and the one that makes everything after it cheap.
+
+### Step 1 — Engine and the first two modules, old wire format kept
+
+**Goal.** `GameState` is gone, replaced by the engine plus `ClockModule` and `WeatherModule`, without touching a single client file.
+
+**New files.** `engine/eventBus.js`, `engine/engineContext.js`, `engine/gameEngine.js`, `modules/clockModule.js`, `modules/weatherModule.js`.
+
+**What moves where.** `ClockModule` (id `time`) takes `gameTime`, `running`, `speedMultiplier`, `lastRealTick`, and the methods `setSpeed`, `setRunning`, `jumpMs`, `setGameTime`, plus the real-elapsed-to-game-time math in `tick()`. `WeatherModule` (id `weather`) takes `climateId`, `currentWeather`, `manualWeatherLock`, `weatherChangesAtGameTime`, the `weightedPick` helper, `_initWeather`, `_scheduleNextChange`, `_maybeAdvanceWeather`, `setClimate`, `setWeather`, `releaseWeatherLock`. Region doesn't exist yet, so `WeatherModule` keeps `climateId` and reads `state/climates.js` exactly as today; step 7 takes that away again.
+
+One ordering detail that matters: `_maybeAdvanceWeather` currently runs inside `jumpMs` and `setGameTime`, which are moving into a different module than the weather logic. Replace that direct call with `ClockModule` emitting a `clock-timeJumped` event that `WeatherModule` listens for. This is the first real use of the event bus and a good check that it works.
+
+**What stays temporarily.** Two pieces of deliberate scaffolding, both deleted in step 2. First, `server.js` keeps its switch statement but each case now forwards to the engine, for example `setSpeed` calling `engine.handleMessage({ type: 'time.setSpeed', ... })`. Second, a `legacySerialize(engine)` function in `server.js` reassembles the old flat payload (`climateId`, `climateName`, `availableClimates`, `weatherOptions`, `currentWeather`, `manualWeatherLock`, `speedMultiplier`, `running`, `gameTime`, `serverNow`) out of the modules' nested output. Name it exactly that so it's obviously temporary.
+
+**Delete.** `state/gameState.js`, once nothing imports it.
+
+**Done when.** The smoke checklist passes and `git diff --stat` shows zero changes under `public/`. That second condition is the whole point of the step: if the client had to change, something leaked.
+
+### Step 2 — Flip the wire format
+
+**Goal.** State goes over the wire nested by module id, messages are namespaced, and the scaffolding from step 1 is gone.
+
+**Server.** Delete `legacySerialize` and the translating switch. `GameEngine.serialize()` returns `{ time: {...}, weather: {...} }`, and `handleMessage` splits the type on the first `.` and routes to the module.
+
+**Client, `public/gm/gm.js`.** Property paths only: `s.gameTime` becomes `s.time.gameTime`, likewise `running` and `speedMultiplier`; `s.climateId`, `s.availableClimates`, `s.weatherOptions`, `s.currentWeather`, `s.manualWeatherLock` all move under `s.weather`. Outgoing messages become `time.setSpeed`, `time.setRunning`, `time.jumpMs`, `time.setGameTime`, `weather.setClimate`, `weather.setWeather`, `weather.releaseWeatherLock`.
+
+**Client, `public/display/display.js`.** Same treatment: `msg.data.gameTime` becomes `msg.data.time.gameTime` where the interpolation base is captured, `latestState.running` and `latestState.speedMultiplier` move under `time`, and every `latestState.currentWeather` moves under `weather`.
+
+**Done when.** The checklist passes again, and grepping the client for a top-level `state.currentWeather` or `state.gameTime` finds nothing.
+
+### Step 3 — Client module framework
+
+**Goal.** `gm.js` and `display.js` stop being one big file each and become a registration loop, so a visual piece can be added or deleted as one file.
+
+**New structure.** `public/display/modules/` and `public/gm/modules/`, one file per UI module. There's no bundler here and the pages load plain `<script>` tags, so registration is a global list each module pushes itself onto, and script order in `index.html` decides both registration order and DOM stacking order. That's a constraint worth writing in a comment at the top of each `index.html` rather than discovering later.
+
+**What gets extracted from `display.js`.** `SkyUI` (the `#sky` phase class and `#stars`), `CelestialUI` (the sun/moon arc positioning and the obscured-by-weather opacity), `WeatherFxUI` (`buildClouds`, `buildRain`, `buildSnow`, `buildSand`, the flash scheduling, and `applyWeatherEffects` with its `cloudPlans` table), `TimeDateOverlayUI` (the `#hud` contents), and `ConnectionStatusUI`. What stays in `display.js` is the WebSocket connection, the `currentGameTime()` interpolation, the `requestAnimationFrame` loop, and the loop over registered modules.
+
+One thing worth doing while you're here: `describeGameTime` currently runs once per frame in `display.js` and again in `gm.js`. Compute it once in the shell and pass the result into each module's `renderDisplay(state, info)`, so modules don't each recompute it.
+
+**What gets extracted from `gm.js`.** `ClockUI` (the big time readout, pause, speed, the jump buttons, the set-datetime control), `WeatherUI` (the climate dropdown, the weather buttons, the lock badge and auto button), and `ConnectionUI` (the badge and the display URL copy box).
+
+**Done when.** The checklist passes, nothing looks different, and each of `display.js` and `gm.js` is short enough to read in one screen.
+
+**Boundary check, and this is the one that matters.** Comment out one display module's registration line. The page should still run, just missing that piece, with no console errors from other modules. If anything else breaks, the boundary isn't real yet and it's cheaper to fix here than in step 9. Repeat this check at the end of every later phase.
+
+## Phase 2 — The display fixes
+
+Both steps are client-only and independent of everything on the server, which is why they come before the world-model work. This is also the phase where the app visibly gets better for the first time.
+
+### Step 4 — Display shell: the cut-off bottom and fullscreen
+
+**Goal.** Fix the actual reported bug, then add fullscreen.
+
+**The bug, confirmed in the CSS.** `public/display/style.css` line 14 sets `#scene { height: 100vh }`, and `#hud` at line 181 is `position: absolute; bottom: 0` inside it. On a tablet browser `100vh` is the viewport as it would be with the browser chrome hidden, so the bottom of `#scene`, and the HUD sitting on it, is underneath the address bar. Fix it by making `#scene` `position: fixed; inset: 0` (or `height: 100dvh` with a `100%` fallback), which is correct whether or not fullscreen is active.
+
+**The overlay.** `#hud` moves out of the scene's flow to `position: fixed`, bottom-left, with `padding: env(safe-area-inset-*)` so it clears notches and home indicators. This needs `viewport-fit=cover` added to the viewport meta in `public/display/index.html`, which currently reads `width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no`. The full-width dark gradient behind the HUD should shrink to sit behind the corner block rather than spanning the screen, since the readout is no longer full width.
+
+**Fullscreen.** `DisplayShell` listens for `dblclick` on `#scene` and calls `requestFullscreen()` or `exitFullscreen()`, plus a `fullscreenchange` listener so state stays right when the user leaves fullscreen with the keyboard instead.
+
+**Responsiveness.** The existing CSS is mostly `vmin`-based already, so the remaining work is wrapping the larger type sizes in `clamp()` so an unusually wide or tall screen doesn't produce absurd text.
+
+**Test on the real tablet before relying on it.** The Fullscreen API on an arbitrary element is well supported on desktop and Android but has historically not been available on iPhone Safari, with iPad support varying by version. If the target tablet is one of the unsupported ones, the fallback is adding the display to the home screen as a standalone web app, which removes browser chrome entirely. Two minutes now, versus a surprise after the tree is built.
+
+**Done when.** Nothing is cut off at the bottom on the actual tablet, in and out of fullscreen, and double-click toggles reliably.
+
+### Step 5 — Sky crossfade
+
+**Goal.** Day and night stop snapping.
+
+**Why the current CSS doesn't do it.** `style.css` line 21 already declares `transition: background 4s linear` on `#sky`, and lines 26 to 29 give each phase class a different `linear-gradient()`. CSS cannot interpolate between two gradient images, so that transition can never fire. It isn't a missing transition, it's one that can't apply.
+
+**The change.** `SkyUI` renders two stacked full-size layers instead of one. The visible layer holds the current phase class, the hidden one gets the next phase's class, opacity crossfades over several seconds, then the roles swap. The four existing phase classes stay exactly as they are, which matters because the colours are already right. Delete the dead `transition: background` line.
+
+**One honest limitation.** This smooths the transition between phases, but the phases themselves are still four discrete steps chosen from `dayProgress` in `format.js` (dawn below 0.12, dusk above 0.88, day between, night otherwise). It will read as a slow, natural change rather than a snap, which is the goal. Genuinely continuous colour across the whole day is a different job, either registering colour custom properties with `@property` and interpolating those, or defining more phases; leave it unless the four-phase version still looks wrong once you see it moving.
+
+**Done when.** Sitting through a dawn at high clock speed shows a gradual change with no visible jump.
+
+## Phase 3 — The world model
+
+### Step 6 — Season becomes real
+
+**Goal.** Season stops being a client-side display string and becomes server state other modules can react to.
+
+**The wrinkle worth deciding here.** `public/shared/format.js` computes both `getSeason` and `getDaylightWindow`, and the display uses the daylight window for sun and moon positioning. If the server starts computing season too, there are two implementations of the same rule in two languages of the same codebase, which will drift. The clean fix is for the server to be authoritative: `SeasonModule` computes the season, and the daylight window moves server-side with it, both arriving in the serialized state. `format.js` keeps the formatting helpers and stops computing either. That's a small API change to `describeGameTime`, done now while only two callers exist.
+
+**New.** `modules/seasonModule.js`, emitting `season-changed` when it crosses a boundary. `ClockModule` also starts emitting `clock-dayChanged` here, since `FoodModule` needs it later and it belongs to the clock.
+
+**Done when.** The display's season text comes from the server, and jumping the clock across a season boundary emits exactly one `season-changed`.
+
+### Step 7 — Regions
+
+**Goal.** Climate becomes one field on a bigger Region object. Full data shape and the four starter templates are in `regions-and-weather.md`.
+
+**Decision needed first.** Open question 4: is the region a single global GM setting, or does the party travel between regions? If it's a global setting this step is as described. If parties travel, changing region needs to be a transition rather than a jump, and what happens to the weather roll and any accumulated snow needs deciding before the code is written.
+
+**The work.** `state/climates.js` becomes `state/regions.js` with the four templates. `modules/regionModule.js` holds `regionId` and the accessors, emits `region-changed`, and simulates nothing. `WeatherModule` loses `climateId` and `setClimate` and reads its weather table through `ctx.getModule('region')`. The GM panel's climate dropdown becomes a region dropdown, and `weather.setClimate` becomes `region.setRegion`.
+
+**Deliberately not in this step.** Weather behaviour shouldn't change at all. The same weighted roll runs on a table that now lives somewhere else. If the weather feels different afterward, something broke.
+
+**Done when.** Switching region changes the available weather states, and adding a fifth region to `regions.js` requires editing no other file.
+
+### Step 8 — Weather axes and snow accumulation
+
+**Goal.** Temperature, wind, and cloud cover become real values, and cold plus cloudy starts producing snow rather than rain.
+
+**Decision needed first.** Open question 1: models A, B, or C in `regions-and-weather.md`, with C recommended. The size of this step depends entirely on the answer. Open question 3 also lands here, since it decides how the snow pile behaves.
+
+**The work, assuming C.** `WeatherModule` rolls the discrete state as it does now, then rolls temperature within the region's seasonal range and a wind band from the region's `windProfile`, then runs one reinterpretation pass where the axes can override the state. A locked state skips the reinterpretation entirely, which is what keeps the GM's manual control working unchanged. Add `snowAccumulation`, rising while snow falls and falling above freezing, and decide what a multi-day clock jump does to it.
+
+**Serialize** `temperatureC`, `windLevel`, `cloudCover`, and `snowAccumulation`. Nothing consumes wind yet, and that's fine: doing this before the tree means the tree has all three inputs waiting the day it's built.
+
+**Worth a real test.** The reinterpretation table and the accumulation math are pure functions of their inputs, so `node --test` over a handful of cases (cold rain becomes snow, warm snow becomes rain, gale plus snow becomes blizzard, a three-day jump doesn't produce absurd depth) is cheap and catches the bugs that would otherwise show up as weird weather in a session.
+
+**Done when.** Running the clock fast through a northern winter produces snow and through a coastal summer never does, and the GM's manual weather lock still holds.
+
+## Phase 4 — The scenery
+
+### Step 9 — The seasonal tree
+
+**Goal.** The tree from `seasonal-tree.md`, reading season, weather, and wind.
+
+Build it in five passes, each visible on its own, rather than all at once: the SVG trunk and branch silhouette with its named anchor points; the canopy with the `--wind` custom property driving the ruffle; leaf fall in autumn with the litter layer at the bottom; branch snow on the anchors; the ground pile driven by `snowAccumulation`, sitting above the litter so it buries the leaves.
+
+**Done when.** Running a full year at high speed shows leaves arriving, falling, being buried by snow, and the pile melting away, without a reload.
+
+**Boundary check.** The whole tree should be one folder plus its registration line. Deleting both should leave a working display with no tree and no errors.
+
+### Step 10 — The forecast label
+
+**Goal.** The v1 corner label from `forecast.md`.
+
+`WeatherModule` exposes `forecastPending()`, a comparison of `changesAtGameTime` against the current game time and a threshold, and serializes only that boolean. `ForecastUI` is a small fixed-position label in the bottom right. The upcoming weather deliberately never leaves the server, so nobody at the table can read the next state out of dev tools.
+
+**Done when.** The label appears shortly before weather changes and nothing in the serialized state reveals what's coming.
+
+## Phase 5 — The remaining modules
+
+These four are each a server module plus a UI module, each reading tables that regions already provide, and each independent of the others. Order them by what you want at the table first; nothing below blocks anything else.
+
+**Step 11 — Food.** `FoodModule` holding `foodUnits` and `consumptionPerGameDay`, decrementing on `clock-dayChanged`, with foraging difficulty read from the region's food profile and scaled by season. `FoodUI` on the GM panel. Whether the players' display shows food at all is a design choice worth making deliberately, given the display is meant to be ambient.
+
+**Step 12 — Encounters.** `EncounterModule` rolling against the region's `wildlife` table using the same schedule-a-future-roll pattern `WeatherModule` already uses, filtered by season and time of day. GM-facing by default, since a monster appearing on the players' screen before it appears in the fiction would give the game away.
+
+**Step 13 — Sound.** `SoundModule` reacting to `weather-changed` and `clock-dayNightChanged` to set an ambient track, plus a one-shot queue for stings. Playback lives in `SoundUI` on the display, since the server has no audio. Expect browser autoplay policy to require one user gesture on the tablet before any sound plays, which the double-click-to-fullscreen from step 4 conveniently provides.
+
+**Step 14 — Themes.** `GraphicsThemeModule` holding `activeThemeId`, following the region's `themeId` by default with a GM override. This is the step that pays off the "make it look nicer" goal properly, because by then the tree, sky, and weather effects are all separate modules that a theme can restyle.
+
+## Phase 6 — Deferred, and the audit
+
+Forecast v2 (something building in the background rather than a text label) whenever it's wanted. More scenery on the same pattern as the tree.
+
+Before calling the architecture done, run the audit the whole thing is for: delete the tree module and the forecast module, confirm the app runs clean, then add them back. Then add a fifth region and confirm it needs no code change. If either one requires touching a file outside the module in question, the boundary leaked somewhere and that's the real next task.
+
+## Where the decisions gate the work
+
+```mermaid
+flowchart TB
+    Q1["Open question 1 - weather axes model"] --> S8["Step 8 - axes and snow"]
+    Q3["Open question 3 - snow accumulation and melt"] --> S8
+    Q4["Open question 4 - global region or travel"] --> S7["Step 7 - regions"]
+    Q2["Open question 2 - GM control once axes exist"] --> S8
+    S7 --> S8 --> S9["Step 9 - seasonal tree"]
+```
+
+Steps 0 through 6 need no decisions at all, which is most of the refactor and both display fixes. That's roughly half the work available before anything in `open-questions.md` has to be settled, so the answers can wait until you've seen the app running in its new shape.

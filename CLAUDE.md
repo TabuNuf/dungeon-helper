@@ -1,0 +1,13 @@
+# Weather & Time
+
+A local web app for running an atmospheric weather-and-time display during tabletop RPG sessions. See `README.md` for what it does and how to run it, and `Specification/README.md` for the design this project is being built toward, an event-driven module system (`GameModule` on the server, `UIModule` on the client) so features like food, encounters, sound, and the visual/seasonal display can be added or torn out one at a time without touching the rest of the app.
+
+## Keep the spec and the code in sync
+
+Before making a change that alters a module's behavior, its data shape, or a contract between modules (what it reads from another module, what events it emits or listens for, what it sends over the wire), update the corresponding file in `Specification/` as part of that same change, not as a follow-up. `Specification/README.md` indexes which file covers what.
+
+This does not apply to purely mechanical changes that don't change documented behavior: typo fixes, CSS value tweaks, dependency bumps, a one-line bug fix that makes the code match what the spec already says. Don't hold those up for a spec edit.
+
+If the code and the spec disagree on something that isn't a documented open question, that's a bug in one of them. Flag the mismatch rather than silently trusting either side, and fix the one that's wrong before building on top of it.
+
+`Specification/open-questions.md` tracks everything still undecided. If a change resolves one of those questions, move the answer into the relevant spec file and update or remove the entry there.

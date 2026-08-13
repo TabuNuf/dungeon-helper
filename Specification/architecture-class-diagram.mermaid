@@ -1,0 +1,151 @@
+classDiagram
+    class GameEngine {
+        -modules Map
+        -EventBus events
+        +registerModule(module) void
+        +unregisterModule(id) void
+        +tick() void
+        +handleMessage(msg) void
+        +serialize() object
+    }
+
+    class EventBus {
+        -listeners Map
+        +on(event, handler) void
+        +emit(event, payload) void
+    }
+
+    class EngineContext {
+        +gameTime number
+        +deltaMs number
+        +emit(event, payload) void
+        +on(event, handler) void
+        +getModule(id) GameModule
+    }
+
+    class GameModule {
+        <<interface>>
+        +id string
+        +init(ctx) void
+        +tick(ctx) void
+        +handleMessage(action, payload, ctx) boolean
+        +serialize() object
+    }
+
+    class ClockModule {
+        -gameTime number
+        -running boolean
+        -speedMultiplier number
+        +jumpMs(ms) void
+        +setGameTime(ms) void
+        +setSpeed(n) void
+        +setRunning(bool) void
+    }
+
+    class SeasonModule {
+        -currentSeason string
+        +deriveFromGameTime(gameTime) string
+    }
+
+    class RegionModule {
+        -regionId string
+        +setRegion(id) void
+        +weatherProfile() object
+        +wildlifeTable() object[]
+        +foodProfile() object
+        +themeId() string
+    }
+
+    class RegionDefinition {
+        <<data file>>
+        +id string
+        +name string
+        +seasonalTemperature object
+        +rainfall object
+        +windProfile object
+        +weatherStates object[]
+        +wildlife object[]
+        +food object
+        +themeId string
+    }
+
+    class WeatherModule {
+        -currentWeather object
+        -temperatureC number
+        -windLevel number
+        -cloudCover number
+        -snowAccumulation number
+        -manualWeatherLock boolean
+        -changesAtGameTime number
+        +setWeather(id, lock) void
+        +releaseWeatherLock() void
+        +forecastPending() boolean
+    }
+
+    class FoodModule {
+        -foodUnits number
+        -consumptionPerGameDay number
+        -forageDifficulty number
+        +addFood(amount) void
+        +setConsumptionRate(n) void
+    }
+
+    class EncounterModule {
+        -threatLevel string
+        -activeEncounters object[]
+        -nextRollAtGameTime number
+        +addEncounter(data) void
+        +resolveEncounter(id) void
+        +setThreatLevel(level) void
+    }
+
+    class SoundModule {
+        -ambientTrackId string
+        -oneShotQueue string[]
+        +setAmbient(trackId) void
+        +queueOneShot(soundId) void
+    }
+
+    class GraphicsThemeModule {
+        -activeThemeId string
+        -followRegion boolean
+        +setTheme(id) void
+    }
+
+    class WebSocketHub {
+        -engine GameEngine
+        -wss WebSocketServer
+        +broadcast() void
+        +onConnection(ws) void
+    }
+
+    GameEngine "1" *-- "many" GameModule : modules
+    GameEngine --> EventBus : uses
+    GameEngine ..> EngineContext : builds per tick and message
+    WebSocketHub --> GameEngine : drives
+
+    GameModule <|.. ClockModule
+    GameModule <|.. SeasonModule
+    GameModule <|.. RegionModule
+    GameModule <|.. WeatherModule
+    GameModule <|.. FoodModule
+    GameModule <|.. EncounterModule
+    GameModule <|.. SoundModule
+    GameModule <|.. GraphicsThemeModule
+
+    RegionModule --> RegionDefinition : loads plain data from regions.js
+
+    WeatherModule ..> RegionModule : reads weather profile and wind profile
+    EncounterModule ..> RegionModule : reads wildlife table
+    FoodModule ..> RegionModule : reads food scarcity
+    GraphicsThemeModule ..> RegionModule : reads themeId
+
+    SeasonModule ..> ClockModule : reads gameTime via ctx
+    WeatherModule ..> SeasonModule : biases the roll on season-changed
+    FoodModule ..> SeasonModule : scales foraging on season-changed
+    FoodModule ..> ClockModule : listens for clock-dayChanged
+    EncounterModule ..> ClockModule : rolls against gameTime
+    SoundModule ..> WeatherModule : reacts to weather-changed
+    SoundModule ..> ClockModule : reacts to clock-dayNightChanged
+    SoundModule ..> EncounterModule : reacts to encounter-added
+    GraphicsThemeModule ..> SeasonModule : reacts to season-changed
