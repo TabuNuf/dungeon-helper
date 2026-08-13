@@ -4,6 +4,7 @@ const { WebSocketServer } = require('ws');
 const path = require('path');
 const { GameEngine } = require('./engine/gameEngine');
 const { ClockModule } = require('./modules/clockModule');
+const { SeasonModule } = require('./modules/seasonModule');
 const { WeatherModule } = require('./modules/weatherModule');
 
 const PORT = process.env.PORT || 3000;
@@ -14,6 +15,7 @@ const wss = new WebSocketServer({ server });
 
 const engine = new GameEngine();
 engine.registerModule(new ClockModule());
+engine.registerModule(new SeasonModule());
 engine.registerModule(new WeatherModule());
 
 app.use('/gm', express.static(path.join(__dirname, 'public/gm')));

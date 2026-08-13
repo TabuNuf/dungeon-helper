@@ -67,7 +67,7 @@
     renderDisplay(state, info) {
       this.clockTime.textContent = info.timeStr;
       this.dateStr.textContent = info.dateStr;
-      this.seasonStr.textContent = info.season;
+      this.seasonStr.textContent = state.season.season;
       this.weatherIcon.textContent = ICONS[state.weather.currentWeather.icon] || '';
       this.weatherText.textContent = state.weather.currentWeather.label;
     },

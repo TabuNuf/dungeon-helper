@@ -14,12 +14,13 @@ class ClockModule {
     this.speedMultiplier = 30;
     this.running = true;
     this.lastRealTick = Date.now();
+    this.lastDayIndex = Math.floor(this.gameTime / 86400000);
   }
 
   init(ctx) {}
 
   // Advance the simulation based on how much real time has passed since
-  // the last tick, then tell anyone listening (WeatherModule, for now)
+  // the last tick, then tell anyone listening (WeatherModule, SeasonModule)
   // that gameTime moved.
   tick(ctx) {
     const now = Date.now();
@@ -27,7 +28,7 @@ class ClockModule {
     this.lastRealTick = now;
     if (this.running && this.speedMultiplier > 0 && realElapsed > 0) {
       this.gameTime += realElapsed * this.speedMultiplier;
-      ctx.emit('clock-timeJumped', { gameTime: this.gameTime });
+      this._afterTimeChange(ctx);
     }
   }
 
@@ -41,14 +42,29 @@ class ClockModule {
         return true;
       case 'jumpMs':
         this.jumpMs(payload.ms);
-        ctx.emit('clock-timeJumped', { gameTime: this.gameTime });
+        this._afterTimeChange(ctx);
         return true;
       case 'setGameTime':
         this.setGameTime(payload.gameTime);
-        ctx.emit('clock-timeJumped', { gameTime: this.gameTime });
+        this._afterTimeChange(ctx);
         return true;
       default:
         return false;
+    }
+  }
+
+  // Common tail of every gameTime change: tell WeatherModule time moved,
+  // and tell anyone else (FoodModule, eventually) when a UTC calendar day
+  // boundary was crossed. A jump spanning multiple days still emits this
+  // once, not once per day crossed — a listener that cares how many days
+  // passed should compute that itself from the gameTime delta rather than
+  // counting emissions.
+  _afterTimeChange(ctx) {
+    ctx.emit('clock-timeJumped', { gameTime: this.gameTime });
+    const dayIndex = Math.floor(this.gameTime / 86400000);
+    if (dayIndex !== this.lastDayIndex) {
+      this.lastDayIndex = dayIndex;
+      ctx.emit('clock-dayChanged', { gameTime: this.gameTime });
     }
   }
 

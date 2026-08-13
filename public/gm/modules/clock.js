@@ -112,9 +112,9 @@
       this.send = send;
       this.lastRunning = state.time.running;
 
-      const info = window.WT.describeGameTime(state.time.gameTime);
+      const info = window.WT.describeGameTime(state.time.gameTime, state.season.daylightWindow);
       this.bigTime.textContent = info.timeStr;
-      this.bigDate.textContent = `${info.dateStr} · ${info.season}`;
+      this.bigDate.textContent = `${info.dateStr} · ${state.season.season}`;
 
       this.pauseBtn.textContent = state.time.running ? 'Pause' : 'Resume';
       this.pauseBtn.classList.toggle('running', state.time.running);
