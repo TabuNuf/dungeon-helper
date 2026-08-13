@@ -8,6 +8,7 @@ const { SeasonModule } = require('./modules/seasonModule');
 const { RegionModule } = require('./modules/regionModule');
 const { WeatherModule } = require('./modules/weatherModule');
 const { FoodModule } = require('./modules/foodModule');
+const { EncounterModule } = require('./modules/encounterModule');
 
 const PORT = process.env.PORT || 3000;
 
@@ -21,6 +22,7 @@ engine.registerModule(new SeasonModule());
 engine.registerModule(new RegionModule());
 engine.registerModule(new WeatherModule());
 engine.registerModule(new FoodModule());
+engine.registerModule(new EncounterModule());
 
 app.use('/gm', express.static(path.join(__dirname, 'public/gm')));
 app.use('/display', express.static(path.join(__dirname, 'public/display')));

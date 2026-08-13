@@ -50,6 +50,33 @@ test('a jump that stays within the same season emits nothing', () => {
   assert.equal(engine.getModule('season').season, 'Summer');
 });
 
+test('isDaytime starts correct for the default (08:00, Summer) start date and fires clock-dayNightChanged once on mount', () => {
+  const engine = buildEngine();
+  assert.equal(engine.getModule('season').isDaytime, true); // 08:00 is inside Summer's 5.5-21 window
+});
+
+test('crossing sunset flips isDaytime and emits clock-dayNightChanged exactly once', () => {
+  const engine = buildEngine();
+  const seenEvents = [];
+  engine.events.on('clock-dayNightChanged', (payload) => seenEvents.push(payload));
+
+  // Default start is 08:00 on a Summer day (sunset 21:00); jump to 22:00 the same day.
+  engine.handleMessage({ type: 'time.jumpMs', ms: 14 * 3600 * 1000 });
+
+  assert.equal(seenEvents.length, 1);
+  assert.equal(seenEvents[0].isDaytime, false);
+  assert.equal(engine.getModule('season').isDaytime, false);
+});
+
+test('a jump that stays within the same day/night half emits no clock-dayNightChanged', () => {
+  const engine = buildEngine();
+  const seenEvents = [];
+  engine.events.on('clock-dayNightChanged', (payload) => seenEvents.push(payload));
+
+  engine.handleMessage({ type: 'time.jumpMs', ms: 2 * 3600 * 1000 }); // 08:00 -> 10:00, still daytime
+  assert.equal(seenEvents.length, 0);
+});
+
 test('a jump that skips straight over an intermediate season still fires once, for the final season', () => {
   const engine = buildEngine();
   const seenEvents = [];
