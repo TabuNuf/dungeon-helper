@@ -72,5 +72,21 @@
     };
   }
 
-  window.WT = { describeGameTime, MONTH_NAMES };
+  // Client module registry (build-plan step 3). Each UI module's <script>
+  // tag calls WT.registerDisplayModule / WT.registerGMModule on itself as
+  // it loads, so script order in index.html decides both registration
+  // order and DOM stacking order. display.js / gm.js are the only code
+  // that reads these arrays; see their file comments for the UIModule
+  // contract each entry is expected to implement.
+  const displayModules = [];
+  const gmModules = [];
+
+  window.WT = {
+    describeGameTime,
+    MONTH_NAMES,
+    displayModules,
+    gmModules,
+    registerDisplayModule(mod) { displayModules.push(mod); },
+    registerGMModule(mod) { gmModules.push(mod); }
+  };
 })();

@@ -7,31 +7,20 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="scene">
-    <div id="sky"></div>
-    <div id="stars"></div>
-    <div id="celestial"></div>
-    <div id="clouds-layer"></div>
-    <div id="precip-layer"></div>
-    <div id="fog-layer"></div>
-    <div id="flash-layer"></div>
-    <div id="vignette"></div>
-
-    <div id="hud">
-      <div id="clock"><span id="clock-time">--:--</span></div>
-      <div id="date-row">
-        <span id="date-str">-</span>
-        <span id="season-str">-</span>
-      </div>
-      <div id="weather-row">
-        <span id="weather-icon" class="icon"></span>
-        <span id="weather-text">-</span>
-      </div>
-      <div id="connection-status" class="hidden">Reconnecting…</div>
-    </div>
-  </div>
+  <!--
+    #scene is the only fixed markup left. Every visual piece below is a
+    UI module that mounts its own DOM into it at load time; script order
+    here decides both registration order and DOM stacking order (see
+    Specification/build-plan.md step 3).
+  -->
+  <div id="scene"></div>
 
   <script src="/shared/format.js"></script>
+  <script src="modules/sky.js"></script>
+  <script src="modules/celestial.js"></script>
+  <script src="modules/weatherFx.js"></script>
+  <script src="modules/timeDateOverlay.js"></script>
+  <script src="modules/connectionStatus.js"></script>
   <script src="display.js"></script>
 </body>
 </html>

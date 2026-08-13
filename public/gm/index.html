@@ -9,84 +9,20 @@
 <body>
   <header>
     <h1>Weather &amp; Time <span class="sub">GM Control</span></h1>
-    <div id="conn-badge" class="badge offline">connecting…</div>
+    <div id="header-badge-slot"></div>
   </header>
 
-  <main>
-    <section class="panel" id="clock-panel">
-      <h2>Session Clock</h2>
-      <div class="readout">
-        <div id="big-time">--:--</div>
-        <div id="big-date">-</div>
-      </div>
-
-      <div class="row">
-        <button id="pause-btn" class="toggle-btn">Pause</button>
-        <label class="speed-label">
-          1 real minute =
-          <input type="number" id="speed-input" min="0" step="1" value="30" />
-          game minutes
-        </label>
-      </div>
-
-      <div class="row jump-row">
-        <span class="row-label">Jump forward:</span>
-        <button data-jump-hours="1">+1 hr</button>
-        <button data-jump-hours="6">+6 hrs</button>
-        <button data-jump-hours="12">+12 hrs</button>
-        <button data-jump-hours="24">+1 day</button>
-        <button data-jump-hours="240">+10 days</button>
-      </div>
-
-      <div class="row custom-jump-row">
-        <span class="row-label">Custom:</span>
-        <input type="number" id="custom-jump-value" min="0" step="1" value="1" />
-        <select id="custom-jump-unit">
-          <option value="hours">hours</option>
-          <option value="days">days</option>
-        </select>
-        <button id="custom-jump-btn">Jump</button>
-      </div>
-
-      <div class="row set-time-row">
-        <span class="row-label">Set exact time:</span>
-        <input type="datetime-local" id="set-datetime" />
-        <button id="set-datetime-btn">Set</button>
-      </div>
-    </section>
-
-    <section class="panel" id="weather-panel">
-      <h2>Climate &amp; Weather</h2>
-      <div class="row">
-        <label>Climate:
-          <select id="climate-select"></select>
-        </label>
-      </div>
-
-      <div class="row">
-        <span class="row-label">Current weather:</span>
-        <span id="current-weather-label">-</span>
-        <span id="lock-badge" class="badge locked hidden">manually set</span>
-      </div>
-
-      <div class="row">
-        <button id="auto-btn" class="hidden">Let it change automatically again</button>
-      </div>
-
-      <div id="weather-options" class="weather-grid"></div>
-    </section>
-
-    <section class="panel" id="display-panel">
-      <h2>Tablet Display</h2>
-      <p>Open this address in the tablet's browser, on the same network:</p>
-      <div class="row">
-        <input type="text" id="display-url" readonly />
-        <button id="copy-url-btn">Copy</button>
-      </div>
-    </section>
-  </main>
+  <!--
+    #gm-panels is the only fixed content container. Each UI module
+    appends its own <section class="panel"> into it at load time, in
+    script order, which is also grid layout order.
+  -->
+  <main id="gm-panels"></main>
 
   <script src="/shared/format.js"></script>
+  <script src="modules/clock.js"></script>
+  <script src="modules/weather.js"></script>
+  <script src="modules/connection.js"></script>
   <script src="gm.js"></script>
 </body>
 </html>
