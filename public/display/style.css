@@ -183,6 +183,103 @@ html, body {
   transition: opacity 0.15s ease-out;
 }
 
+/* SeasonalTreeUI (build-plan step 9). Sits in the bottom-right corner,
+   opposite the HUD, z-indexed above the celestial body (2) but below the
+   weather effects layer (3) so rain/snow visibly falls in front of it.
+   --wind (0 to 1) is set on the root by the module and read by the leaf
+   ruffle animation for both amplitude and speed. */
+#seasonal-tree {
+  position: absolute;
+  right: 1vmin;
+  bottom: 0;
+  width: 30vmin;
+  height: 58vmin;
+  z-index: 2;
+  pointer-events: none;
+  --wind: 0.12;
+}
+
+.tree-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tree-trunk, .tree-branch {
+  fill: none;
+  stroke: #3b2a1a;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+.tree-trunk { stroke-width: 2.4; }
+
+#tree-canopy, #tree-litter, #tree-branch-snow {
+  position: absolute;
+  inset: 0;
+}
+#tree-litter { z-index: 0; }
+#tree-canopy { z-index: 1; }
+#tree-branch-snow { z-index: 1; }
+
+.leaf {
+  position: absolute;
+  width: 3.2vmin;
+  height: 3.2vmin;
+  margin: -1.6vmin 0 0 -1.6vmin;
+  border-radius: 60% 40% 55% 45%;
+  background: var(--leaf-color, #3f8f34);
+  transform-origin: 50% 100%;
+  animation: tree-ruffle 2.6s ease-in-out infinite alternate;
+  animation-duration: calc(2.6s - var(--wind, 0.12) * 1.8s);
+}
+.leaf.falling {
+  animation: tree-leaf-fall 1.4s ease-in forwards;
+}
+@keyframes tree-ruffle {
+  from { transform: rotate(calc(-3deg - var(--wind, 0.12) * 6deg)); }
+  to   { transform: rotate(calc(3deg + var(--wind, 0.12) * 6deg)); }
+}
+@keyframes tree-leaf-fall {
+  from { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  to   { transform: translate(var(--fall-x, 4vmin), var(--fall-y, 45vmin)) rotate(var(--fall-rot, 200deg)); opacity: 0.85; }
+}
+
+.litter-leaf {
+  position: absolute;
+  bottom: 0;
+  width: 2.6vmin;
+  height: 2.6vmin;
+  margin-left: -1.3vmin;
+  border-radius: 60% 40% 55% 45%;
+  background: var(--leaf-color, #a8622f);
+  opacity: 0.9;
+}
+
+.branch-snow {
+  position: absolute;
+  width: 3.6vmin;
+  height: 2vmin;
+  margin: -1vmin 0 0 -1.8vmin;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.4);
+  transition: opacity 2.5s ease, transform 2.5s ease;
+}
+
+#tree-ground-pile {
+  position: absolute;
+  left: -1vmin;
+  right: -1vmin;
+  bottom: 0;
+  height: 0;
+  z-index: 2;
+  background: linear-gradient(to bottom, #fbfdff, #e9eef3);
+  border-radius: 50% 50% 0 0 / 45% 45% 0 0;
+  box-shadow: 0 -0.4vmin 1.2vmin rgba(255, 255, 255, 0.45);
+  transition: height 3s ease;
+}
+
 #vignette {
   position: absolute;
   inset: 0;
