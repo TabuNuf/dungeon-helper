@@ -5,6 +5,7 @@ const path = require('path');
 const { GameEngine } = require('./engine/gameEngine');
 const { ClockModule } = require('./modules/clockModule');
 const { SeasonModule } = require('./modules/seasonModule');
+const { RegionModule } = require('./modules/regionModule');
 const { WeatherModule } = require('./modules/weatherModule');
 
 const PORT = process.env.PORT || 3000;
@@ -16,6 +17,7 @@ const wss = new WebSocketServer({ server });
 const engine = new GameEngine();
 engine.registerModule(new ClockModule());
 engine.registerModule(new SeasonModule());
+engine.registerModule(new RegionModule());
 engine.registerModule(new WeatherModule());
 
 app.use('/gm', express.static(path.join(__dirname, 'public/gm')));
@@ -49,7 +51,7 @@ wss.on('connection', (ws) => {
       return;
     }
     // msg.type is namespaced 'moduleId.action' (e.g. 'time.setSpeed',
-    // 'weather.setClimate'); the engine routes it to the right module.
+    // 'region.setRegion'); the engine routes it to the right module.
     engine.handleMessage(msg);
     broadcast();
   });

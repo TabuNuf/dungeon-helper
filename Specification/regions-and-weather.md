@@ -4,6 +4,8 @@ Part of the Weather & Time specification — see `README.md` for the index.
 
 ## Regions
 
+**Region is a single global GM setting for the whole table (open question 4, answered).** Switching it is instant and re-rolls weather fresh against the new table, exactly like switching climate used to. There's no travel/transition model — no re-roll delay, no species change animation, no carrying the snow pile across regions. If the party ever needs to travel between regions over multiple sessions, that's a new decision to make later, not one baked in here.
+
 A region answers "where are the players," and everything that varies by place hangs off it. It replaces `state/climates.js` with `state/regions.js`, and keeps the same promise: it's plain data, you add an entry, nothing else changes.
 
 The `weatherStates` array inside a region is byte-for-byte the shape `climates.js` uses today, so the weighted-pick logic and the display's icon table keep working through the move. Everything else on the object is new.

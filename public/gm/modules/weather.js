@@ -1,25 +1,28 @@
-// WeatherUI — the climate dropdown, the weather-option buttons, the lock
-// badge, and the auto (release-lock) button.
+// WeatherUI — the region dropdown, the weather-option buttons, the lock
+// badge, and the auto (release-lock) button. The dropdown and the option
+// buttons now read from state.region (the menu of what's possible here);
+// the current pick and lock status still come from state.weather (what
+// actually got rolled).
 (function () {
   const WeatherUI = {
     id: 'weather',
     send: null,
-    climateSelect: null,
+    regionSelect: null,
     currentWeatherLabel: null,
     lockBadge: null,
     autoBtn: null,
     weatherOptions: null,
-    lastClimateId: null,
+    lastRegionId: null,
 
     mount(container) {
       const section = document.createElement('section');
       section.className = 'panel';
       section.id = 'weather-panel';
       section.innerHTML = `
-        <h2>Climate &amp; Weather</h2>
+        <h2>Region &amp; Weather</h2>
         <div class="row">
-          <label>Climate:
-            <select id="climate-select"></select>
+          <label>Region:
+            <select id="region-select"></select>
           </label>
         </div>
         <div class="row">
@@ -34,15 +37,15 @@
       `;
       container.appendChild(section);
 
-      this.climateSelect = section.querySelector('#climate-select');
+      this.regionSelect = section.querySelector('#region-select');
       this.currentWeatherLabel = section.querySelector('#current-weather-label');
       this.lockBadge = section.querySelector('#lock-badge');
       this.autoBtn = section.querySelector('#auto-btn');
       this.weatherOptions = section.querySelector('#weather-options');
 
-      this.climateSelect.addEventListener('change', () => {
+      this.regionSelect.addEventListener('change', () => {
         if (!this.send) return;
-        this.send({ type: 'weather.setClimate', climateId: this.climateSelect.value });
+        this.send({ type: 'region.setRegion', regionId: this.regionSelect.value });
       });
 
       this.autoBtn.addEventListener('click', () => {
@@ -54,20 +57,20 @@
       return section;
     },
 
-    rebuildClimateSelect(state) {
-      this.climateSelect.innerHTML = '';
-      state.weather.availableClimates.forEach((c) => {
+    rebuildRegionSelect(state) {
+      this.regionSelect.innerHTML = '';
+      state.region.availableRegions.forEach((r) => {
         const opt = document.createElement('option');
-        opt.value = c.id;
-        opt.textContent = c.name;
-        this.climateSelect.appendChild(opt);
+        opt.value = r.id;
+        opt.textContent = r.name;
+        this.regionSelect.appendChild(opt);
       });
-      this.climateSelect.value = state.weather.climateId;
+      this.regionSelect.value = state.region.regionId;
     },
 
     rebuildWeatherOptions(state) {
       this.weatherOptions.innerHTML = '';
-      state.weather.weatherOptions.forEach((w) => {
+      state.region.weatherOptions.forEach((w) => {
         const btn = document.createElement('button');
         btn.textContent = w.label;
         btn.dataset.weatherId = w.id;
@@ -82,9 +85,9 @@
     renderGM(state, send) {
       this.send = send;
 
-      if (state.weather.climateId !== this.lastClimateId) {
-        this.lastClimateId = state.weather.climateId;
-        this.rebuildClimateSelect(state);
+      if (state.region.regionId !== this.lastRegionId) {
+        this.lastRegionId = state.region.regionId;
+        this.rebuildRegionSelect(state);
         this.rebuildWeatherOptions(state);
       }
 
@@ -99,7 +102,7 @@
 
     destroy() {
       if (this.root) this.root.remove();
-      this.root = this.climateSelect = this.currentWeatherLabel = null;
+      this.root = this.regionSelect = this.currentWeatherLabel = null;
       this.lockBadge = this.autoBtn = this.weatherOptions = null;
       this.send = null;
     }
