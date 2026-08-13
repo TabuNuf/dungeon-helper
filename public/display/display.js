@@ -18,6 +18,23 @@
   const modules = window.WT.displayModules;
   modules.forEach((mod) => mod.mount(scene));
 
+  // Fullscreen, YouTube-style: double-click anywhere on the scene toggles
+  // it. Owned by the shell (DisplayShell), not by any content module,
+  // since it's about the viewport itself rather than anything drawn in
+  // it. The fullscreenchange listener keeps things honest if the user
+  // leaves fullscreen with the keyboard/gesture instead of a second
+  // double-click.
+  scene.addEventListener('dblclick', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else if (scene.requestFullscreen) {
+      scene.requestFullscreen().catch(() => {});
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    scene.classList.toggle('is-fullscreen', !!document.fullscreenElement);
+  });
+
   let latestState = null;
   let baseGameTime = 0;
   let baseReceivedAt = 0;
