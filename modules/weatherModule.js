@@ -1,4 +1,10 @@
-const { climates } = require('./climates');
+// The weather half of what used to be GameState. Still keyed by climateId
+// and reading state/climates.js directly — step 7 replaces both with
+// Region. The one structural change from the original is how it learns
+// time has passed: it listens for ClockModule's 'clock-timeJumped' event
+// instead of being called directly, since the two now live in separate
+// modules.
+const { climates } = require('../state/climates');
 
 // Pick a weather state at random, weighted by its "weight" value. If
 // excludeId is given, that state is skipped when possible so the weather
@@ -15,102 +21,88 @@ function weightedPick(states, excludeId) {
   return useList[useList.length - 1];
 }
 
-const DEFAULT_START_GAME_TIME = new Date('1372-08-10T08:00:00Z').getTime();
+class WeatherModule {
+  id = 'weather';
 
-class GameState {
   constructor() {
     this.climateId = 'temperate';
-    // speedMultiplier = how many game-seconds pass per real second.
-    // 30 means "1 real minute = 30 game minutes".
-    this.speedMultiplier = 30;
-    this.running = true;
-    this.gameTime = DEFAULT_START_GAME_TIME;
-    this.lastRealTick = Date.now();
     this.currentWeather = null;
     this.weatherChangesAtGameTime = 0;
     this.manualWeatherLock = false;
-    this._initWeather();
+  }
+
+  init(ctx) {
+    ctx.on('clock-timeJumped', () => this._maybeAdvanceWeather(ctx));
+    this._initWeather(ctx);
+  }
+
+  tick(ctx) {}
+
+  handleMessage(action, payload, ctx) {
+    switch (action) {
+      case 'setClimate':
+        this.setClimate(payload.climateId, ctx);
+        return true;
+      case 'setWeather':
+        this.setWeather(payload.weatherId, true, ctx);
+        return true;
+      case 'releaseWeatherLock':
+        this.releaseWeatherLock(ctx);
+        return true;
+      default:
+        return false;
+    }
   }
 
   _climate() {
     return climates[this.climateId];
   }
 
-  _initWeather() {
+  _initWeather(ctx) {
     const climate = this._climate();
     this.currentWeather = weightedPick(climate.weatherStates);
-    this._scheduleNextChange();
+    this._scheduleNextChange(ctx.gameTime);
   }
 
-  _scheduleNextChange() {
+  _scheduleNextChange(gameTime) {
     const climate = this._climate();
     const hours =
       climate.minDurationHours +
       Math.random() * (climate.maxDurationHours - climate.minDurationHours);
-    this.weatherChangesAtGameTime = this.gameTime + hours * 3600 * 1000;
+    this.weatherChangesAtGameTime = gameTime + hours * 3600 * 1000;
   }
 
-  _maybeAdvanceWeather() {
+  _maybeAdvanceWeather(ctx) {
     if (this.manualWeatherLock) return;
-    if (this.gameTime >= this.weatherChangesAtGameTime) {
+    const gameTime = ctx.gameTime;
+    if (gameTime >= this.weatherChangesAtGameTime) {
       const climate = this._climate();
       this.currentWeather = weightedPick(climate.weatherStates, this.currentWeather.id);
-      this._scheduleNextChange();
+      this._scheduleNextChange(gameTime);
     }
   }
 
-  setClimate(climateId) {
+  setClimate(climateId, ctx) {
     if (!climates[climateId] || climateId === this.climateId) return;
     this.climateId = climateId;
     this.manualWeatherLock = false;
-    this._initWeather();
+    this._initWeather(ctx);
   }
 
   // lock=true means the engine will not auto-roll a new weather until the
   // GM changes climate or explicitly releases the lock.
-  setWeather(weatherId, lock = true) {
+  setWeather(weatherId, lock, ctx) {
     const climate = this._climate();
     const state = climate.weatherStates.find((s) => s.id === weatherId);
     if (!state) return;
     this.currentWeather = state;
     this.manualWeatherLock = lock;
-    this._scheduleNextChange();
+    this._scheduleNextChange(ctx.gameTime);
   }
 
-  releaseWeatherLock() {
+  releaseWeatherLock(ctx) {
     this.manualWeatherLock = false;
-    this._scheduleNextChange();
-  }
-
-  setSpeed(multiplier) {
-    const n = Number(multiplier);
-    if (Number.isFinite(n) && n >= 0) this.speedMultiplier = n;
-  }
-
-  setRunning(running) {
-    this.running = !!running;
-  }
-
-  jumpMs(ms) {
-    this.gameTime += ms;
-    this._maybeAdvanceWeather();
-  }
-
-  setGameTime(ms) {
-    this.gameTime = ms;
-    this._maybeAdvanceWeather();
-  }
-
-  // Advance the simulation based on how much real time has passed.
-  // Call this roughly once a second from a server-side interval.
-  tick() {
-    const now = Date.now();
-    const realElapsed = now - this.lastRealTick;
-    this.lastRealTick = now;
-    if (this.running && this.speedMultiplier > 0) {
-      this.gameTime += realElapsed * this.speedMultiplier;
-      this._maybeAdvanceWeather();
-    }
+    this._scheduleNextChange(ctx.gameTime);
   }
 
   serialize() {
@@ -125,13 +117,9 @@ class GameState {
         icon: s.icon
       })),
       currentWeather: this.currentWeather,
-      manualWeatherLock: this.manualWeatherLock,
-      speedMultiplier: this.speedMultiplier,
-      running: this.running,
-      gameTime: this.gameTime,
-      serverNow: Date.now()
+      manualWeatherLock: this.manualWeatherLock
     };
   }
 }
 
-module.exports = { GameState };
+module.exports = { WeatherModule };
