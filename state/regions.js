@@ -199,6 +199,63 @@ const regions = {
       staples: ['grain', 'vegetables', 'game'],
       seasonalAbundance: { Winter: 0.4, Spring: 0.9, Summer: 1.0, Autumn: 0.9 }
     }
+  },
+
+  // Fifth region, added as the Phase 6 audit in build-plan.md: confirm
+  // adding one requires editing no file other than this one. Warm
+  // year-round with a wet-season swing rather than a temperature swing
+  // (the monsoon bias below), no snow at all, and the wettest region of
+  // the five.
+  'tropical-basin': {
+    id: 'tropical-basin',
+    name: 'The Tropical Basin',
+    themeId: 'tropical-jungle',
+
+    minDurationHours: 3,
+    maxDurationHours: 14,
+
+    // Little seasonal temperature swing -- always warm, never cold.
+    seasonalTemperature: {
+      Winter: { min: 18, max: 27 },
+      Spring: { min: 21, max: 30 },
+      Summer: { min: 24, max: 34 },
+      Autumn: { min: 20, max: 29 }
+    },
+
+    windProfile: { calm: 5, breezy: 4, strong: 2, gale: 1 },
+
+    // The monsoon: rain is likely year-round, and much more likely in
+    // Summer than the other three regions ever see.
+    rainfall: {
+      baseChance: 0.6,
+      seasonBias: { Winter: 0.7, Spring: 1.0, Summer: 1.3, Autumn: 1.1 }
+    },
+
+    // No snow, no sandstorm -- rain and storm dominate instead.
+    weatherStates: [
+      { id: 'clear', label: 'Clear and humid', icon: 'sun', weight: 20 },
+      { id: 'partly-cloudy', label: 'Partly cloudy', icon: 'partly-cloudy', weight: 20 },
+      { id: 'overcast', label: 'Overcast', icon: 'cloud', weight: 15 },
+      { id: 'rain', label: 'Monsoon rain', icon: 'rain', weight: 25 },
+      { id: 'storm', label: 'Tropical storm', icon: 'storm', weight: 12 },
+      { id: 'fog', label: 'Morning mist', icon: 'fog', weight: 8 }
+    ],
+
+    wildlife: [
+      { id: 'jaguar', label: 'Jaguar', weight: 2, seasons: ['Spring', 'Summer', 'Autumn', 'Winter'], timeOfDay: 'night' },
+      { id: 'parrots', label: 'Flock of parrots', weight: 9, seasons: ['Spring', 'Summer', 'Autumn', 'Winter'], timeOfDay: 'day' },
+      { id: 'snakes', label: 'Snake in the undergrowth', weight: 5, seasons: ['Spring', 'Summer', 'Autumn'], timeOfDay: 'any' },
+      { id: 'monkeys', label: 'Troop of monkeys', weight: 7, seasons: ['Spring', 'Summer', 'Autumn', 'Winter'], timeOfDay: 'day' }
+    ],
+
+    // Generous most of the year; foraging gets harder at the wet
+    // season's peak, when the storms that make Summer the wettest
+    // season also make it the hardest to be out in.
+    food: {
+      forageDifficulty: 2,
+      staples: ['fruit', 'fish', 'yams'],
+      seasonalAbundance: { Winter: 0.6, Spring: 0.9, Summer: 0.7, Autumn: 0.8 }
+    }
   }
 };
 

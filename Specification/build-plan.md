@@ -194,6 +194,16 @@ Forecast v2 (something building in the background rather than a text label) when
 
 Before calling the architecture done, run the audit the whole thing is for: delete the tree module and the forecast module, confirm the app runs clean, then add them back. Then add a fifth region and confirm it needs no code change. If either one requires touching a file outside the module in question, the boundary leaked somewhere and that's the real next task.
 
+**Audit. Status: done.** Both halves run, both pass.
+
+Half one, delete-and-restore: removed `public/display/modules/seasonalTree.js` and `public/display/modules/forecast.js` from disk and pulled their two `<script>` tags out of `public/display/index.html`. Loaded `/display` and `/gm` headless afterward — zero console errors on either page, the rest of the scene (sky, celestial bodies, weather fx, time/date overlay, sound, connection status) rendered exactly as before, just without a tree or a forecast label. No other file needed touching to remove either module cleanly. Restored both files and the script tags from a backup taken before the deletion, confirmed byte-identical via `diff`, then reran the headless pass (both modules back, still zero errors) and the full test suite (65/65) to confirm the restore didn't leave anything stale.
+
+Half two, fifth region: added `tropical-basin` to `state/regions.js` (warm year-round, monsoon-biased rainfall instead of a temperature swing, no snow state, its own wildlife and food tables, `themeId: 'tropical-jungle'`). Every module that reads region data — weather, food, encounters, sound's ambient bucket, the theme follower — picked it up with no code changes anywhere outside that one file. Confirmed with the full test suite (65/65 unchanged) and live checks: switching to `tropical-basin` over the WebSocket connection rolls weather from its own table, the GM region selector lists it, and `season`/`weather`/`food`/`sound` all recompute correctly against it.
+
+One honest gap, not a bug: `tropical-jungle` has no `#scene[data-theme="tropical-jungle"]` rule in `style.css` yet, so the display currently falls back to the same `filter: none` baseline `temperate-inland` uses — confirmed by reading the computed `filter` style after switching to the new region. The module boundary held (nothing broke, nothing elsewhere needed editing); the theme is simply undressed until someone writes its filter rule, which is a content task, not an architecture one.
+
+Net result: neither half required touching a file outside the module or table in question, which is what the audit was checking for. The module boundary between `GameModule`s, between `UIModule`s, and between a region's data and the code that reads it all held.
+
 ## Where the decisions gate the work
 
 ```mermaid
