@@ -21,29 +21,15 @@ app.use('/display', express.static(path.join(__dirname, 'public/display')));
 app.use('/shared', express.static(path.join(__dirname, 'public/shared')));
 app.get('/', (req, res) => res.redirect('/gm'));
 
-// Temporary scaffolding, deleted in step 2 once the client reads the
-// engine's nested { time, weather } shape directly. Reassembles the old
-// flat payload so public/ doesn't have to change yet.
-function legacySerialize(engine) {
-  const state = engine.serialize();
-  const time = state.time;
-  const weather = state.weather;
-  return {
-    climateId: weather.climateId,
-    climateName: weather.climateName,
-    availableClimates: weather.availableClimates,
-    weatherOptions: weather.weatherOptions,
-    currentWeather: weather.currentWeather,
-    manualWeatherLock: weather.manualWeatherLock,
-    speedMultiplier: time.speedMultiplier,
-    running: time.running,
-    gameTime: time.gameTime,
-    serverNow: Date.now()
-  };
+// The wire payload is now nested by module id (state.time, state.weather,
+// ...) instead of flat. serverNow isn't module state, so it rides
+// alongside `data` on the envelope rather than inside it.
+function statePayload() {
+  return { type: 'state', data: engine.serialize(), serverNow: Date.now() };
 }
 
 function broadcast() {
-  const payload = JSON.stringify({ type: 'state', data: legacySerialize(engine) });
+  const payload = JSON.stringify(statePayload());
   wss.clients.forEach((client) => {
     if (client.readyState === client.OPEN) client.send(payload);
   });
@@ -51,7 +37,7 @@ function broadcast() {
 
 wss.on('connection', (ws) => {
   // Send current state immediately to the newly connected client.
-  ws.send(JSON.stringify({ type: 'state', data: legacySerialize(engine) }));
+  ws.send(JSON.stringify(statePayload()));
 
   ws.on('message', (raw) => {
     let msg;
@@ -60,35 +46,9 @@ wss.on('connection', (ws) => {
     } catch (e) {
       return;
     }
-
-    // Temporary scaffolding, deleted in step 2: translates the old flat
-    // message types the client still sends into the engine's namespaced
-    // 'module.action' form.
-    switch (msg.type) {
-      case 'setClimate':
-        engine.handleMessage({ type: 'weather.setClimate', climateId: msg.climateId });
-        break;
-      case 'setWeather':
-        engine.handleMessage({ type: 'weather.setWeather', weatherId: msg.weatherId });
-        break;
-      case 'releaseWeatherLock':
-        engine.handleMessage({ type: 'weather.releaseWeatherLock' });
-        break;
-      case 'setSpeed':
-        engine.handleMessage({ type: 'time.setSpeed', speedMultiplier: msg.speedMultiplier });
-        break;
-      case 'setRunning':
-        engine.handleMessage({ type: 'time.setRunning', running: msg.running });
-        break;
-      case 'jumpMs':
-        engine.handleMessage({ type: 'time.jumpMs', ms: msg.ms });
-        break;
-      case 'setGameTime':
-        engine.handleMessage({ type: 'time.setGameTime', gameTime: msg.gameTime });
-        break;
-      default:
-        return;
-    }
+    // msg.type is namespaced 'moduleId.action' (e.g. 'time.setSpeed',
+    // 'weather.setClimate'); the engine routes it to the right module.
+    engine.handleMessage(msg);
     broadcast();
   });
 });

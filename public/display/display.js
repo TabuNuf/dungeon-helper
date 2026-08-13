@@ -47,7 +47,7 @@
       const msg = JSON.parse(event.data);
       if (msg.type === 'state') {
         latestState = msg.data;
-        baseGameTime = msg.data.gameTime;
+        baseGameTime = msg.data.time.gameTime;
         baseReceivedAt = performance.now();
       }
     });
@@ -62,9 +62,9 @@
 
   function currentGameTime() {
     if (!latestState) return Date.now();
-    if (!latestState.running || latestState.speedMultiplier === 0) return baseGameTime;
+    if (!latestState.time.running || latestState.time.speedMultiplier === 0) return baseGameTime;
     const elapsedReal = performance.now() - baseReceivedAt;
-    return baseGameTime + elapsedReal * latestState.speedMultiplier;
+    return baseGameTime + elapsedReal * latestState.time.speedMultiplier;
   }
 
   function clearLayer(node) {
@@ -232,15 +232,15 @@
     el.celestial.className = info.isDaytime ? 'sun' : 'moon';
 
     const obscured = ['overcast', 'storm', 'fog', 'sandstorm', 'blizzard'].includes(
-      latestState.currentWeather.id
+      latestState.weather.currentWeather.id
     );
     el.celestial.style.opacity = obscured ? '0.2' : '1';
 
     // Weather text + icon.
-    el.weatherIcon.textContent = ICONS[latestState.currentWeather.icon] || '';
-    el.weatherText.textContent = latestState.currentWeather.label;
+    el.weatherIcon.textContent = ICONS[latestState.weather.currentWeather.icon] || '';
+    el.weatherText.textContent = latestState.weather.currentWeather.label;
 
-    applyWeatherEffects(latestState.currentWeather.id);
+    applyWeatherEffects(latestState.weather.currentWeather.id);
 
     requestAnimationFrame(render);
   }

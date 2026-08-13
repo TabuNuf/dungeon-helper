@@ -44,6 +44,8 @@ One ordering detail that matters: `_maybeAdvanceWeather` currently runs inside `
 
 **Goal.** State goes over the wire nested by module id, messages are namespaced, and the scaffolding from step 1 is gone.
 
+**Status: done.** `legacySerialize` and the translating switch are gone from `server.js`; the WebSocket payload is `{ type: 'state', data: engine.serialize(), serverNow }`, where `data` is `{ time: {...}, weather: {...} }`. Outgoing client messages are namespaced (`time.setSpeed`, `weather.setClimate`, etc.) and go straight to `engine.handleMessage`. `public/gm/gm.js` and `public/display/display.js` were updated to the new property paths only, no behavior changes. Verified live: a WebSocket client sees the nested shape and every namespaced message round-trips; both pages render correctly in a headless browser with no console errors tied to this change; `grep` for a top-level `state.currentWeather` or `state.gameTime` in the client finds nothing.
+
 **Server.** Delete `legacySerialize` and the translating switch. `GameEngine.serialize()` returns `{ time: {...}, weather: {...} }`, and `handleMessage` splits the type on the first `.` and routes to the module.
 
 **Client, `public/gm/gm.js`.** Property paths only: `s.gameTime` becomes `s.time.gameTime`, likewise `running` and `speedMultiplier`; `s.climateId`, `s.availableClimates`, `s.weatherOptions`, `s.currentWeather`, `s.manualWeatherLock` all move under `s.weather`. Outgoing messages become `time.setSpeed`, `time.setRunning`, `time.jumpMs`, `time.setGameTime`, `weather.setClimate`, `weather.setWeather`, `weather.releaseWeatherLock`.

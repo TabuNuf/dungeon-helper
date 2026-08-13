@@ -67,22 +67,22 @@
 
   function rebuildClimateSelect() {
     el.climateSelect.innerHTML = '';
-    latestState.availableClimates.forEach((c) => {
+    latestState.weather.availableClimates.forEach((c) => {
       const opt = document.createElement('option');
       opt.value = c.id;
       opt.textContent = c.name;
       el.climateSelect.appendChild(opt);
     });
-    el.climateSelect.value = latestState.climateId;
+    el.climateSelect.value = latestState.weather.climateId;
   }
 
   function rebuildWeatherOptions() {
     el.weatherOptions.innerHTML = '';
-    latestState.weatherOptions.forEach((w) => {
+    latestState.weather.weatherOptions.forEach((w) => {
       const btn = document.createElement('button');
       btn.textContent = w.label;
       btn.dataset.weatherId = w.id;
-      btn.addEventListener('click', () => send({ type: 'setWeather', weatherId: w.id }));
+      btn.addEventListener('click', () => send({ type: 'weather.setWeather', weatherId: w.id }));
       el.weatherOptions.appendChild(btn);
     });
   }
@@ -91,55 +91,55 @@
     const s = latestState;
     if (!s) return;
 
-    const info = window.WT.describeGameTime(s.gameTime);
+    const info = window.WT.describeGameTime(s.time.gameTime);
     el.bigTime.textContent = info.timeStr;
     el.bigDate.textContent = `${info.dateStr} · ${info.season}`;
 
-    el.pauseBtn.textContent = s.running ? 'Pause' : 'Resume';
-    el.pauseBtn.classList.toggle('running', s.running);
+    el.pauseBtn.textContent = s.time.running ? 'Pause' : 'Resume';
+    el.pauseBtn.classList.toggle('running', s.time.running);
 
-    if (!speedInputFocused) el.speedInput.value = s.speedMultiplier;
+    if (!speedInputFocused) el.speedInput.value = s.time.speedMultiplier;
 
-    if (s.climateId !== lastClimateId) {
-      lastClimateId = s.climateId;
+    if (s.weather.climateId !== lastClimateId) {
+      lastClimateId = s.weather.climateId;
       rebuildClimateSelect();
       rebuildWeatherOptions();
     }
 
-    el.currentWeatherLabel.textContent = s.currentWeather.label;
-    el.lockBadge.classList.toggle('hidden', !s.manualWeatherLock);
-    el.autoBtn.classList.toggle('hidden', !s.manualWeatherLock);
+    el.currentWeatherLabel.textContent = s.weather.currentWeather.label;
+    el.lockBadge.classList.toggle('hidden', !s.weather.manualWeatherLock);
+    el.autoBtn.classList.toggle('hidden', !s.weather.manualWeatherLock);
 
     Array.from(el.weatherOptions.children).forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.weatherId === s.currentWeather.id);
+      btn.classList.toggle('active', btn.dataset.weatherId === s.weather.currentWeather.id);
     });
   }
 
   el.climateSelect.addEventListener('change', () => {
-    send({ type: 'setClimate', climateId: el.climateSelect.value });
+    send({ type: 'weather.setClimate', climateId: el.climateSelect.value });
   });
 
-  el.autoBtn.addEventListener('click', () => send({ type: 'releaseWeatherLock' }));
+  el.autoBtn.addEventListener('click', () => send({ type: 'weather.releaseWeatherLock' }));
 
   el.pauseBtn.addEventListener('click', () => {
-    send({ type: 'setRunning', running: !latestState.running });
+    send({ type: 'time.setRunning', running: !latestState.time.running });
   });
 
   el.speedInput.addEventListener('change', () => {
-    send({ type: 'setSpeed', speedMultiplier: Number(el.speedInput.value) });
+    send({ type: 'time.setSpeed', speedMultiplier: Number(el.speedInput.value) });
   });
 
   document.querySelectorAll('[data-jump-hours]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const hours = Number(btn.dataset.jumpHours);
-      send({ type: 'jumpMs', ms: hours * 3600 * 1000 });
+      send({ type: 'time.jumpMs', ms: hours * 3600 * 1000 });
     });
   });
 
   el.customJumpBtn.addEventListener('click', () => {
     const value = Number(el.customJumpValue.value) || 0;
     const hours = el.customJumpUnit.value === 'days' ? value * 24 : value;
-    send({ type: 'jumpMs', ms: hours * 3600 * 1000 });
+    send({ type: 'time.jumpMs', ms: hours * 3600 * 1000 });
   });
 
   function parseDatetimeLocalAsUTC(str) {
@@ -152,7 +152,7 @@
   el.setDatetimeBtn.addEventListener('click', () => {
     if (!el.setDatetime.value) return;
     const ms = parseDatetimeLocalAsUTC(el.setDatetime.value);
-    send({ type: 'setGameTime', gameTime: ms });
+    send({ type: 'time.setGameTime', gameTime: ms });
   });
 
   connect();
