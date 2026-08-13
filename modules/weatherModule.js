@@ -204,10 +204,15 @@ class WeatherModule {
       : this._reinterpret(rolledDiscrete.id, temperatureC, windLevel, region);
     const finalState = region.weatherStates.find((s) => s.id === finalId) || rolledDiscrete;
 
+    const fromId = this.currentWeather ? this.currentWeather.id : null;
     this.currentWeather = finalState;
     this.temperatureC = temperatureC;
     this.windLevel = windLevel;
     this.cloudCover = this._cloudCoverFor(finalState.id);
+
+    // Step 13 (SoundModule) hook: only fires when the name genuinely
+    // changed, so a locked/rerolled-to-the-same-id cycle stays silent.
+    if (finalState.id !== fromId) ctx.emit('weather-changed', { fromId, toId: finalState.id });
   }
 
   _rollTemperature(region, season) {
@@ -278,10 +283,12 @@ class WeatherModule {
     const region = this._region(ctx);
     const state = region.weatherStates.find((s) => s.id === weatherId);
     if (!state) return;
+    const fromId = this.currentWeather ? this.currentWeather.id : null;
     this.currentWeather = state;
     this.manualWeatherLock = lock;
     this.cloudCover = this._cloudCoverFor(state.id);
     this._scheduleNextChange(ctx.gameTime, region);
+    if (state.id !== fromId) ctx.emit('weather-changed', { fromId, toId: state.id });
   }
 
   releaseWeatherLock(ctx) {
