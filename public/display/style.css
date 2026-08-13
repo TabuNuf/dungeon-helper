@@ -342,6 +342,26 @@ html, body {
   position: relative;
 }
 
+/* ForecastUI (build-plan step 10). Lower-right, like the spec asks for;
+   that's also where SeasonalTreeUI lives, so this sits above it in
+   z-order and stays small and close to the very corner rather than
+   spanning the tree's width. */
+#forecast-label {
+  position: fixed;
+  right: max(4vmin, env(safe-area-inset-right));
+  bottom: max(3vmin, env(safe-area-inset-bottom));
+  z-index: 6;
+  font-size: clamp(0.7rem, 2vmin, 1.4rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(253, 246, 227, 0.85);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.65);
+  background: rgba(0, 0, 0, 0.35);
+  padding: 0.6vmin 1.6vmin;
+  border-radius: 1vmin;
+  pointer-events: none;
+}
+
 #connection-status {
   position: absolute;
   top: max(3vmin, env(safe-area-inset-top));

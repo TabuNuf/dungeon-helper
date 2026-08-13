@@ -31,6 +31,12 @@ const WIND_BANDS = ['calm', 'breezy', 'strong', 'gale'];
 const SNOW_BUILD_RATE_CM_PER_HOUR = { snow: 0.4, blizzard: 1.2 };
 const SNOW_MELT_RATE_CM_PER_HOUR_PER_DEGREE = 0.25;
 
+// Step 10 (the forecast label). forecastPending() reports only a boolean
+// -- how soon a change counts as "coming" -- never the upcoming weather
+// itself, so nothing about what's next ever reaches the client. One
+// in-game hour of lead time is a starting guess, not a tuned value.
+const FORECAST_THRESHOLD_MS = 3600 * 1000;
+
 const CLOUD_COVER_BY_STATE = {
   clear: 0.05,
   'partly-cloudy': 0.35,
@@ -90,6 +96,11 @@ class WeatherModule {
 
     this.snowAccumulation = 0;
     this.lastSnowUpdateGameTime = 0;
+
+    // The freshest gameTime this module has seen, so forecastPending()
+    // can compare against "now" from inside serialize(), which has no
+    // ctx of its own. Updated everywhere else ctx is available.
+    this._lastKnownGameTime = null;
   }
 
   init(ctx) {
@@ -135,6 +146,7 @@ class WeatherModule {
   }
 
   _initWeather(ctx) {
+    this._lastKnownGameTime = ctx.gameTime;
     this._rollCycle(ctx);
     this._scheduleNextChange(ctx.gameTime, this._region(ctx));
     this.snowAccumulation = 0;
@@ -142,6 +154,7 @@ class WeatherModule {
   }
 
   _onTimeJumped(ctx) {
+    this._lastKnownGameTime = ctx.gameTime;
     this._updateSnowAccumulation(ctx.gameTime);
     this._maybeAdvanceWeather(ctx);
   }
@@ -297,6 +310,15 @@ class WeatherModule {
     this.manualWindLock = false;
   }
 
+  // A boolean only -- see the FORECAST_THRESHOLD_MS comment above. Safe
+  // to call before any ctx has ever been seen (returns false rather than
+  // NaN-comparing against null).
+  forecastPending() {
+    if (this._lastKnownGameTime === null) return false;
+    const remaining = this.weatherChangesAtGameTime - this._lastKnownGameTime;
+    return remaining >= 0 && remaining <= FORECAST_THRESHOLD_MS;
+  }
+
   serialize() {
     return {
       currentWeather: this.currentWeather,
@@ -306,7 +328,8 @@ class WeatherModule {
       windLevel: this.windLevel,
       manualWindLock: this.manualWindLock,
       cloudCover: this.cloudCover,
-      snowAccumulation: this.snowAccumulation
+      snowAccumulation: this.snowAccumulation,
+      forecastPending: this.forecastPending()
     };
   }
 }

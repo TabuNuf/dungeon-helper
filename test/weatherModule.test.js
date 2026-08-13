@@ -225,6 +225,58 @@ test('rolled temperature stays within the region\'s seasonal range', () => {
   }
 });
 
+// forecastPending (build-plan step 10): a boolean only, never the
+// upcoming weather itself.
+
+test('forecastPending is false right after mount, well before the first scheduled change', () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+  // minDurationHours for every starter region is at least 3, so a fresh
+  // roll can't be due inside the 1-hour forecast window.
+  assert.equal(weather.forecastPending(), false);
+});
+
+test('forecastPending becomes true once the scheduled change is inside the threshold', () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+  const time = engine.getModule('time');
+
+  // _lastKnownGameTime already tracks time.gameTime from init, so this
+  // takes effect immediately: put the next change 30 in-game minutes
+  // out, well inside the 1-hour window.
+  weather.weatherChangesAtGameTime = time.gameTime + 30 * 60 * 1000;
+  assert.equal(weather.forecastPending(), true);
+
+  // And a jump that doesn't touch the schedule keeps it true.
+  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+  assert.equal(weather.forecastPending(), true);
+});
+
+test('forecastPending is false again once the change threshold has passed (and the cycle already rerolled)', () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+  const time = engine.getModule('time');
+
+  weather.weatherChangesAtGameTime = time.gameTime - 1; // already due
+  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+
+  // _maybeAdvanceWeather already rerolled and rescheduled by the time
+  // this returns, and every starter region's minDurationHours pushes the
+  // new weatherChangesAtGameTime well past the 1-hour forecast window.
+  assert.equal(weather.forecastPending(), false);
+});
+
+test("forecastPending never appears in serialize()'s currentWeather or anywhere else that would reveal what's coming", () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+  const serialized = weather.serialize();
+  assert.equal(typeof serialized.forecastPending, 'boolean');
+  // The only two top-level fields that describe "what's coming" would be
+  // a raw changesAtGameTime or a next-weather preview -- neither exists.
+  assert.equal('weatherChangesAtGameTime' in serialized, false);
+  assert.equal('nextWeather' in serialized, false);
+});
+
 test('switching region resets all three manual locks', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setWeather', weatherId: 'snow' });
