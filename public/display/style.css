@@ -17,7 +17,17 @@ html, body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* ThemeUI (build-plan step 14) reskins the whole scene from one CSS
+     filter keyed off data-theme, set by ThemeUI on this element -- SkyUI,
+     SeasonalTreeUI, and WeatherFxUI don't know this exists. Transitioned
+     rather than snapping, matching the project's general "no hard cuts"
+     stance (see the day/night crossfade in step 5). */
+  transition: filter 2s ease;
 }
+#scene[data-theme="arid-highland"] { filter: sepia(0.25) saturate(1.15) hue-rotate(-8deg) brightness(1.03); }
+#scene[data-theme="northern-pine"] { filter: saturate(0.85) hue-rotate(6deg) brightness(0.96) contrast(1.04); }
+#scene[data-theme="coastal-mediterranean"] { filter: saturate(1.12) hue-rotate(-4deg) brightness(1.02); }
+#scene[data-theme="temperate-inland"] { filter: none; }
 
 /* Two stacked layers instead of one: CSS can't interpolate between two
    different gradient images, so a transition on #sky's own background

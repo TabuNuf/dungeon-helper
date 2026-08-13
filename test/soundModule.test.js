@@ -28,6 +28,12 @@ test('ambientTrackId is set at init as "<day|night>-<bucket>" from the starting 
 test('crossing into night flips the ambient track\'s day/night half, keeping the same weather bucket', () => {
   const engine = buildEngine();
   const sound = engine.getModule('sound');
+  const weather = engine.getModule('weather');
+  // Lock the weather name so the 14-hour jump below can't cross its own
+  // randomly-scheduled change and swap buckets out from under this test
+  // -- temperate-inland's change window (3-18h) easily overlaps that
+  // jump, so this isn't optional, it's what makes the test deterministic.
+  weather.manualWeatherLock = true;
   const bucketBefore = sound.ambientTrackId.split('-').slice(1).join('-');
 
   engine.handleMessage({ type: 'time.jumpMs', ms: 14 * 3600 * 1000 }); // 08:00 -> 22:00, past Summer's 21:00 sunset
