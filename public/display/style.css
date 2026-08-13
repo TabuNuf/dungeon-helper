@@ -19,18 +19,27 @@ html, body {
   overflow: hidden;
 }
 
-#sky {
+/* Two stacked layers instead of one: CSS can't interpolate between two
+   different gradient images, so a transition on #sky's own background
+   never fired (it was declared, just dead). Crossfading opacity between
+   two identical layers sidesteps that entirely, and opacity is the
+   best-supported, compositor-only animation there is. SkyUI keeps one
+   layer at opacity 1 (the "visible" one), gives the other the incoming
+   phase class, then swaps which one is visible; the four phase color
+   classes below are unchanged from before. */
+.sky-layer {
   position: absolute;
   inset: 0;
-  transition: background 4s linear;
+  opacity: 0;
+  transition: opacity 5s linear;
   background: linear-gradient(to bottom, #1b2a4a, #3a5a8c 60%, #6f8fb0);
 }
+.sky-layer.visible { opacity: 1; }
 
-/* Sky color states, applied as classes on #sky by display.js */
-#sky.sky-night   { background: linear-gradient(to bottom, #050914, #0c1730 55%, #172544); }
-#sky.sky-dawn    { background: linear-gradient(to bottom, #2c3d6b, #a85c6b 55%, #e8a35c); }
-#sky.sky-day     { background: linear-gradient(to bottom, #4f8fd6, #7fb2e6 55%, #cfe6f7); }
-#sky.sky-dusk    { background: linear-gradient(to bottom, #2a2c55, #a4536a 55%, #e08a4f); }
+.sky-layer.sky-night { background: linear-gradient(to bottom, #050914, #0c1730 55%, #172544); }
+.sky-layer.sky-dawn  { background: linear-gradient(to bottom, #2c3d6b, #a85c6b 55%, #e8a35c); }
+.sky-layer.sky-day   { background: linear-gradient(to bottom, #4f8fd6, #7fb2e6 55%, #cfe6f7); }
+.sky-layer.sky-dusk  { background: linear-gradient(to bottom, #2a2c55, #a4536a 55%, #e08a4f); }
 
 #stars {
   position: absolute;

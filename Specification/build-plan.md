@@ -98,6 +98,8 @@ Both steps are client-only and independent of everything on the server, which is
 
 **Goal.** Day and night stop snapping.
 
+**Status: done.** `SkyUI` now renders two stacked `.sky-layer` elements instead of one `#sky`. The visible layer holds the current phase class; a phase change gives the *other* (hidden) layer the new phase class, adds `.visible` to it and removes `.visible` from the outgoing one, and a 5s `transition: opacity` on `.sky-layer` crossfades between them. The four phase color rules are unchanged, just re-targeted from `#sky.sky-*` to `.sky-layer.sky-*`. Deleted the dead `#sky { transition: background 4s linear }` rule this was never going to fix. Verified live: sampling both layers' computed opacity every 400ms while driving the clock through a real dawn crossing shows them holding genuine intermediate values in lockstep (e.g. 0.49 / 0.51), not a snap between 0 and 1, and a mid-transition screenshot shows a visibly blended dawn-to-day sky color.
+
 **Why the current CSS doesn't do it.** `style.css` line 21 already declares `transition: background 4s linear` on `#sky`, and lines 26 to 29 give each phase class a different `linear-gradient()`. CSS cannot interpolate between two gradient images, so that transition can never fire. It isn't a missing transition, it's one that can't apply.
 
 **The change.** `SkyUI` renders two stacked full-size layers instead of one. The visible layer holds the current phase class, the hidden one gets the next phase's class, opacity crossfades over several seconds, then the roles swap. The four existing phase classes stay exactly as they are, which matters because the colours are already right. Delete the dead `transition: background` line.
