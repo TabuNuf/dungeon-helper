@@ -112,6 +112,22 @@ class EncounterModule {
     this.threatLevel = level;
   }
 
+  // _nextLocalId is recomputed from the restored encounters rather than
+  // saved directly, so a freshly-added encounter after restore can't reuse
+  // an id already sitting in activeEncounters.
+  deserialize(data) {
+    if (!data) return;
+    if (THREAT_LEVELS.includes(data.threatLevel)) this.threatLevel = data.threatLevel;
+    if (Array.isArray(data.activeEncounters)) this.activeEncounters = data.activeEncounters;
+    if (Number.isFinite(data.nextRollAtGameTime)) this.nextRollAtGameTime = data.nextRollAtGameTime;
+
+    const maxId = this.activeEncounters.reduce((max, e) => {
+      const n = parseInt(String(e.id).replace('enc-', ''), 10);
+      return Number.isFinite(n) && n > max ? n : max;
+    }, 0);
+    this._nextLocalId = maxId + 1;
+  }
+
   serialize() {
     return {
       threatLevel: this.threatLevel,

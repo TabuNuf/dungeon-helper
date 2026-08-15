@@ -13,12 +13,31 @@ class GameEngine {
     // EngineContext#gameTime needs it on every access, including before
     // any tick or message has happened.
     this.clock = null;
+    // A previously-saved GameEngine.serialize() snapshot, keyed by module
+    // id, applied one module at a time as each one registers. null means
+    // "nothing to restore" (first run, or no save file found).
+    this._snapshot = null;
+  }
+
+  // Call before registering modules. Registration order already reflects
+  // each module's dependencies on the others (server.js registers time
+  // before season, region before weather/food/encounter/theme, etc.), and
+  // restoring a module's saved state immediately after its own init --
+  // rather than after every module has registered -- is what lets a later
+  // module's init() see the earlier ones' *restored* values instead of
+  // their fresh constructor defaults.
+  loadSnapshot(snapshot) {
+    this._snapshot = snapshot || null;
   }
 
   registerModule(module) {
     this.modules.set(module.id, module);
     if (module.id === 'time') this.clock = module;
     module.init(this._buildContext());
+    const saved = this._snapshot && this._snapshot[module.id];
+    if (saved && typeof module.deserialize === 'function') {
+      module.deserialize(saved);
+    }
   }
 
   getModule(id) {

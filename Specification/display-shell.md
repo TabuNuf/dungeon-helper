@@ -28,12 +28,37 @@ Three separate problems currently tangled together.
 
 **The time and date readout** becomes its own module, `TimeDateOverlayUI`, and moves out of normal flow entirely, to `position: fixed` in the bottom-left with safe-area padding. Fixed rather than absolute so it's pinned to the viewport itself and can't be pushed around by anything else's layout — which is the other half of why the bottom currently breaks.
 
+## The sun and moon setting
+
+`CelestialUI` (`celestial.js`) moves a disc along a half sine wave keyed off a 0-1 progress value. The wave's baseline — its value at progress 0 and 1, where `sin` is 0 — used to be a fixed mid-screen height (68%), so the disc reached a low point on one edge of the screen and reappeared at the same height on the opposite edge instead of continuing down and out of view. Two things were needed to fix it, not one:
+
+- The baseline itself has to be pushed well past the bottom of the frame (115%, vs. the original 68%), so the low points at each end of the arc are actually below both the visible viewport and `HorizonUI`'s fixture, not just low on screen. The peak (18%, at progress 0.5) is unchanged.
+- Something needs to exist for the disc to disappear behind before it reaches the raw screen edge, or "sunset" reads as the sun sliding off the bottom of a blank sky rather than actually setting. That's `HorizonUI` (`horizon.js`): a static, stateless silhouette pinned along the bottom of the scene, sharing `CelestialUI`'s z-index (2) but mounted after it so same-z-index DOM order puts it on top. `#scene`'s own `overflow: hidden` is the belt-and-braces layer under that — even if the horizon fixture's height is ever retuned out of sync with the arc math, the disc still can't render past the edge of the frame.
+
+## The moon is its own body, not a repaint of the sun
+
+Originally there was only one disc: a single element whose CSS class flipped `sun`/`moon` based on `info.isDaytime`, and whose position formula was `info.isDaytime ? info.dayProgress : info.nightProgress` — so "the moon" was really just the sun's slot, repainted, gated to nighttime, locked to the sun's own arc. See TODO.md item 3 for the full complaint. Fixed by making the moon a genuinely separate body:
+
+- **`modules/moonModule.js`** (server) computes `phase` (0 = new, 0.5 = full, back to 1 = new, over a fixed ~29.5-game-day cycle — not the real synodic period exactly, and deliberately not tied to the Gregorian calendar's variable month lengths, just "roughly a month") and its own rise/set `window`, `{ riseHour, setHour }`, always exactly a 12-hour span. The window is anchored to `phase` itself, not to `SeasonModule`'s `daylightWindow`: new moon rises with the sun (`riseHour` near 0), full moon rises at sunset (`riseHour` near 12), and everything between falls out of the same formula. That anchoring is what lets the window drift across the full 24 hours over one cycle — the same mechanism that makes real moonrise creep about 50 minutes later each day — with no reference point shared with the sun's window at all, which is what makes "up during the day" fall out naturally instead of needing a special case.
+- **`public/shared/format.js`**'s `describeGameTime` grew a fourth, optional parameter, `moonWindow`, and computes `isMoonUp`/`moonProgress` from it the same way it already computes `isDaytime`/`dayProgress` from `daylightWindow` — continuous, recomputed every frame from the interpolated `gameTime`, not a discrete server-pushed flag.
+- **`CelestialUI`** now mounts two elements, `#celestial-sun` and `#celestial-moon`, inside one wrapper root (`#celestial`) so the module still has exactly one node to mount/destroy. Each reads its own up/down flag and its own progress value — the sun's visibility no longer implies anything about the moon's, and vice versa; both use the identical arc math above, just with different inputs.
+- The moon disc also renders its phase, using the classic two-overlapping-circles technique: the disc clips to a circle (`overflow: hidden` + `border-radius: 50%`) and a same-size dark circle sits over it via `::after`, shifted horizontally by a CSS custom property (`--moon-shadow-offset`, derived from `MoonModule`'s `phase`) that ranges from 0 (the two circles coincide exactly — new moon, all dark) to ±1 (the shadow circle has moved entirely clear of the disc — full moon, all lit). Because both circles are actually circular and the parent clips to its own circle, the visible sliver in between is a true crescent/gibbous shape, not a straight-edged approximation. The sign of the offset (which side the shadow retreats to) flips at `phase = 0.5`, distinguishing waxing from waning. `--moon-shadow-offset` is deliberately *not* recomputed on every animation frame the way position is — `renderDisplay` runs ~60 times a second but the phase only moves meaningfully over game-hours, so `CelestialUI` only recalibrates the shadow at most once per 12 game-hours (tracked against `state.time.gameTime`, not real time, so it stays correct regardless of the session's speed multiplier), and just leaves the shape alone between recalibrations.
+- A daytime moon is dimmed to a `MOON_DAYLIGHT_OPACITY` of `0.15` (vs. `1` at night), on top of whatever the weather-obscured dimming already applies (the two multiply). A moon at night behind a storm and a moon at noon on a clear day both end up faint, for different reasons, and that's fine — neither should be a second sun. Opacity is the one property that dims the whole element, `box-shadow` glow included, so this single number is also what makes the daytime halo disappear rather than needing separate handling for the disc and the glow.
+- The phase shadow's own color also isn't fixed: at night the unlit limb is black (`#08090d`); in daylight it swaps to `#3f72ab`, a darkened version of `.sky-day`'s top stop (`#4f8fd6`), toggled via an `.is-daytime` class `celestial.js` sets off `info.isDaytime`, so the dark side of a daytime moon reads as picking up ambient sky color rather than as a hole cut in the disc. Darkened rather than using the sky color exactly, because at the disc's actual size the shadow sliver sits right next to the lit gradient's own pale blue-grey outer stop (`#b9c3d6`) — too close in lightness and the two read as one undifferentiated pale-blue blob instead of a visible phase.
+
+The GM panel's clock readout (`public/gm/modules/clock.js`) also appends `state.moon.phaseName` next to the season name, since it's cheap, matches the existing pattern, and phase is otherwise invisible unless you're staring at the sky at the right moment.
+
 ## The resulting stack, back to front
+
+Corrected from an earlier draft of this diagram, which had Ground drawn in front of Precipitation. What's actually built (see `WeatherFxUI`'s mount comment in `weatherFx.js`) puts scenery — the tree and the ground snow — *behind* clouds/precipitation/fog, on purpose: rain and snow are meant to visibly fall in front of whatever's already on the ground, not behind it.
 
 ```mermaid
 flowchart TB
-    L1["Sky - two crossfading layers"] --> L2["Stars"] --> L3["Sun or moon"] --> L4["Clouds"]
-    L4 --> L5["Seasonal tree - trunk, canopy, branch snow"] --> L6["Precipitation - rain, snow, sand"]
-    L6 --> L7["Ground - leaf litter, snow pile above it"] --> L8["Fog and lightning flash"] --> L9["Vignette"]
+    L1["Sky - two crossfading layers"] --> L2["Stars"] --> L3["Sun and moon - independent bodies, same layer"]
+    L3 --> L3b["Horizon - static silhouette the sun/moon sets behind"]
+    L3b --> L4["Seasonal tree - trunk, canopy, branch snow, leaf litter"]
+    L4 --> L5["Ground snow - full-width pile along the bottom, painted over the tree's base"]
+    L5 --> L6["Clouds"] --> L7["Precipitation - rain, snow, sand"]
+    L7 --> L8["Fog and lightning flash"] --> L9["Vignette"]
     L9 --> L10["Fixed overlays - time and date bottom left, forecast bottom right"]
 ```

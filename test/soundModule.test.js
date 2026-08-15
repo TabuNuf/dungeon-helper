@@ -29,11 +29,20 @@ test('crossing into night flips the ambient track\'s day/night half, keeping the
   const engine = buildEngine();
   const sound = engine.getModule('sound');
   const weather = engine.getModule('weather');
-  // Lock the weather name so the 14-hour jump below can't cross its own
-  // randomly-scheduled change and swap buckets out from under this test
-  // -- temperate-inland's change window (3-18h) easily overlaps that
-  // jump, so this isn't optional, it's what makes the test deterministic.
-  weather.manualWeatherLock = true;
+  // Lock every axis so the 14-hour jump below can't cross the region's own
+  // randomly-scheduled change and swap buckets out from under this test --
+  // temperate-inland's change window (3-18h) easily overlaps that jump, so
+  // this isn't optional, it's what makes the test deterministic. There's
+  // no single "weather name" lock anymore, so all four axes need it. Locks
+  // don't cover phenomena (fog/sandstorm) though -- those reroll on every
+  // cycle regardless -- so the scheduled reroll itself also has to be
+  // pushed safely past the jump, or a phenomenon could still flip the
+  // bucket even with every axis locked.
+  weather.manualTemperatureLock = true;
+  weather.manualCloudLock = true;
+  weather.manualWindLock = true;
+  weather.manualLightningLock = true;
+  weather.weatherChangesAtGameTime = engine.getModule('time').gameTime + 15 * 3600 * 1000;
   const bucketBefore = sound.ambientTrackId.split('-').slice(1).join('-');
 
   engine.handleMessage({ type: 'time.jumpMs', ms: 14 * 3600 * 1000 }); // 08:00 -> 22:00, past Summer's 21:00 sunset
@@ -42,19 +51,19 @@ test('crossing into night flips the ambient track\'s day/night half, keeping the
   assert.equal(sound.ambientTrackId.split('-').slice(1).join('-'), bucketBefore);
 });
 
-test('weather actually changing to storm queues a thunderclap one-shot', () => {
+test('lightning striking (the false-to-true edge) queues a thunderclap one-shot', () => {
   const engine = buildEngine();
   const sound = engine.getModule('sound');
-  engine.handleMessage({ type: 'weather.setWeather', weatherId: 'storm' });
+  engine.handleMessage({ type: 'weather.setLightning', active: true });
   assert.ok(sound.oneShotQueue.includes('thunderclap'));
 });
 
-test('re-locking the same weather id again does not re-queue a thunderclap', () => {
+test('re-forcing lightning on while it is already active does not re-queue a thunderclap', () => {
   const engine = buildEngine();
   const sound = engine.getModule('sound');
-  engine.handleMessage({ type: 'weather.setWeather', weatherId: 'storm' });
+  engine.handleMessage({ type: 'weather.setLightning', active: true });
   sound.serialize(); // drain
-  engine.handleMessage({ type: 'weather.setWeather', weatherId: 'storm' }); // same id again
+  engine.handleMessage({ type: 'weather.setLightning', active: true }); // already active
   assert.deepEqual(sound.oneShotQueue, []);
 });
 
@@ -105,7 +114,7 @@ test('queueOneShot ignores an empty soundId', () => {
   assert.deepEqual(sound.oneShotQueue, ['thunderclap']);
 });
 
-test('switching region recomputes ambient without crashing even for a region with no matching weather id in the bucket table', () => {
+test('switching region recomputes ambient without crashing', () => {
   const engine = buildEngine();
   assert.doesNotThrow(() => engine.handleMessage({ type: 'region.setRegion', regionId: 'coastal' }));
   const sound = engine.getModule('sound');

@@ -1,0 +1,88 @@
+#editor-root {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 1.2rem;
+  padding: 1.6rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+#region-list-panel,
+#editor-form-panel {
+  background: #1c1f29;
+  border: 1px solid #2a2d38;
+  border-radius: 12px;
+  padding: 1.2rem 1.4rem;
+}
+
+#region-list-panel h2,
+#editor-form-panel h2 {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  color: #c9c4d6;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#region-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+#region-list button {
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+}
+#region-list button.active {
+  background: #3a2d1f;
+  border-color: #b98a3e;
+}
+
+#new-region-chooser {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid #2a2d38;
+}
+
+.wildlife-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid #2a2d38;
+  border-radius: 6px;
+}
+.wildlife-row input[type="text"] { width: 8rem; }
+.wildlife-row input[type="number"] { width: 4rem; }
+
+.season-checks label {
+  font-size: 0.78rem;
+  margin-right: 0.5rem;
+  color: #c9c4d6;
+  white-space: nowrap;
+}
+
+#abundance-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+#abundance-rows label {
+  font-size: 0.85rem;
+  color: #c9c4d6;
+}
+
+#editor-status {
+  color: #9a95a8;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 800px) {
+  #editor-root { grid-template-columns: 1fr; }
+}

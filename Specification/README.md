@@ -14,7 +14,7 @@ That's also why the forecast is staged the way it is (see `forecast.md`), and wh
 
 `architecture-class-diagram.mermaid` is the server-side class diagram as a standalone file, same content as embedded in `ARCHITECTURE.md`, kept separate so it can be opened directly in a mermaid viewer.
 
-`regions-and-weather.md` covers the Region data shape, the four starter region templates, and the still-open question of how temperature, wind, and cloud cover should combine into a weather state.
+`regions-and-weather.md` covers the Region data shape, the five starter region templates, and how temperature, cloud cover, wind, and lightning combine as independent mean-reverting axes into a weather state.
 
 `seasonal-tree.md` covers the seasonal tree's behavior across the year and how it gets built.
 

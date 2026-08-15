@@ -4,7 +4,7 @@ Part of the Weather & Time specification — see `README.md` for the index.
 
 The first concrete piece of scenery, and a good test of whether the display module boundary is real, because it needs three separate inputs (season, weather, wind) and should still be one self-contained folder, owned by `SeasonalTreeUI` (see `ARCHITECTURE.md`).
 
-In summer it's in full leaf and the canopy ruffles in proportion to the wind — visibly moving in a gale, essentially still on a calm day. In autumn leaves detach and blow off, faster and further with more wind, and settle at the bottom of the screen. In winter snow gathers on the branches and piles up along the bottom, layered *over* whatever leaves already fell there, and the depth of that pile is a read on how much snow there's been — a shallow dusting versus a season's worth, without anyone having to be told.
+In summer it's in full leaf and the canopy ruffles in proportion to the wind — visibly moving in a gale, essentially still on a calm day. In autumn leaves detach and blow off, faster and further with more wind, and settle at the bottom of the screen. In winter snow gathers on the branches, and — see "Ground snow lives outside the tree now" below — a pile builds along the whole bottom edge of the screen, layered *over* whatever leaves already fell there, and the depth of that pile is a read on how much snow there's been: a shallow dusting versus a season's worth, without anyone having to be told.
 
 ## Why DOM/CSS, not canvas
 
@@ -18,10 +18,12 @@ The canopy is a pool of leaf elements positioned once at mount around those anch
 
 Leaf fall is autumn's behaviour: on a timer, a leaf moves from the canopy pool into a falling state, which is a CSS animation translating it down and sideways with the sideways component scaled by `--wind` and a bit of rotation. When the animation ends the leaf is parked in the litter layer at the bottom of the screen with a random horizontal position. Leaves that fall in a gale should mostly leave the screen rather than land.
 
-Branch snow is a set of white shapes sitting on the branch anchors, their opacity and scale driven by the same accumulation number that drives the pile.
+Branch snow is a set of white shapes sitting on the branch anchors, their opacity and scale driven by the same `snowAccumulation` number the ground pile below reads.
 
-The ground pile is a single element pinned to the bottom with a soft, slightly irregular top edge, whose height is computed from `snowAccumulation` (see `regions-and-weather.md`) and transitioned over a few seconds so growth is perceptible but never sudden. It sits above the litter layer in z-order, which is what buries the autumn leaves. When accumulation drops the pile shrinks the same way.
+## Ground snow lives outside the tree now
 
-## Still open
+The ground pile started out as one more piece of `SeasonalTreeUI`, sized to fit inside the tree's own bottom-right box. That undersold what a real blizzard looks like — the pile is a read on *scene-wide* accumulation, not something that should only be visible wherever this one piece of scenery happens to stand. It's now `GroundSnowUI`, a separate module: a single element pinned along the whole bottom edge of the screen, with a soft, scalloped top edge, whose height is computed from `snowAccumulation` (see `regions-and-weather.md`) and transitioned over a few seconds so growth is perceptible but never sudden. It shares `SeasonalTreeUI`'s z-index and mounts right after it, so it paints over the litter layer and the base of the trunk the same way the old tree-scoped pile buried the litter — it's just not part of the tree's own module boundary anymore. When accumulation drops the pile shrinks the same way it grew.
 
-How fast the pile should grow and melt, and what happens to it across a multi-day clock jump, isn't decided yet — see `open-questions.md`.
+`SeasonalTreeUI` keeps the branch snow (that genuinely is part of the tree) and stops owning any ground pile at all; it doesn't know `GroundSnowUI` exists, same as it doesn't know `WeatherFxUI` exists — both only ever meet through the serialized state, per the module boundary in `ARCHITECTURE.md`.
+
+The current growth/melt rates (`SNOW_BUILD_RATE_CM_PER_HOUR`, `SNOW_MELT_RATE_CM_PER_HOUR_PER_DEGREE`) and the cm-to-vmin scale/cap the pile renders at (`PILE_VMIN_PER_CM`, `PILE_MAX_VMIN` in `groundSnow.js`) are starting guesses, not measured physics — retune once there's been an actual winter run at the table, per the comments alongside each constant.

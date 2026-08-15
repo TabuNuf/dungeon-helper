@@ -18,10 +18,13 @@ class GameModule {
   tick(ctx) {}                           // called ~once/second with the current gameTime
   handleMessage(action, payload, ctx) {} // e.g. action 'addFood' from a 'food.addFood' message
   serialize() { return {}; }             // plain data sent to every connected client
+  deserialize(data) {}                   // optional: restore state from a previous serialize() snapshot
 }
 ```
 
 `ctx` (an `EngineContext`) is how modules talk to each other without depending on each other's files directly: `ctx.gameTime`, `ctx.emit(event, data)`, `ctx.on(event, handler)`, and `ctx.getModule(id)` for reading (never mutating) another module's public state. That's the mechanism that lets `SoundModule` react to weather changing, or `GraphicsThemeModule` react to a season change, without either one importing the other.
+
+`deserialize(data)` is optional and only needs implementing by modules with state worth surviving a restart. `data` is exactly whatever that module's own `serialize()` produced last time — same shape, no separate persistence format. A module that's purely derived from another module's state (`SeasonModule`, entirely a function of `ClockModule`'s `gameTime`) doesn't need one at all: it recomputes correctly on `init()` as long as whatever it depends on already restored first, which registration order guarantees (see "Persisting state across restarts" below).
 
 ## Server-side class diagram
 
@@ -31,6 +34,7 @@ classDiagram
         -modules Map
         -EventBus events
         -ClockModule clock
+        +loadSnapshot(snapshot) void
         +registerModule(module) void
         +tick() void
         +handleMessage(msg) void
@@ -64,6 +68,9 @@ classDiagram
         -gameTime number
         -running boolean
         -speedMultiplier number
+        -year number
+        -monthIndex number
+        -day number
         +jumpMs(ms) void
         +setGameTime(ms) void
         +setSpeed(n) void
@@ -75,13 +82,19 @@ classDiagram
         +deriveFromGameTime(gameTime) string
     }
 
+    class MoonModule {
+        -phase number
+        -phaseName string
+        -window object
+    }
+
     class RegionModule {
         -regionId string
+        -regionOverrides object
+        +region() object
         +setRegion(id) void
-        +weatherProfile() object
-        +wildlifeTable() object[]
-        +foodProfile() object
-        +themeId() string
+        +saveRegion(id, region) void
+        +deleteRegion(id) void
     }
 
     class RegionDefinition {
@@ -154,6 +167,7 @@ classDiagram
 
     GameModule <|.. ClockModule
     GameModule <|.. SeasonModule
+    GameModule <|.. MoonModule
     GameModule <|.. RegionModule
     GameModule <|.. WeatherModule
     GameModule <|.. FoodModule
@@ -169,6 +183,7 @@ classDiagram
     GraphicsThemeModule ..> RegionModule : reads themeId
 
     SeasonModule ..> ClockModule : reads gameTime via ctx
+    MoonModule ..> ClockModule : reads gameTime via ctx (own cycle, no reference to daylightWindow)
     WeatherModule ..> SeasonModule : biases the roll on season-changed
     FoodModule ..> SeasonModule : scales foraging on season-changed
     FoodModule ..> ClockModule : listens for clock-dayChanged
@@ -191,7 +206,7 @@ The region definitions themselves live in `state/regions.js`, replacing `state/c
 
 ## What the existing code becomes
 
-The clock half of today's `gameState.js` (`gameTime`, `running`, `speedMultiplier`, `jumpMs`, `setGameTime`, `setSpeed`, `setRunning`, the `tick()` real-time-to-game-time math) becomes `ClockModule`, basically unchanged. The weather half (`currentWeather`, `manualWeatherLock`, `setWeather`, `releaseWeatherLock`, the weighted-pick and scheduling logic) becomes `WeatherModule`. The one piece that does not simply move is `climateId` and `setClimate`: those become `regionId` and `setRegion` on the new `RegionModule`, because picking a place now decides more than the weather. `state/climates.js` grows into `state/regions.js` and keeps doing exactly what it does today — a plain data file the module reads from, with no code changes needed to add a place. That data-file pattern is worth reusing for the new modules too, rather than hardcoding tables inside the module classes.
+The clock half of today's `gameState.js` (`gameTime`, `running`, `speedMultiplier`, `jumpMs`, `setGameTime`, `setSpeed`, `setRunning`, the `tick()` real-time-to-game-time math) becomes `ClockModule`, basically unchanged. `ClockModule` also caches the calendar date (`year`, `monthIndex`, `day`) as its own state, refreshed only when a UTC day boundary is actually crossed rather than derived from `gameTime` by whoever needs it — both `serialize()` and the `clock-dayChanged` payload carry it, so the server and both clients agree on "what day it is" from one source that changes exactly once per crossing instead of three independent `new Date(gameTime)` calls on three different schedules (a per-frame interpolated one on the tablet display among them) that could disagree at the margins. The weather half (`currentWeather`, `manualWeatherLock`, `setWeather`, `releaseWeatherLock`, the weighted-pick and scheduling logic) becomes `WeatherModule`. The one piece that does not simply move is `climateId` and `setClimate`: those become `regionId` and `setRegion` on the new `RegionModule`, because picking a place now decides more than the weather. `state/climates.js` grows into `state/regions.js` and keeps doing exactly what it does today — a plain data file the module reads from, with no code changes needed to add a place. That data-file pattern is worth reusing for the new modules too, rather than hardcoding tables inside the module classes.
 
 Season, which today only exists client-side inside `public/shared/format.js` (derived from the month index, used purely for display text), moves into a real `SeasonModule` on the server. That's the one change worth calling out specifically, since you mentioned seasons as their own thing: once it's a server-side module, food consumption can scale with season, encounter frequency can shift in winter, and the display can reskin itself, all by listening for the same `season:changed` event instead of each recomputing season independently.
 
@@ -205,11 +220,21 @@ Message types get namespaced as `moduleId.action` — `region.setRegion`, `weath
 
 `serialize()` output gets nested by module id instead of flat: `{ time: {...}, region: {...}, weather: {...}, food: {...}, encounters: {...}, sound: {...}, theme: {...} }`. This is a real breaking change to the wire format — `gm.js` and `display.js` currently read `state.currentWeather` directly and would need to read `state.weather.currentWeather` instead. Worth doing once during the refactor, not worth hiding.
 
+## Persisting state across restarts
+
+`GameEngine.serialize()` already produces one JSON-shaped snapshot keyed by module id — the same object broadcast to clients over the WebSocket. `engine/persistence.js` writes that exact snapshot to a local JSON file (`save-state.json`, gitignored — machine-specific runtime data, not source) on a 30-second interval and on `SIGINT`/`SIGTERM` (a graceful `Ctrl+C` stop), and reads it back at startup.
+
+Loading back in is `GameEngine#loadSnapshot(snapshot)`, called once in `server.js` before any module is registered, followed by the normal sequence of `engine.registerModule(...)` calls. Inside `registerModule`, restore happens immediately after that module's own `init(ctx)` — not after every module has registered — because a later module's `init()` needs to see the *restored* value of an earlier one, not its fresh constructor default. `SeasonModule` reading `ctx.gameTime` during its own `init()` is the concrete case this matters for: `ClockModule` must already be holding its restored `gameTime`, not `DEFAULT_START_GAME_TIME`, by the time that happens. This is why the existing registration order in `server.js` (time, season, moon, region, weather, food, encounter, sound, theme) already has to be a dependency order, not an arbitrary one — restore leans on the same ordering the modules' `ctx.getModule()` reads already required.
+
+A module opts in by implementing `deserialize(data)` (see the contract above); one with nothing worth persisting, or nothing that isn't already implied by another module's restored state, just omits it.
+
 ## The modules, one by one
 
 **Region.** Holds `regionId` and reads `state/regions.js`. Emits `region:changed`. Everything else place-dependent asks it rather than storing its own copy, which is what stops "add a region" from meaning "edit four files."
 
 **Season.** Derives current season from `ClockModule`'s `gameTime` (the logic already exists in `format.js`, it just moves server-side). State is just `currentSeason`; on change it emits `season:changed` for anything else to react to.
+
+**Moon.** Derives `phase` (0 = new, 0.5 = full, back to 1 = new, over a fixed ~29.5-game-day cycle) and its own rise/set `window` purely from `ClockModule`'s `gameTime` — deliberately not from `SeasonModule`'s `daylightWindow`, since the whole point is a body that doesn't share the sun's schedule and can be up during the day. `window` is always exactly a 12-hour span whose start hour is anchored to `phase` itself (new moon rises with the sun, full moon rises at sunset), so where in the day the moon is up drifts across all 24 hours over one cycle, same mechanism as real moonrise creeping later each day. Like `SeasonModule`, it's purely derived from another module's restored state and needs no `deserialize` of its own. `public/shared/format.js`'s `describeGameTime` reads `window` to compute a continuous `isMoonUp`/`moonProgress` per frame, the same way it already does `isDaytime`/`dayProgress` from `daylightWindow`, and `CelestialUI` positions the moon along its own arc from that.
 
 **Weather.** Keeps the weighted roll and the scheduled next change, but reads its table off the region instead of off a climate id, and gains the extra axes — temperature, wind, cloud cover — plus `snowAccumulation`, a slowly-rising and slowly-melting number the display uses to decide how deep the snow pile at the bottom of the screen looks. Accumulation lives here rather than in the display because it is world state, not rendering state: it has to survive a tablet reload and be identical on every connected display. `regions-and-weather.md` lays out the options for how the axes should combine, since that isn't decided yet.
 
@@ -227,7 +252,7 @@ Message types get namespaced as `moduleId.action` — `region.setRegion`, `weath
 
 The client contract adds two members the server one doesn't need: `mount(container)`, which builds whatever DOM the module owns and hands back its own root node, and `destroy()`, which removes it and cancels its timers. Those two are what make the display genuinely disposable. Every visual piece has exactly one parent node it created and one method that takes it away again, so replacing the whole look of the display is deleting a folder of UI modules and writing new ones, with nothing on the server or in the other modules to touch.
 
-The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall, branch snow and the ground pile, covered in `seasonal-tree.md`. `ForecastUI` owns the small corner label, covered in `forecast.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`.
+The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `ForecastUI` owns the small corner label, covered in `forecast.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`.
 
 ```mermaid
 classDiagram
@@ -264,16 +289,20 @@ classDiagram
         +crossfadeTo(phase) void
     }
     class CelestialUI
+    class HorizonUI
     class WeatherFxUI {
         +rebuildFor(weatherId, wind) void
     }
     class SeasonalTreeUI {
         -canopy HTMLElement
         -litter HTMLElement
-        -snowPile HTMLElement
         +applySeason(season) void
         +applyWind(level) void
-        +applySnowDepth(depth) void
+        +applyBranchSnow(depth) void
+    }
+    class GroundSnowUI {
+        -pile HTMLElement
+        +applyAccumulation(depth) void
     }
     class ForecastUI {
         -visible boolean
@@ -288,8 +317,10 @@ classDiagram
     UIModule <|.. TimeDateOverlayUI
     UIModule <|.. SkyUI
     UIModule <|.. CelestialUI
+    UIModule <|.. HorizonUI
     UIModule <|.. WeatherFxUI
     UIModule <|.. SeasonalTreeUI
+    UIModule <|.. GroundSnowUI
     UIModule <|.. ForecastUI
     UIModule <|.. RegionUI
     UIModule <|.. FoodUI
@@ -301,6 +332,7 @@ classDiagram
     DisplayShell o-- UIModule
 
     SeasonalTreeUI ..> WeatherFxUI : shares wind and snow values only via state
+    GroundSnowUI ..> WeatherFxUI : shares snow accumulation only via state
     ForecastUI ..> DisplayShell : pinned corner overlay
     TimeDateOverlayUI ..> DisplayShell : pinned corner overlay
 ```

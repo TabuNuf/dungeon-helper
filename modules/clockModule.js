@@ -15,6 +15,21 @@ class ClockModule {
     this.running = true;
     this.lastRealTick = Date.now();
     this.lastDayIndex = Math.floor(this.gameTime / 86400000);
+    // year/monthIndex/day: the calendar date, cached here rather than
+    // derived from gameTime wherever it's needed. Refreshed only in
+    // _syncCalendar(), which only runs when _afterTimeChange() detects an
+    // actual day-boundary crossing — so "what day is it" is a discrete
+    // value that changes once, right at midnight, instead of a formula
+    // every caller (server and both clients) re-evaluates from a raw
+    // millisecond count on its own schedule.
+    this._syncCalendar();
+  }
+
+  _syncCalendar() {
+    const d = new Date(this.gameTime);
+    this.year = d.getUTCFullYear();
+    this.monthIndex = d.getUTCMonth();
+    this.day = d.getUTCDate();
   }
 
   init(ctx) {}
@@ -64,7 +79,13 @@ class ClockModule {
     const dayIndex = Math.floor(this.gameTime / 86400000);
     if (dayIndex !== this.lastDayIndex) {
       this.lastDayIndex = dayIndex;
-      ctx.emit('clock-dayChanged', { gameTime: this.gameTime });
+      this._syncCalendar();
+      ctx.emit('clock-dayChanged', {
+        gameTime: this.gameTime,
+        year: this.year,
+        monthIndex: this.monthIndex,
+        day: this.day
+      });
     }
   }
 
@@ -89,8 +110,27 @@ class ClockModule {
     return {
       gameTime: this.gameTime,
       running: this.running,
-      speedMultiplier: this.speedMultiplier
+      speedMultiplier: this.speedMultiplier,
+      year: this.year,
+      monthIndex: this.monthIndex,
+      day: this.day
     };
+  }
+
+  // Restores a previously-saved snapshot (see engine/persistence.js).
+  // lastRealTick is reset to now rather than restored -- it's a real-wall-
+  // clock bookmark for the next tick()'s delta, and the gap between
+  // shutdown and this restart isn't game time that should be simulated.
+  deserialize(data) {
+    if (!data) return;
+    if (Number.isFinite(data.gameTime)) this.gameTime = data.gameTime;
+    if (typeof data.running === 'boolean') this.running = data.running;
+    if (Number.isFinite(data.speedMultiplier) && data.speedMultiplier >= 0) {
+      this.speedMultiplier = data.speedMultiplier;
+    }
+    this.lastRealTick = Date.now();
+    this.lastDayIndex = Math.floor(this.gameTime / 86400000);
+    this._syncCalendar();
   }
 }
 

@@ -16,19 +16,29 @@
   // whatever the server last sent under state.season.daylightWindow;
   // passing it in here instead of deriving it from the month keeps there
   // from being two implementations of the same rule that can drift.
-  function describeGameTime(ms, daylightWindow) {
+  //
+  // calendarDate ({ year, monthIndex, day }) is ClockModule's cached
+  // calendar state (state.time), not derived from ms here — it only
+  // changes once, server-side, at the instant a UTC day boundary is
+  // crossed. Only hours/minutes still come from ms, since those need to
+  // move continuously (interpolated gameTime, sun/moon position) rather
+  // than jump once a day.
+  //
+  // moonWindow ({ riseHour, setHour }, state.moon.window) is optional so
+  // callers that only care about the sun/date (e.g. ClockUI's readout)
+  // can omit it. It's MoonModule's own rise/set span, unrelated to
+  // daylightWindow -- see modules/moonModule.js.
+  function describeGameTime(ms, daylightWindow, calendarDate, moonWindow) {
     const d = new Date(ms);
     const hours = d.getUTCHours();
     const minutes = d.getUTCMinutes();
-    const monthIndex = d.getUTCMonth();
-    const day = d.getUTCDate();
-    const year = d.getUTCFullYear();
+    const { year, monthIndex, day } = calendarDate;
     const fractionalHour = hours + minutes / 60;
     const { sunrise, sunset } = daylightWindow;
     const isDaytime = fractionalHour >= sunrise && fractionalHour < sunset;
 
-    // 0 at sunrise, 1 at sunset, used to position the sun/moon and to
-    // decide how "deep" into night or day we are for background color.
+    // 0 at sunrise, 1 at sunset, used to position the sun and to decide
+    // how "deep" into night or day we are for background color.
     let dayProgress = null;
     let nightProgress = null;
     if (isDaytime) {
@@ -39,6 +49,17 @@
         ? fractionalHour - sunset
         : fractionalHour + (24 - sunset);
       nightProgress = sinceSunset / nightLength;
+    }
+
+    // Same shape of calculation as dayProgress/nightProgress above, but
+    // against the moon's own 12-hour window instead of the sun's -- so the
+    // moon can be up (or not) independently of whether it's day or night.
+    let isMoonUp = null;
+    let moonProgress = null;
+    if (moonWindow) {
+      const sinceRise = ((fractionalHour - moonWindow.riseHour) + 24) % 24;
+      isMoonUp = sinceRise < 12;
+      moonProgress = isMoonUp ? sinceRise / 12 : null;
     }
 
     return {
@@ -53,6 +74,8 @@
       nightProgress,
       sunrise,
       sunset,
+      isMoonUp,
+      moonProgress,
       timeStr: `${pad(hours)}:${pad(minutes)}`,
       dateStr: `${day} ${MONTH_NAMES[monthIndex]}, Year ${year}`
     };

@@ -156,3 +156,76 @@ input[type="number"] { width: 5.5rem; }
 }
 
 .hidden { display: none !important; }
+
+hr.section-divider {
+  border: none;
+  border-top: 1px solid #2a2d38;
+  margin: 1.1rem 0;
+}
+.section-heading {
+  margin: 0 0 0.7rem;
+  font-size: 0.8rem;
+  color: #9a95a8;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Accordion (first use: the Region panel's "Region settings" tile). No
+   existing precedent in this codebase -- styled from scratch to match the
+   dark panel palette above. */
+details {
+  border: 1px solid #2a2d38;
+  border-radius: 8px;
+  margin-top: 0.9rem;
+}
+details summary {
+  cursor: pointer;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85rem;
+  color: #c9c4d6;
+  list-style: none;
+}
+details summary::-webkit-details-marker { display: none; }
+details summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 0.5rem;
+  transition: transform 0.15s ease;
+}
+details[open] summary::before {
+  transform: rotate(90deg);
+}
+details .details-body {
+  padding: 0 0.9rem 0.9rem;
+}
+
+.region-form-fieldset {
+  border: 1px solid #2a2d38;
+  border-radius: 8px;
+  padding: 0.8rem 0.9rem;
+  margin: 0 0 0.9rem;
+}
+.region-form-fieldset legend {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+  color: #c9c4d6;
+}
+.region-form-reference {
+  margin: 0 0 0.8rem;
+  color: #7d7890;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.region-form-fieldset input[type="number"] { width: 4.5rem; }
+.region-form-fieldset input[type="text"] { width: 12rem; }
+
+.danger-btn {
+  background: #4d2020;
+  border-color: #6a2a2a;
+}
+.danger-btn:hover { background: #5a2626; }
+
+.custom-tag {
+  color: #9a95a8;
+  font-size: 0.8rem;
+}

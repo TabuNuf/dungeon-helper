@@ -82,7 +82,9 @@
     }
 
     const gameTime = currentGameTime();
-    const info = window.WT.describeGameTime(gameTime, latestState.season.daylightWindow);
+    const info = window.WT.describeGameTime(
+      gameTime, latestState.season.daylightWindow, latestState.time, latestState.moon.window
+    );
 
     modules.forEach((mod) => mod.renderDisplay(latestState, info));
 

@@ -79,6 +79,15 @@ class FoodModule {
     this.lastForageYield = { amount, gameTime: ctx.gameTime };
   }
 
+  deserialize(data) {
+    if (!data) return;
+    if (Number.isFinite(data.foodUnits)) this.foodUnits = data.foodUnits;
+    if (Number.isFinite(data.consumptionPerGameDay) && data.consumptionPerGameDay >= 0) {
+      this.consumptionPerGameDay = data.consumptionPerGameDay;
+    }
+    if (data.lastForageYield) this.lastForageYield = data.lastForageYield;
+  }
+
   serialize() {
     return {
       foodUnits: this.foodUnits,

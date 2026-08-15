@@ -8,7 +8,7 @@ Part of the Weather & Time specification — see `README.md` for the index.
 
 A region answers "where are the players," and everything that varies by place hangs off it. It replaces `state/climates.js` with `state/regions.js`, and keeps the same promise: it's plain data, you add an entry, nothing else changes.
 
-The `weatherStates` array inside a region is byte-for-byte the shape `climates.js` uses today, so the weighted-pick logic and the display's icon table keep working through the move. Everything else on the object is new.
+Weather itself is no longer rolled from a per-region table (see "What's built" below) — what a region owns instead is *where each weather axis is pulled toward*, plus the region-flavored label text and phenomena list used to name what that produces.
 
 ```js
 // state/regions.js
@@ -18,38 +18,57 @@ const regions = {
     name: 'The Northern Reach',   // placeholder for your "Scandinavian" region
     themeId: 'northern-pine',
 
-    // How long a weather state tends to hold before the engine rolls again.
+    // How long an axis tends to hold before the engine steps it again.
     minDurationHours: 4,
     maxDurationHours: 20,
 
-    // Degrees Celsius. Nothing in the code cares about the unit, only that
-    // these numbers and the thresholds in the weather resolver agree.
-    seasonalTemperature: {
-      Winter: { min: -14, max: -2 },
-      Spring: { min: -1, max: 11 },
-      Summer: { min: 9, max: 22 },
-      Autumn: { min: -2, max: 10 }
+    temperature: {
+      // Degrees Celsius. The midpoint of each season's range is what the
+      // walk is pulled toward; the range itself also bounds a sanity clamp.
+      seasonal: {
+        Winter: { min: -14, max: -2 },
+        Spring: { min: -1, max: 11 },
+        Summer: { min: 9, max: 22 },
+        Autumn: { min: -2, max: 10 }
+      },
+      maxStepC: 2.5,          // biggest possible change in one step, at target
+      reversionStrength: 0.15 // how hard the walk pulls back once displaced
     },
 
-    // Relative weights for the four wind bands. Rolled alongside weather.
-    windProfile: { calm: 3, breezy: 5, strong: 3, gale: 1 },
-
-    // How wet the region is overall, and a per-season multiplier on that.
-    rainfall: {
-      baseChance: 0.45,
-      seasonBias: { Winter: 0.8, Spring: 1.1, Summer: 1.0, Autumn: 1.2 }
+    cloud: {
+      target: 0.45,           // 0-1, base cloud cover the walk is pulled toward
+      seasonBias: { Winter: 0.8, Spring: 1.1, Summer: 1.0, Autumn: 1.2 },
+      maxStep: 0.12,
+      reversionStrength: 0.15
     },
 
-    // Identical shape to today's climates.js weatherStates.
-    weatherStates: [
-      { id: 'clear', label: 'Clear and cold', icon: 'sun', weight: 22 },
-      { id: 'partly-cloudy', label: 'Partly cloudy', icon: 'partly-cloudy', weight: 20 },
-      { id: 'overcast', label: 'Grey overcast', icon: 'cloud', weight: 20 },
-      { id: 'rain', label: 'Cold rain', icon: 'rain', weight: 12 },
-      { id: 'snow', label: 'Snow', icon: 'snow', weight: 18 },
-      { id: 'blizzard', label: 'Blizzard', icon: 'blizzard', weight: 5 },
-      { id: 'fog', label: 'Freezing fog', icon: 'fog', weight: 3 }
+    // How readily this region's cloud cover turns into actual rain/snow --
+    // the orographic knob. A lower cloudThreshold or higher propensity
+    // means "rains more easily at the same cloud cover."
+    precipitation: { cloudThreshold: 0.35, propensity: 1.1 },
+
+    wind: {
+      target: 0.42,            // 0-1, banded into calm/breezy/strong/gale for display
+      maxStep: 0.15,
+      reversionStrength: 0.15
+    },
+
+    // How storm-prone the region is. Lightning is its own walk, tied to
+    // heavy cloud cover, independent of whether it's raining.
+    lightning: { cloudThreshold: 0.85, propensity: 0.05 },
+
+    // Extra atmospheric phenomena, rolled independently each cycle,
+    // gated so a light phenomenon can never override a genuine storm.
+    phenomena: [
+      { id: 'fog', label: 'Freezing fog', icon: 'fog', chancePerCycle: 0.06, requires: { maxPrecipIntensity: 0.2 } }
     ],
+
+    // Region-flavored text for each synthesized weather id (a phenomenon's
+    // own label/icon above take priority when it's active).
+    labels: {
+      clear: 'Clear and cold', 'partly-cloudy': 'Partly cloudy', overcast: 'Grey overcast',
+      rain: 'Cold rain', snow: 'Snow', mixed: 'Sleet', storm: 'Thunderstorm', blizzard: 'Blizzard'
+    },
 
     // What the encounter roll draws from here.
     wildlife: [
@@ -73,46 +92,71 @@ const regions = {
 module.exports = { regions };
 ```
 
-### The four starter regions
+### The five starter regions
 
-**Every number in these templates is an illustrative starting value, not researched climate data.** They exist so there's something to run against on day one and so the shape is obvious; they're meant to be edited until the table feels right, which is a taste question, not an accuracy one. The names are the placeholders from the interview and are expected to be renamed into your world's own geography.
+**Every number in these templates is an illustrative starting value, not researched climate data.** They exist so there's something to run against on day one and so the shape is obvious; they're meant to be edited until the table feels right, which is a taste question, not an accuracy one (the deferred region-editor page, TODO.md item 7, is meant to make that retuning easy without hand-editing this file). The names are the placeholders from the interview and are expected to be renamed into your world's own geography.
 
-`northern` — the "Scandinavian" one, written out in full above. Cold, long winters, snow as a common state rather than an exception, low winter forage, wolves and worse in the dark half of the year.
+`northern` — the "Scandinavian" one, written out in full above. Cold, long winters, snow a routine outcome rather than an exception, low winter forage, wolves and worse in the dark half of the year, near-zero `lightning.propensity` (this region essentially never storms).
 
-`arid-highland` — the "Turkish" one. Hot dry summers, cold nights, sharp seasonal swing (say Summer 18–38, Winter -3–10), low `rainfall.baseChance` around 0.15 with what rain there is bunched into spring and autumn, `windProfile` weighted toward `strong`, a `sandstorm` state in the table, and forage that is decent in spring and close to nothing at the height of summer. Wildlife leans toward jackals, wild goats, raptors.
+`arid-highland` — the "Turkish" one. Hot dry summers, cold nights, sharp seasonal swing (Summer 18–38, Winter -3–10), a low `cloud.target` (0.15) and high `precipitation.cloudThreshold` (needs a lot of cloud to rain at all, and even then lightly), `wind.target` the highest of any region, a `sandstorm` phenomenon gated to gale wind, and forage that is decent in spring and close to nothing at the height of summer. Wildlife leans toward jackals, wild goats, raptors.
 
-`coastal` — the "Greek/Italian ocean" one. Mild wet winters and hot dry summers, a narrow annual range (Winter 6–15, Summer 20–33), rainfall inverted from the others with `seasonBias` favouring Winter and Autumn, `windProfile` weighted toward `breezy` because there's always something coming off the water, no `snow` state at all, and generous forage nearly year-round. Wildlife leans toward boar, seabirds, whatever you want to put in the water.
+`coastal` — the "Greek/Italian ocean" one. Mild wet winters and hot dry summers, a narrow annual range (Winter 6–15, Summer 20–33), the lowest `precipitation.cloudThreshold` of any region (rains off the water readily), a `fog` phenomenon, and generous forage nearly year-round. Wildlife leans toward boar, seabirds, whatever you want to put in the water.
 
-`temperate-inland` — the "French" one, and the closest thing to the existing `temperate` climate. Moderate everything (Winter -1–8, Summer 14–28), rainfall spread evenly across the seasons, the full weather table including an uncommon `snow`, and the most forgiving forage profile of the four. This is the sensible default region for a group that hasn't gone anywhere in particular yet.
+`temperate-inland` — the "French" one, and the closest thing to the existing `temperate` climate. Moderate everything (Winter -1–8, Summer 14–28), every axis left at roughly the global-default shape, and the most forgiving forage profile. This is the sensible default region for a group that hasn't gone anywhere in particular yet.
+
+`tropical-basin` — added after the original four (Phase 6 audit, `build-plan.md`). Hot and humid year-round (Winter 18–27, Summer 24–34), the highest `cloud.target` (0.6) and lowest `precipitation.cloudThreshold` of any region — monsoon rain readily, the highest `lightning.propensity` (tropical thunderstorms are common), and a `fog`/"Morning mist" phenomenon. Wildlife leans toward jaguar, parrots, snakes, monkeys.
 
 ## Weather with more axes
 
-Three designs were on the table for how temperature, wind and cloud cover relate to the named weather state. All three are kept below for the record, followed by which one got built.
+Three designs were originally on the table for how temperature, wind and cloud cover relate to the named weather state; the section below records all three, followed by what actually shipped.
 
 **Option A — axes as decoration.** The discrete state stays the source of truth exactly as it is now. Temperature, wind and cloud cover get derived from the state plus the region's seasonal range, purely so the display and other modules have numbers to read. Cheapest by a wide margin, breaks nothing, and the tree gets its wind value immediately. But it can't produce the behaviour actually wanted — cold and cloudy can't *decide* snow, because the state was already chosen before the temperature existed.
 
-**Option B — axes as the simulation.** Temperature, cloud cover and wind each become continuously-simulated values that drift over time within the region's seasonal bounds, and the named weather state is derived from them by a rule table: below freezing plus high cloud plus precipitation equals `snow`, above freezing with the same inputs equals `rain`, and so on. This is the fully expressive version and it's the one that makes weather feel like it's evolving rather than flipping. The costs are real though: it needs thresholds nobody has decided, it needs drift rates tuned so weather doesn't oscillate, and the GM's "make it rain" button has to work backwards from a state to a set of axis values that resolve to it, which is fiddly to get right.
+**Option B — axes as the simulation.** Temperature, cloud cover and wind each become continuously-simulated values that drift over time within the region's seasonal bounds, and the named weather state is derived from them by a rule table: below freezing plus high cloud plus precipitation equals `snow`, above freezing with the same inputs equals `rain`, and so on. This is the fully expressive version and it's the one that makes weather feel like it's evolving rather than flipping. The costs flagged at the time were real: thresholds nobody had decided, drift rates that would need tuning so weather doesn't oscillate, and a GM "make it rain" button that has to work backwards from a state to a set of axis values that resolve to it.
 
-**Option C — roll the state, then reinterpret.** Pick a discrete state exactly as today, weighted by the region and biased by season. Then roll temperature within the region's seasonal range and wind from the region's wind profile. Then run one short reinterpretation pass where the axes are allowed to override the state: precipitation below freezing becomes snow, snow above a few degrees becomes rain, high wind plus snow becomes blizzard, high wind plus a dry hot region becomes sandstorm. Cloud cover falls out of whichever state survives that.
+**Option C — roll the state, then reinterpret.** Pick a discrete state, weighted by the region and biased by season. Then roll temperature within the region's seasonal range and wind from the region's wind profile. Then run one short reinterpretation pass where the axes are allowed to override the state: precipitation below freezing becomes snow, snow above a few degrees becomes rain, high wind plus snow becomes blizzard, high wind plus a dry hot region becomes sandstorm. Cloud cover falls out of whichever state survives that. This is what was originally built, and it held up fine for a while — but it never actually let cloud cover, precipitation, or wind vary independently of each other; a "storm" was a fourth thing the weighted roll could land on directly, not rain plus wind.
 
-Option C produces the cold-and-cloudy-becomes-snow behaviour that was wanted, it needs only a handful of thresholds instead of a whole tuned simulation, the region tables stay readable because a weight still means what it looks like it means, and the GM lock keeps working unchanged — a locked state simply skips the reinterpretation. It's also not a dead end: the reinterpretation pass lives entirely inside `WeatherModule`, so moving to Option B later is a rewrite of one file, and nothing that reads the serialized weather would notice.
+**What's built now — Option B, made concrete.** A later pass (this one) replaced Option C with what Option B's own cost list had flagged as the hard parts, now answered: each axis (temperature, cloud cover, wind, and a new lightning axis) is a **mean-reverting random walk** rather than a fresh independent roll or a continuous drift with no memory. At its target, a step has 50/50 odds to move either way, by up to a region-tunable max step; the further the axis has drifted from target, the more both the odds *and* the step size bias back toward it. Precipitation isn't a fifth walk — its intensity is derived from cloud cover (a region-tunable threshold/propensity pair, the orographic knob: a rain-prone region turns cloud into rain at a lower cloud cover than a dry one) and its rain/snow split is derived from temperature via a real blend band (`FREEZE_LOW_C`/`FREEZE_HIGH_C`, 0°C/3°C) instead of a hard cutoff — this is the "sleet, not just rain-or-snow" behaviour the old cutoff couldn't produce. "Storm" and "blizzard" are no longer rollable states at all: they're what the display name synthesizes to when precipitation coincides with strong-or-gale wind (storm additionally requires active lightning). Fog and sandstorm remain region-defined **phenomena**, rolled independently each cycle and gated so a phenomenon can never silently override a genuine storm/blizzard happening in the same cycle. The "make it rain" backwards-mapping problem Option B flagged is sidestepped rather than solved: the GM now sets the raw axes directly (a numeric cloud-cover/temperature/wind control each, see below) instead of picking a target name for the engine to reverse-engineer.
+
+A known, deliberate consequence: since precipitation type and storm/blizzard now fall purely out of temperature/wind rather than a per-region "has snow/has blizzard" table gate, a region like `arid-highland` can now (rarely) produce snow or even a blizzard, which the old discrete table explicitly prevented — see `open-questions.md`.
 
 ```mermaid
 flowchart TB
-    A["Region and current season"] --> B["Weighted roll on weatherStates"]
-    A --> C["Roll temperature inside the seasonal range"]
-    A --> D["Roll wind band from windProfile"]
-    B --> E["Reinterpretation pass"]
-    C --> E
-    D --> E
-    E --> F["Resolved weather - id, label, icon, temperature, wind, cloud cover"]
-    F --> G["Serialize to every connected client"]
+    A["Region + current season"] --> B["Step temperature toward seasonal target"]
+    A --> C["Step cloud cover toward seasonal target"]
+    A --> D["Step wind toward region target"]
+    C --> E["Derive precipitation intensity from cloud cover"]
+    B --> F["Derive rain/snow blend from temperature"]
+    C --> G["Step lightning toward a cloud-derived target"]
+    A --> H["Roll region phenomena (fog/sandstorm), gated by wind + light precip"]
+    E --> I["Synthesize display id/label/icon"]
+    F --> I
+    D --> I
+    G --> I
+    H --> I
+    I --> J["Serialize axes + synthesized name to every connected client"]
 ```
 
-### Decisions recorded (step 8, open questions 1–3)
+### Decisions recorded (step 8, open questions 1–3 — superseded by the axis-walk model above; re-recorded here for the current shape)
 
-**Model: Option C.** Built exactly as described above, in `modules/weatherModule.js`. Each weather cycle rolls the discrete state, a temperature inside the region's seasonal range, and a wind band from the region's `windProfile`, then runs the reinterpretation pass: precipitation at or below freezing becomes `snow` (if the region has it), `snow` above `SNOW_TO_RAIN_C` (3°C) becomes `rain` (if the region has it), `snow` under `strong` or `gale` wind becomes `blizzard` (if the region has it), and `gale` wind on a clear/partly-cloudy/overcast sky becomes `sandstorm` in a region that has one. Every rule is guarded by whether the target state actually exists in the current region's table, so a rule that doesn't apply there — coastal has no snow, arid-highland has no blizzard — is just a no-op. Cloud cover is a fixed lookup keyed by whichever state survives the pass. The thresholds above are a first pass, not physics; retune them once you've run a season at the table.
+**Model: mean-reverting axes, as described above.** Built in `modules/weatherModule.js`. Each scheduled cycle steps temperature/cloud/wind/lightning (each toward its own target, each independently lockable), derives precipitation intensity from cloud cover and the rain/snow blend from temperature, rolls the region's phenomena, and synthesizes a display id/label/icon from all of that — priority order: active phenomenon → precipitation-derived (blizzard/storm/rain/snow/mixed) → cloud tiers (clear/partly-cloudy/overcast) as the no-precipitation fallback. The numbers driving all of this (per-axis target/max-step/reversion-strength, precipitation threshold/propensity, lightning threshold/propensity, phenomena chances) are a first pass per region, not physics; retune them once you've run a season at the table — or via the region editor described below.
 
-**GM control: separate temperature and wind controls (open question 2, answered).** The GM chose the fuller option over "name only, engine fills axes in." Weather name, temperature, and wind each carry their own independent manual-lock flag (`manualWeatherLock`, `manualTemperatureLock`, `manualWindLock`), set via `weather.setTemperature` / `weather.setWind` alongside the existing `weather.setWeather`, and released independently via `weather.releaseTemperatureLock` / `weather.releaseWindLock` / `weather.releaseWeatherLock`. Locking the name only skips the reinterpretation pass for the name; temperature and wind still roll on their own schedule unless separately locked, and a locked storm genuinely can keep drifting warmer or colder overnight if temperature isn't also locked. Switching region clears all three locks, matching the "weather behaviour resets when you leave" premise from step 7. The GM panel's Region & Weather section exposes matching Set/Auto controls for temperature and wind, plus read-only cloud cover and snow depth readouts.
+**GM control: four independent per-axis locks.** There's no separate "name" to lock anymore — the display name is always the live synthesis of whatever the axes currently are. `manualTemperatureLock`, `manualCloudLock`, `manualWindLock`, and `manualLightningLock` are each set independently (`weather.setTemperature` / `weather.setCloudCover` / `weather.setWind` / `weather.setLightning`) and released independently (`weather.release*Lock`). Setting one axis only affects that axis — it doesn't step any other axis as a side effect, though it does immediately recompute the derived/synthesized values (precipitation, lightning-active, the display name) so the GM sees the effect right away rather than waiting for the next scheduled cycle. Switching region clears all four locks, matching the "weather behaviour resets when you leave" premise from step 7. The GM panel's Weather panel exposes a numeric Set/Auto control per axis (temperature °C, cloud cover %, wind %, plus a lightning force-on/auto toggle), a read-only current-weather label, and read-only precipitation/snow-depth readouts, grouped under subsection headings (Temperature / Cloud & Precipitation / Wind / Lightning) rather than one flat list. The old weather-option preset-button grid is gone — presets are expected to come back as a "click a saved region's axes onto the current one" convenience once the region editor (below) has been used enough to make that concrete.
 
-**Snow accumulation: simulated exactly, not capped (open question 3, answered).** `snowAccumulation` (cm) builds while the current weather is `snow` or `blizzard` and the temperature is at or below freezing, at `0.4` cm/hour for snow and `1.2` cm/hour for blizzard, and melts at `0.25` cm per degree Celsius per hour whenever the temperature is above freezing. The update runs off elapsed game-hours since the last check, computed on every `clock-timeJumped` event — which fires from the server's once-a-second tick as well as an explicit clock jump — so a GM jumping the clock forward three days mid-blizzard gets three real days of accumulation math, deliberately uncapped, rather than a number clamped to some "reasonable" ceiling. The floor is 0 (it can't melt past bare ground). These rates are a starting guess for what reads as "deep" at the table, not measured physics — retune `SNOW_BUILD_RATE_CM_PER_HOUR` and `SNOW_MELT_RATE_CM_PER_HOUR_PER_DEGREE` in `modules/weatherModule.js` once a winter has actually been run.
+## Region overrides, the expandable tile, and the standalone editor (TODO.md item 7)
+
+`state/regions.js` stays static seed data — five built-in regions, unchanged, in git. Everything a GM edits or creates lives in an in-memory overlay on `RegionModule`: `regionOverrides` (`{ [id]: fullRegionRecord }`), shadowing the static table per-id. `RegionModule._regionRecord(id)` is `this.regionOverrides[id] || regions[id]`; every other module's `region()`/`ctx.getModule('region').region()` call is unaffected — it's the same accessor, just backed by whichever record currently wins for the active id.
+
+This overlay round-trips through the *existing* `save-state.json` mechanism exactly like every other module's state — no new file format, no REST endpoint, no on-disk JSON writing. `RegionModule.serialize()` emits `regionOverrides` (raw, unmerged — this is what `deserialize()` restores) plus two broadcast conveniences: `catalog` (every region's full *merged* record, keyed by id, so a client can list/load/edit any region without reconstructing the merge itself) and a `builtIn: boolean` per `availableRegions` entry (`id in regions`). Sending the full catalog to every client on every broadcast (after each message, and once a second from the tick loop) is a deliberate tradeoff, not an oversight — five regions is a few KB, negligible on a LAN, and the display tablets ignore `state.region` entirely so it's harmless-if-wasted bytes to them.
+
+Two new `region.*` messages:
+- **`region.saveRegion {regionId, region}`** — creates a from-scratch region or overwrites an existing override. The payload is run through `state/regionDefaults.js`'s `normalizeRegionRecord(id, input)` before being stored: it fills any missing key from `DEFAULT_REGION_SHAPE` (itself a deep clone of `temperate-inland`, not a separately hand-authored shape, so the schema has one fewer place to drift when it next changes), coerces every scalar leaf the engine dereferences unconditionally through a `Number.isFinite` guard, and replaces array-shaped fields (`phenomena`, `wildlife`) wholesale rather than merging index-by-index. This is a structural safety net, not semantic validation — its only job is guaranteeing a bad save can't crash the live engine.
+- **`region.deleteRegion {regionId}`** — reverts a built-in id to its shipped default (still present in `state/regions.js`), or fully removes a from-scratch custom id.
+
+**`identityChanged` — why editing the active region's data doesn't behave like switching to a different region.** `WeatherModule._onRegionChanged` (the `region-changed` handler) is a hard reset: clearing all four manual locks and reseeding temperature/cloud/wind/lightning from scratch. That's correct for an actual region switch (`setRegion`), but firing the same reset every time the GM tweaks the active region's numbers and clicks Save would wipe every lock and discard current weather on a routine edit. So `saveRegion`/`deleteRegion` emit `region-changed` with an explicit `{ identityChanged: false }` when the edited id is the active one; `WeatherModule` branches on that flag to call its existing `_refresh()` (the same lightweight recompute the per-axis manual setters use) instead of the full reset. `setRegion`'s own emit is untouched — `identityChanged` being `undefined` there still fails the `=== false` check, so a real switch behaves exactly as before. Every other `region-changed` listener (`SoundModule`, `GraphicsThemeModule`, `EncounterModule`) keeps its unconditional handler; recomputing ambient/theme/reschedule on a data-only edit is harmless for all three.
+
+**The GM screen**, `public/gm/modules/region.js`: the region `<select>` (moved out of the Weather panel), a link to the standalone editor, and a `<details><summary>Region settings</summary>` accordion — the first `<details>` element in this codebase — scoped to the *active* region's weather-affecting fields only (temperature/cloud/precipitation/wind/lightning/phenomena/labels/duration; not id/name/theme/wildlife/food), built from the shared `public/shared/regionForm.js`. Its "Reset to default" button only appears when the active region is `builtIn`, so there's no one-click way to delete the only copy of a custom region from the compact tile. That form is populated once per region selection, not re-rendered on every broadcast — unlike the individual axis controls, which mirror the server's live-stepping value, this is a local edit buffer for static configuration, and a wholesale re-render on every tick would silently discard an in-progress edit (there's no sensible "preserve focus" story for add/remove-row interactions under a live rebuild).
+
+**The standalone editor**, `public/gm/region-editor.html`/`.js`/`.css`: a plain page under the existing `/gm` static mount (no server routing change needed), with its own hand-rolled WebSocket client matching `gm.js`'s shape. Two columns: a region list (from `state.region.catalog`, tagged "(custom)" when not `builtIn`) with a "+ New region" flow, and the full edit form on the right — id (fixed once a region exists; only typed when composing a new one, and Save is refused if it collides with an existing id, which is how this app avoids needing rename/migration logic at all), name, theme, the shared axes form, and a basic add/remove-row editor for wildlife and food. "Templates" are existing regions, not a separately-authored data set — "+ New region" offers Blank or "start from" any region already in the catalog, cloning its full record as a starting point. Delete is confirm-gated and only ever available here, never from the compact tile.
+
+**Snow accumulation: simulated exactly, not capped — still true, now continuous.** `snowAccumulation` (cm) builds at `SNOW_BUILD_RATE_CM_PER_HOUR_AT_FULL` (1.2 cm/hour at full snow-fraction and full precipitation intensity, scaled down by both) whenever the temperature is at or below freezing, and melts at `0.25` cm per degree Celsius per hour whenever it's above freezing — replacing the old lookup keyed by the discrete `snow`/`blizzard` id with the continuous `precipitation.snowFraction * precipitation.intensity` product. The update still runs off elapsed game-hours since the last check, computed on every `clock-timeJumped` event, so a GM jumping the clock forward three days mid-storm still gets three real days of accumulation math, deliberately uncapped. The floor is still 0. These rates remain a starting guess for what reads as "deep" at the table, not measured physics.

@@ -4,13 +4,18 @@
 // can be deleted and re-added without touching anything else (see the
 // boundary check in Specification/build-plan.md step 3).
 //
-// Five things happening in one module, per Specification/seasonal-tree.md:
+// Four things happening in one module, per Specification/seasonal-tree.md:
 //   1. a static SVG trunk/branch silhouette with named anchor points
 //   2. a canopy of leaves at those anchors, ruffling by --wind
 //   3. autumn leaf fall into a litter layer at the bottom
 //   4. branch snow at the anchors, driven by snowAccumulation
-//   5. a ground pile, also driven by snowAccumulation, sitting over the
-//      litter so it buries the fallen leaves
+//
+// The ground pile that used to be a fifth thing here — a small mound
+// inside this module's own bottom-right box — moved out to its own
+// module, GroundSnowUI (public/display/modules/groundSnow.js), so the
+// pile can span the full width of the screen instead of being scoped to
+// wherever the tree happens to sit. This module still owns branch snow,
+// since that's genuinely part of the tree.
 //
 // Leaf-fall timing is real-time (setTimeout), the same convention
 // WeatherFxUI already uses for its lightning flash — it's ambient, not a
@@ -44,13 +49,9 @@
   };
 
   // Branch snow reaches full opacity/scale at this many cm of
-  // accumulation; the ground pile's height is a straight cm-to-vmin scale
-  // capped at a max so an uncapped multi-day accumulation (see
-  // regions-and-weather.md — the number itself is deliberately not
-  // capped) still renders as "very deep" rather than growing off-screen.
+  // accumulation. (The ground pile's own cm-to-vmin scale and cap now
+  // live in groundSnow.js, alongside the layer they size.)
   const BRANCH_SNOW_FULL_CM = 8;
-  const PILE_VMIN_PER_CM = 0.6;
-  const PILE_MAX_VMIN = 26;
 
   function svgEl(tag, attrs) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -64,7 +65,6 @@
     canopyLayer: null,
     litterLayer: null,
     branchSnowLayer: null,
-    groundPile: null,
 
     canopyLeaves: [], // { el, anchor, fallen }
     fallTimer: null,
@@ -76,8 +76,10 @@
       this.root.id = 'seasonal-tree';
       this.root.style.setProperty('--wind', String(WIND_VALUE.calm));
 
-      // Litter sits under everything else (leaves that already fell),
-      // the pile is added after it so the pile's z-order buries it.
+      // Litter sits under everything else (leaves that already fell).
+      // GroundSnowUI's full-width pile mounts as its own module, after
+      // this one, so it paints over the litter (and the base of this
+      // tree) without this module needing to know it exists.
       this.litterLayer = document.createElement('div');
       this.litterLayer.id = 'tree-litter';
       this.root.appendChild(this.litterLayer);
@@ -110,10 +112,6 @@
       this.canopyLayer = document.createElement('div');
       this.canopyLayer.id = 'tree-canopy';
       this.root.appendChild(this.canopyLayer);
-
-      this.groundPile = document.createElement('div');
-      this.groundPile.id = 'tree-ground-pile';
-      this.root.appendChild(this.groundPile);
 
       container.appendChild(this.root);
       return this.root;
@@ -230,9 +228,6 @@
         a.snowEl.style.opacity = String(ratio);
         a.snowEl.style.transform = `translate(-50%, -50%) scale(${0.4 + 0.6 * ratio})`;
       });
-
-      const heightVmin = Math.min(PILE_MAX_VMIN, Math.max(0, snowAccumulation) * PILE_VMIN_PER_CM);
-      this.groundPile.style.height = `${heightVmin}vmin`;
     },
 
     renderDisplay(state, info) {
@@ -251,7 +246,7 @@
     destroy() {
       this._clearFallTimer();
       if (this.root) this.root.remove();
-      this.root = this.canopyLayer = this.litterLayer = this.branchSnowLayer = this.groundPile = null;
+      this.root = this.canopyLayer = this.litterLayer = this.branchSnowLayer = null;
       this.canopyLeaves = [];
       this.lastSeason = null;
       this.lastWindLevel = null;

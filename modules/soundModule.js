@@ -1,10 +1,14 @@
 // SoundModule (build-plan step 13). Mostly reactive rather than ticking:
-// it listens for weather-changed (added in this step to WeatherModule)
-// and clock-dayNightChanged (added in step 12 to SeasonModule, a step
-// early, for exactly this) and derives an ambientTrackId from the
-// combination of the two. A separate oneShotQueue carries momentary
-// stings (a thunderclap off a storm arriving, a howl off a new
-// encounter) rather than folding them into the ambient track.
+// it listens for weather-changed and clock-dayNightChanged (added in step
+// 12 to SeasonModule, a step early, for exactly this) and derives an
+// ambientTrackId from the combination of the two. A separate oneShotQueue
+// carries momentary stings (a thunderclap, a howl off a new encounter)
+// rather than folding them into the ambient track. The thunderclap listens
+// for weather-lightningStruck specifically (emitted by WeatherModule on
+// lightning's false->true edge, see modules/weatherModule.js) rather than
+// the weather-changed id transitioning to 'storm' -- lightning can now
+// fire independently of the display label (e.g. dry lightning over heavy
+// cloud with no rain), so the sting needs its own hook.
 //
 // Playback itself is entirely client-side (public/display/modules/sound.js);
 // this module only ever names a track id and queues sound ids, never
@@ -18,7 +22,8 @@ const WEATHER_BUCKET = {
   rain: 'rain',
   storm: 'storm',
   snow: 'snow',
-  blizzard: 'snow'
+  blizzard: 'snow',
+  mixed: 'rain'
 };
 
 class SoundModule {
@@ -35,7 +40,8 @@ class SoundModule {
 
   init(ctx) {
     ctx.on('clock-dayNightChanged', () => this._recomputeAmbient(ctx));
-    ctx.on('weather-changed', (payload) => this._onWeatherChanged(payload, ctx));
+    ctx.on('weather-changed', () => this._recomputeAmbient(ctx));
+    ctx.on('weather-lightningStruck', () => this.queueOneShot('thunderclap'));
     ctx.on('region-changed', () => this._recomputeAmbient(ctx));
     ctx.on('encounter-added', () => this.queueOneShot('howl'));
     this._recomputeAmbient(ctx);
@@ -77,11 +83,6 @@ class SoundModule {
     this.ambientTrackId = `${dayNight}-${bucket}`;
   }
 
-  _onWeatherChanged(payload, ctx) {
-    this._recomputeAmbient(ctx);
-    if (payload && payload.toId === 'storm') this.queueOneShot('thunderclap');
-  }
-
   // A manual override that sticks until explicitly cleared -- for a GM
   // who wants "ominous drone" playing regardless of what the weather or
   // clock say, e.g. for a set-piece scene.
@@ -109,8 +110,25 @@ class SoundModule {
     this.oneShotQueue = [];
     return {
       ambientTrackId: this.ambientTrackId,
-      oneShotQueue: queue
+      oneShotQueue: queue,
+      // Persistence-only field (harmless extra key for clients, which
+      // already ignore anything they don't read). Without it, a GM's
+      // manual override -- meant to stick until explicitly cleared --
+      // would silently fall back to automatic on every restart.
+      manualAmbientOverride: this._manualAmbientOverride
     };
+  }
+
+  // oneShotQueue is deliberately not restored -- a queued sting is a
+  // moment-in-time notification (a thunderclap arriving now), not state,
+  // and replaying a stale one after a restart would be wrong. The
+  // override is state (a GM's deliberate choice) and is restored directly
+  // via the same path setAmbient() uses, rather than going through
+  // _recomputeAmbient(ctx), since no ctx is available here.
+  deserialize(data) {
+    if (!data || !data.manualAmbientOverride) return;
+    this._manualAmbientOverride = data.manualAmbientOverride;
+    this.ambientTrackId = data.manualAmbientOverride;
   }
 }
 

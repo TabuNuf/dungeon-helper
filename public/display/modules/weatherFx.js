@@ -1,7 +1,12 @@
 // WeatherFxUI — clouds, rain, snow, sand, fog tint, and lightning flash.
-// Ported unchanged from the old display.js; the only difference is that
-// the four layers now live under this module's own root instead of being
-// static markup in index.html.
+// Since the weather-axis redesign (see modules/weatherModule.js), rain and
+// snow are no longer picked wholesale by id: `state.weather.precipitation`
+// carries continuous rainFraction/snowFraction/intensity, and both particle
+// systems are built proportionally every time that changes -- this is what
+// makes the 'mixed' (sleet) band actually look mixed rather than being a
+// label with no visual behind it. Lightning is driven independently off
+// `state.weather.lightningActive`, not off the synthesized id, since
+// lightning can now fire without rain (heavy cloud alone).
 (function () {
   function clearLayer(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
@@ -37,6 +42,15 @@
       });
       container.appendChild(wrapper);
     }
+  }
+
+  // Both particle systems can be active at once (the mixed/sleet band),
+  // each scaled by intensity * its own fraction of the precipitation mix.
+  function buildPrecipitation(container, { rainFraction, snowFraction, intensity, windy }) {
+    const rainCount = Math.round(150 * intensity * rainFraction);
+    const snowCount = Math.round(170 * intensity * snowFraction);
+    if (rainCount > 0) buildRain(container, { count: rainCount, heavy: windy });
+    if (snowCount > 0) buildSnow(container, { count: snowCount, blizzard: windy });
   }
 
   function buildRain(container, { count, heavy }) {
@@ -84,8 +98,12 @@
 
   const CLOUD_PLANS = {
     'partly-cloudy': { count: 3, dark: false, scale: 1 },
-    cloud: { count: 6, dark: false, scale: 1.3 },
+    // Was keyed 'cloud', which no region id ever produces (the real id is
+    // 'overcast') -- a pre-existing dead key found while touching this
+    // file, fixed here.
+    overcast: { count: 6, dark: false, scale: 1.3 },
     rain: { count: 6, dark: true, scale: 1.3 },
+    mixed: { count: 6, dark: true, scale: 1.35 },
     storm: { count: 8, dark: true, scale: 1.6 },
     snow: { count: 5, dark: false, scale: 1.2 },
     blizzard: { count: 7, dark: true, scale: 1.5 }
@@ -98,7 +116,8 @@
     precip: null,
     fog: null,
     flash: null,
-    lastRenderedWeatherId: null,
+    lastRenderedKey: null,
+    lightningActive: false,
     flashTimer: null,
 
     mount(container) {
@@ -134,26 +153,25 @@
       }, delay);
     },
 
-    // Rebuild weather effect layers only when the weather category
-    // changes, so animations don't restart every render tick.
-    applyWeatherEffects(weatherId) {
-      if (weatherId === this.lastRenderedWeatherId) return;
-      this.lastRenderedWeatherId = weatherId;
+    // Rebuild weather effect layers only when the weather category *or*
+    // the precipitation mix meaningfully changes (bucketed to the nearest
+    // 5% so this doesn't fire every single walk step) -- otherwise the
+    // continuous rain/snow blending would only ever apply on the first
+    // frame of a given label and then freeze.
+    applyWeatherEffects(weatherId, precipitation) {
+      const key = `${weatherId}:${Math.round(precipitation.rainFraction * 20)}:${Math.round(precipitation.snowFraction * 20)}:${Math.round(precipitation.intensity * 20)}`;
+      if (key === this.lastRenderedKey) return;
+      this.lastRenderedKey = key;
 
       clearLayer(this.clouds);
       clearLayer(this.precip);
       this.fog.className = '';
-      this.stopFlashing();
 
       if (CLOUD_PLANS[weatherId]) buildClouds(this.clouds, CLOUD_PLANS[weatherId]);
 
-      if (weatherId === 'rain') buildRain(this.precip, { count: 90, heavy: false });
-      if (weatherId === 'storm') {
-        buildRain(this.precip, { count: 140, heavy: true });
-        this.scheduleFlash();
-      }
-      if (weatherId === 'snow') buildSnow(this.precip, { count: 70, blizzard: false });
-      if (weatherId === 'blizzard') buildSnow(this.precip, { count: 160, blizzard: true });
+      const windy = weatherId === 'storm' || weatherId === 'blizzard';
+      buildPrecipitation(this.precip, { ...precipitation, windy });
+
       if (weatherId === 'sandstorm') buildSand(this.precip, { count: 40 });
 
       if (weatherId === 'fog') this.fog.className = 'on';
@@ -161,15 +179,28 @@
       if (weatherId === 'blizzard') this.fog.className = 'blizzard-on';
     },
 
+    // Independent of the label/precipitation rebuild above -- lightning
+    // can be active with no rain at all (heavy cloud alone), so it's
+    // driven purely off the boolean, starting/stopping the flash-timer
+    // loop only on an actual true/false transition.
+    syncLightning(active) {
+      if (active === this.lightningActive) return;
+      this.lightningActive = active;
+      if (active) this.scheduleFlash();
+      else this.stopFlashing();
+    },
+
     renderDisplay(state, info) {
-      this.applyWeatherEffects(state.weather.currentWeather.id);
+      this.applyWeatherEffects(state.weather.currentWeather.id, state.weather.precipitation);
+      this.syncLightning(!!state.weather.lightningActive);
     },
 
     destroy() {
       this.stopFlashing();
       if (this.root) this.root.remove();
       this.root = this.clouds = this.precip = this.fog = this.flash = null;
-      this.lastRenderedWeatherId = null;
+      this.lastRenderedKey = null;
+      this.lightningActive = false;
     }
   };
 

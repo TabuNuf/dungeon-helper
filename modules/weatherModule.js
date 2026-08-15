@@ -1,101 +1,127 @@
-// The weather roll, now with temperature, wind, and snow accumulation
-// (build-plan step 8, Option C from regions-and-weather.md — recorded
-// answer to open question 1). Each cycle: roll a discrete state weighted
-// by the region, roll a temperature inside the region's seasonal range,
-// roll a wind band from the region's windProfile, then run one
-// reinterpretation pass where the axes can override the discrete state
-// (cold rain becomes snow, warm snow becomes rain, high wind plus snow
-// becomes blizzard, high wind in a sandstorm-prone region turns a clear
-// sky into a sandstorm). Cloud cover is derived from whichever state
-// survives that pass, not rolled independently.
+// Weather as independent mean-reverting axes (superseding the "roll a
+// discrete state, then reinterpret" pipeline — see
+// Specification/regions-and-weather.md for the full design writeup and
+// TODO.md item 4 for the ask that drove this). Every cycle steps
+// temperature, cloud cover, and wind each toward their region's target via
+// stepMeanRevert() — at the target, 50/50 odds to drift either way by up to
+// a configurable max step; the further an axis has drifted, the more the
+// odds *and* the step size bias back toward the target. Precipitation is
+// not its own walk: its intensity is derived from cloud cover (a
+// region-tunable threshold/propensity, the "orographic" knob) and its
+// rain/snow split is derived from temperature (a real blend band, not a
+// hard cutoff — see FREEZE_LOW_C/FREEZE_HIGH_C). Lightning is a fourth
+// walk, mean-reverting toward a target that itself moves with cloud cover.
+// "Storm" and "blizzard" are no longer rollable states — they're what the
+// display name synthesizes to when rain/snow coincides with strong wind
+// (storm additionally requires active lightning). Fog/sandstorm stay
+// region-defined "phenomena," rolled independently per cycle, gated so they
+// can never silently override a genuine storm/blizzard.
 //
-// GM control (open question 2, answered): the GM chose "separate
-// temperature and wind controls" over "name only, engine fills axes", so
-// weather name, temperature, and wind each carry their own independent
-// manual-lock flag. Locking the name skips the reinterpretation pass for
-// the name specifically, but temperature and wind still drift on their
-// own schedule if the GM hasn't separately locked them — each control
-// really does only affect its own axis.
-//
-// Snow accumulation (open question 3, answered): builds while snow or
-// blizzard is falling and the temperature is at or below freezing, melts
-// when the temperature is above freezing, and a multi-day clock jump is
-// simulated exactly rather than capped — the GM asked for the real
-// number, not a clamped one. The rates below are a starting guess, not
-// measured physics; retune them once you've seen a winter run at the
-// table.
-const FREEZE_C = 0;
-const SNOW_TO_RAIN_C = 3; // "a few degrees" above freezing, per the spec
+// GM control: four independent per-axis manual locks (temperature, cloud,
+// wind, lightning) replace the old name+temperature+wind three-lock setup —
+// there's no separate "name" to lock anymore, since the display name is
+// always the live synthesis of whatever the axes currently are.
+const FREEZE_LOW_C = 0;
+const FREEZE_HIGH_C = 3;
+
 const WIND_BANDS = ['calm', 'breezy', 'strong', 'gale'];
 
-const SNOW_BUILD_RATE_CM_PER_HOUR = { snow: 0.4, blizzard: 1.2 };
+const LIGHTNING_MAX_STEP = 0.2;
+const LIGHTNING_REVERSION_STRENGTH = 0.2;
+const LIGHTNING_ACTIVE_THRESHOLD = 0.5;
+
+const CLOUD_CLEAR_MAX = 0.15;
+const CLOUD_PARTLY_CLOUDY_MAX = 0.5;
+
+const SNOW_BUILD_RATE_CM_PER_HOUR_AT_FULL = 1.2;
 const SNOW_MELT_RATE_CM_PER_HOUR_PER_DEGREE = 0.25;
 
-// Step 10 (the forecast label). forecastPending() reports only a boolean
-// -- how soon a change counts as "coming" -- never the upcoming weather
-// itself, so nothing about what's next ever reaches the client. One
-// in-game hour of lead time is a starting guess, not a tuned value.
-const FORECAST_THRESHOLD_MS = 3600 * 1000;
+const FORECAST_THRESHOLD_MS = 3600 * 1000; // 1 in-game hour
 
-const CLOUD_COVER_BY_STATE = {
-  clear: 0.05,
-  'partly-cloudy': 0.35,
-  overcast: 0.85,
-  rain: 0.9,
-  storm: 0.95,
-  snow: 0.8,
-  blizzard: 0.95,
-  fog: 0.7,
-  sandstorm: 0.6
+const GLOBAL_ICONS = {
+  clear: 'sun',
+  'partly-cloudy': 'partly-cloudy',
+  overcast: 'cloud',
+  rain: 'rain',
+  snow: 'snow',
+  mixed: 'rain',
+  storm: 'storm',
+  blizzard: 'blizzard'
 };
 
-// Pick a weather state at random, weighted by its "weight" value. If
-// excludeId is given, that state is skipped when possible so the weather
-// doesn't just re-roll the same thing it already was.
-function weightedPick(states, excludeId) {
-  const pool = excludeId ? states.filter((s) => s.id !== excludeId) : states;
-  const useList = pool.length ? pool : states;
-  const total = useList.reduce((sum, s) => sum + s.weight, 0);
-  let r = Math.random() * total;
-  for (const s of useList) {
-    if (r < s.weight) return s;
-    r -= s.weight;
-  }
-  return useList[useList.length - 1];
+const DEFAULT_LABELS = {
+  clear: 'Clear',
+  'partly-cloudy': 'Partly cloudy',
+  overcast: 'Overcast',
+  rain: 'Rain',
+  snow: 'Snow',
+  mixed: 'Sleet',
+  storm: 'Storm',
+  blizzard: 'Blizzard'
+};
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
 }
 
-// Same idea as weightedPick, but over a plain { bandName: weight, ... }
-// object (the shape region.windProfile uses) instead of an array of
-// { id, weight } records.
-function pickWeightedBand(profile) {
-  const entries = Object.entries(profile);
-  const total = entries.reduce((sum, [, w]) => sum + w, 0);
-  let r = Math.random() * total;
-  for (const [band, w] of entries) {
-    if (r < w) return band;
-    r -= w;
-  }
-  return entries[entries.length - 1][0];
+// The shared random-walk step used by temperature, cloud cover, wind, and
+// lightning. `maxStep` is floored to avoid a division by zero (and the NaN
+// poisoning that would follow) if a region config ever sets it to 0.
+function stepMeanRevert(current, target, maxStep, reversionStrength) {
+  const safeMaxStep = Math.max(maxStep, 0.01);
+  const deviation = current - target;
+  const stepsAway = Math.abs(deviation) / safeMaxStep;
+  const towardChance = clamp(0.5 + reversionStrength * stepsAway, 0.5, 0.95);
+  const effectiveMaxStep = safeMaxStep * clamp(1 - 0.15 * stepsAway, 0.35, 1);
+  const movingToward = Math.random() < towardChance;
+  const direction =
+    deviation === 0
+      ? Math.random() < 0.5
+        ? 1
+        : -1
+      : movingToward
+        ? -Math.sign(deviation)
+        : Math.sign(deviation);
+  return current + direction * Math.random() * effectiveMaxStep;
+}
+
+function windBand(windPct) {
+  if (windPct < 0.25) return 'calm';
+  if (windPct < 0.5) return 'breezy';
+  if (windPct < 0.75) return 'strong';
+  return 'gale';
+}
+
+function windAtLeast(bandActual, bandRequired) {
+  return WIND_BANDS.indexOf(bandActual) >= WIND_BANDS.indexOf(bandRequired);
 }
 
 class WeatherModule {
   id = 'weather';
 
   constructor() {
-    this.currentWeather = null;
-    this.weatherChangesAtGameTime = 0;
-    this.manualWeatherLock = false;
-
     this.temperatureC = null;
     this.manualTemperatureLock = false;
 
+    this.cloudCover = null;
+    this.manualCloudLock = false;
+
+    this.windPct = null;
     this.windLevel = null;
     this.manualWindLock = false;
 
-    this.cloudCover = null;
+    this.lightningIntensity = 0;
+    this.lightningActive = false;
+    this.manualLightningLock = false;
+
+    this.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
+    this.activePhenomenonId = null;
+    this.currentWeather = null;
 
     this.snowAccumulation = 0;
     this.lastSnowUpdateGameTime = 0;
+
+    this.weatherChangesAtGameTime = 0;
 
     // The freshest gameTime this module has seen, so forecastPending()
     // can compare against "now" from inside serialize(), which has no
@@ -105,7 +131,8 @@ class WeatherModule {
 
   init(ctx) {
     ctx.on('clock-timeJumped', () => this._onTimeJumped(ctx));
-    ctx.on('region-changed', () => this._onRegionChanged(ctx));
+    ctx.on('region-changed', (payload) => this._onRegionChanged(payload, ctx));
+    ctx.on('season-changed', () => this._onSeasonChanged(ctx));
     this._initWeather(ctx);
   }
 
@@ -113,23 +140,29 @@ class WeatherModule {
 
   handleMessage(action, payload, ctx) {
     switch (action) {
-      case 'setWeather':
-        this.setWeather(payload.weatherId, true, ctx);
-        return true;
-      case 'releaseWeatherLock':
-        this.releaseWeatherLock(ctx);
-        return true;
       case 'setTemperature':
-        this.setTemperature(payload.temperatureC);
+        this.setTemperature(payload.temperatureC, ctx);
         return true;
       case 'releaseTemperatureLock':
         this.releaseTemperatureLock();
         return true;
+      case 'setCloudCover':
+        this.setCloudCover(payload.cloudPct, ctx);
+        return true;
+      case 'releaseCloudLock':
+        this.releaseCloudLock();
+        return true;
       case 'setWind':
-        this.setWind(payload.windLevel);
+        this.setWind(payload.windPct, ctx);
         return true;
       case 'releaseWindLock':
         this.releaseWindLock();
+        return true;
+      case 'setLightning':
+        this.setLightning(payload.active, ctx);
+        return true;
+      case 'releaseLightningLock':
+        this.releaseLightningLock();
         return true;
       default:
         return false;
@@ -145,10 +178,24 @@ class WeatherModule {
     return seasonModule ? seasonModule.season : null;
   }
 
+  _seasonTemperatureTarget(region, season) {
+    const range = region.temperature.seasonal[season] || { min: 10, max: 20 };
+    return (range.min + range.max) / 2;
+  }
+
+  _seasonCloudTarget(region, season) {
+    return clamp(region.cloud.target * (region.cloud.seasonBias[season] ?? 1), 0, 1);
+  }
+
   _initWeather(ctx) {
     this._lastKnownGameTime = ctx.gameTime;
+    const region = this._region(ctx);
+    const season = this._season(ctx);
+    if (this.temperatureC === null) this.temperatureC = this._seasonTemperatureTarget(region, season);
+    if (this.cloudCover === null) this.cloudCover = this._seasonCloudTarget(region, season);
+    if (this.windPct === null) this.windPct = region.wind.target;
     this._rollCycle(ctx);
-    this._scheduleNextChange(ctx.gameTime, this._region(ctx));
+    this._scheduleNextChange(ctx.gameTime, region);
     this.snowAccumulation = 0;
     this.lastSnowUpdateGameTime = ctx.gameTime;
   }
@@ -159,11 +206,53 @@ class WeatherModule {
     this._maybeAdvanceWeather(ctx);
   }
 
-  _onRegionChanged(ctx) {
-    this.manualWeatherLock = false;
+  // identityChanged:false means the *active region's own data* changed
+  // (a region.saveRegion/deleteRegion edit), not which region is active --
+  // RegionModule.setRegion's ordinary region-changed payload has no such
+  // flag, so it still falls through to the full reset below exactly as
+  // before. A data-only edit shouldn't discard the GM's manual locks or
+  // current weather table-wide; it just needs the derived/synthesized
+  // values (precipitation, lightning-active, the display name) resynced
+  // against whatever the axes' new thresholds now are -- the same light
+  // path the per-axis manual setters already use.
+  _onRegionChanged(payload, ctx) {
+    if (payload && payload.identityChanged === false) {
+      this._refresh(ctx);
+      return;
+    }
+
     this.manualTemperatureLock = false;
+    this.manualCloudLock = false;
     this.manualWindLock = false;
+    this.manualLightningLock = false;
+    // Reset to null/0 so _initWeather reseeds at the *new* region's target
+    // instead of carrying over a value that might sit way outside it.
+    this.temperatureC = null;
+    this.cloudCover = null;
+    this.windPct = null;
+    this.lightningIntensity = 0;
     this._initWeather(ctx);
+  }
+
+  // A season boundary can move the temperature/cloud target a long way in
+  // one step (e.g. a ~12-13°C jump between a region's Winter and Spring
+  // midpoints). Left purely to stepMeanRevert's per-cycle max step, closing
+  // that gap would take many cycles and feel like a multi-day lag every
+  // season change. A one-time halfway nudge toward the new target avoids
+  // that without abandoning the walk (stepping still governs everything
+  // within a season).
+  _onSeasonChanged(ctx) {
+    if (this.temperatureC === null || this.cloudCover === null) return;
+    const region = this._region(ctx);
+    const season = this._season(ctx);
+    if (!this.manualTemperatureLock) {
+      const target = this._seasonTemperatureTarget(region, season);
+      this.temperatureC += (target - this.temperatureC) * 0.5;
+    }
+    if (!this.manualCloudLock) {
+      const target = this._seasonCloudTarget(region, season);
+      this.cloudCover += (target - this.cloudCover) * 0.5;
+    }
   }
 
   _scheduleNextChange(gameTime, region) {
@@ -179,142 +268,203 @@ class WeatherModule {
     this._scheduleNextChange(gameTime, this._region(ctx));
   }
 
-  // The whole Option C pipeline for one cycle: roll (or keep, if locked)
-  // each axis independently, then reinterpret the name — unless the name
-  // itself is locked, in which case reinterpretation is skipped entirely
-  // and only temperature/wind (if unlocked) still move.
+  // One full cycle: step every unlocked axis, roll this cycle's phenomena
+  // (using freshly-computed precipitation), then derive+synthesize.
   _rollCycle(ctx) {
     const region = this._region(ctx);
     const season = this._season(ctx);
+    this._stepAxes(region, season);
+    this._computePrecipitation(region);
+    this._rollPhenomena(region);
+    this._finalize(ctx, region);
+  }
 
-    const rolledDiscrete = this.manualWeatherLock
-      ? this.currentWeather
-      : weightedPick(region.weatherStates, this.currentWeather ? this.currentWeather.id : undefined);
+  // The lightweight path a manual axis-set uses: recompute everything
+  // *derived* from the current axis values without stepping any axis (so
+  // e.g. setting cloud cover doesn't also nudge temperature/wind as a
+  // side effect) and without re-rolling phenomena (those are a once-a-cycle
+  // event, not something a single control tweak should re-trigger).
+  _refresh(ctx) {
+    const region = this._region(ctx);
+    this.windLevel = windBand(this.windPct);
+    this._computePrecipitation(region);
+    this._finalize(ctx, region);
+  }
 
-    const temperatureC =
-      this.manualTemperatureLock && this.temperatureC !== null
-        ? this.temperatureC
-        : this._rollTemperature(region, season);
+  _stepAxes(region, season) {
+    if (!this.manualTemperatureLock) {
+      const target = this._seasonTemperatureTarget(region, season);
+      const range = region.temperature.seasonal[season] || { min: 10, max: 20 };
+      const next = stepMeanRevert(
+        this.temperatureC,
+        target,
+        region.temperature.maxStepC,
+        region.temperature.reversionStrength
+      );
+      this.temperatureC = clamp(next, range.min - 20, range.max + 20);
+    }
 
-    const windLevel =
-      this.manualWindLock && this.windLevel !== null ? this.windLevel : this._rollWind(region);
+    if (!this.manualCloudLock) {
+      const target = this._seasonCloudTarget(region, season);
+      const next = stepMeanRevert(this.cloudCover, target, region.cloud.maxStep, region.cloud.reversionStrength);
+      this.cloudCover = clamp(next, 0, 1);
+    }
 
-    const finalId = this.manualWeatherLock
-      ? rolledDiscrete.id
-      : this._reinterpret(rolledDiscrete.id, temperatureC, windLevel, region);
-    const finalState = region.weatherStates.find((s) => s.id === finalId) || rolledDiscrete;
+    if (!this.manualWindLock) {
+      const next = stepMeanRevert(this.windPct, region.wind.target, region.wind.maxStep, region.wind.reversionStrength);
+      this.windPct = clamp(next, 0, 1);
+    }
+    this.windLevel = windBand(this.windPct);
 
+    if (!this.manualLightningLock) {
+      const threshold = region.lightning.cloudThreshold;
+      const target = clamp((this.cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * region.lightning.propensity;
+      const next = stepMeanRevert(this.lightningIntensity, target, LIGHTNING_MAX_STEP, LIGHTNING_REVERSION_STRENGTH);
+      this.lightningIntensity = clamp(next, 0, 1);
+    }
+  }
+
+  _computePrecipitation(region) {
+    const threshold = region.precipitation.cloudThreshold;
+    const rawIntensity =
+      clamp((this.cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * region.precipitation.propensity;
+    const snowFraction = clamp((FREEZE_HIGH_C - this.temperatureC) / (FREEZE_HIGH_C - FREEZE_LOW_C), 0, 1);
+    this.precipitation = {
+      rainFraction: 1 - snowFraction,
+      snowFraction,
+      intensity: clamp(rawIntensity, 0, 1)
+    };
+  }
+
+  // Independent per-cycle rolls, gated so a phenomenon can never silently
+  // win the display slot over a genuine storm/blizzard (both require
+  // precipitation intensity to be light or absent first).
+  _rollPhenomena(region) {
+    this.activePhenomenonId = null;
+    for (const phenomenon of region.phenomena || []) {
+      const requires = phenomenon.requires;
+      if (requires) {
+        if (requires.windAtLeast && !windAtLeast(this.windLevel, requires.windAtLeast)) continue;
+        if (typeof requires.maxPrecipIntensity === 'number' && this.precipitation.intensity > requires.maxPrecipIntensity) {
+          continue;
+        }
+      }
+      if (Math.random() < phenomenon.chancePerCycle) {
+        this.activePhenomenonId = phenomenon.id;
+        break;
+      }
+    }
+  }
+
+  _activePhenomenonRecord(region) {
+    if (!this.activePhenomenonId) return null;
+    return (region.phenomena || []).find((p) => p.id === this.activePhenomenonId) || null;
+  }
+
+  _labeled(region, id) {
+    const label = (region.labels && region.labels[id]) || DEFAULT_LABELS[id] || id;
+    const icon = GLOBAL_ICONS[id] || id;
+    return { id, label, icon };
+  }
+
+  // Priority: active phenomenon > precipitation-derived (blizzard/storm
+  // need strong+ wind on top of snow/rain dominance; storm additionally
+  // needs active lightning; a near-even rain/snow split synthesizes as
+  // 'mixed' instead of favoring whichever fraction is barely ahead) >
+  // cloud tiers as the no-precipitation fallback.
+  _synthesizeWeather(region, activePhenomenon) {
+    if (activePhenomenon) {
+      return { id: activePhenomenon.id, label: activePhenomenon.label, icon: activePhenomenon.icon };
+    }
+    const { rainFraction, snowFraction, intensity } = this.precipitation;
+    const windy = this.windLevel === 'strong' || this.windLevel === 'gale';
+    if (intensity > 0) {
+      if (Math.abs(rainFraction - snowFraction) < 0.2) return this._labeled(region, 'mixed');
+      const snowDominant = snowFraction > rainFraction;
+      if (snowDominant) return this._labeled(region, windy ? 'blizzard' : 'snow');
+      return this._labeled(region, windy && this.lightningActive ? 'storm' : 'rain');
+    }
+    if (this.cloudCover < CLOUD_CLEAR_MAX) return this._labeled(region, 'clear');
+    if (this.cloudCover < CLOUD_PARTLY_CLOUDY_MAX) return this._labeled(region, 'partly-cloudy');
+    return this._labeled(region, 'overcast');
+  }
+
+  _finalize(ctx, region) {
+    const wasLightningActive = this.lightningActive;
+    this.lightningActive = this.lightningIntensity > LIGHTNING_ACTIVE_THRESHOLD;
+    if (this.lightningActive && !wasLightningActive) ctx.emit('weather-lightningStruck');
+
+    const activePhenomenon = this._activePhenomenonRecord(region);
     const fromId = this.currentWeather ? this.currentWeather.id : null;
-    this.currentWeather = finalState;
-    this.temperatureC = temperatureC;
-    this.windLevel = windLevel;
-    this.cloudCover = this._cloudCoverFor(finalState.id);
-
-    // Step 13 (SoundModule) hook: only fires when the name genuinely
-    // changed, so a locked/rerolled-to-the-same-id cycle stays silent.
-    if (finalState.id !== fromId) ctx.emit('weather-changed', { fromId, toId: finalState.id });
+    this.currentWeather = this._synthesizeWeather(region, activePhenomenon);
+    if (this.currentWeather.id !== fromId) ctx.emit('weather-changed', { fromId, toId: this.currentWeather.id });
   }
 
-  _rollTemperature(region, season) {
-    const range = region.seasonalTemperature[season] || { min: 10, max: 20 };
-    return range.min + Math.random() * (range.max - range.min);
-  }
-
-  _rollWind(region) {
-    return pickWeightedBand(region.windProfile);
-  }
-
-  // The reinterpretation pass. Each rule is guarded by whether the
-  // region's table actually has the target state — e.g. coastal has no
-  // snow, arid-highland has no blizzard — so a rule that doesn't apply to
-  // a given region is just a no-op rather than reaching for a state that
-  // doesn't exist there.
-  _reinterpret(stateId, temperatureC, windLevel, region) {
-    const has = (id) => region.weatherStates.some((s) => s.id === id);
-    let id = stateId;
-
-    if (['rain', 'storm'].includes(id) && temperatureC <= FREEZE_C && has('snow')) {
-      id = 'snow';
-    }
-    if (id === 'snow' && temperatureC > SNOW_TO_RAIN_C && has('rain')) {
-      id = 'rain';
-    }
-    if (id === 'snow' && (windLevel === 'strong' || windLevel === 'gale') && has('blizzard')) {
-      id = 'blizzard';
-    }
-    if (
-      windLevel === 'gale' &&
-      has('sandstorm') &&
-      ['clear', 'partly-cloudy', 'overcast'].includes(id)
-    ) {
-      id = 'sandstorm';
-    }
-
-    return id;
-  }
-
-  _cloudCoverFor(stateId) {
-    return CLOUD_COVER_BY_STATE[stateId] ?? 0.3;
-  }
-
-  // Snow accumulation is computed off the elapsed game-hours since the
-  // last update, using whatever weather/temperature was in effect over
-  // that span — including across a single big jump, which is exactly the
-  // "simulate exactly, don't cap it" behavior the GM asked for.
+  // Driven by the continuous snow fraction/intensity rather than a
+  // discrete state id. Elapsed hours are computed since the last check
+  // (not since weather last changed), so — same as before — a big jump is
+  // simulated across its whole span using whatever axis values were in
+  // effect at the end of it, uncapped.
   _updateSnowAccumulation(gameTime) {
     const elapsedHours = (gameTime - this.lastSnowUpdateGameTime) / 3600000;
     this.lastSnowUpdateGameTime = gameTime;
     if (elapsedHours <= 0) return;
 
-    if (this.temperatureC !== null && this.temperatureC > FREEZE_C) {
+    if (this.temperatureC !== null && this.temperatureC > FREEZE_LOW_C) {
       this.snowAccumulation -= SNOW_MELT_RATE_CM_PER_HOUR_PER_DEGREE * this.temperatureC * elapsedHours;
     } else {
-      const buildRate = SNOW_BUILD_RATE_CM_PER_HOUR[this.currentWeather ? this.currentWeather.id : null] || 0;
+      const buildRate = SNOW_BUILD_RATE_CM_PER_HOUR_AT_FULL * this.precipitation.snowFraction * this.precipitation.intensity;
       if (buildRate > 0) this.snowAccumulation += buildRate * elapsedHours;
     }
 
     this.snowAccumulation = Math.max(0, this.snowAccumulation);
   }
 
-  // lock=true means the engine will not auto-roll a new weather name
-  // until the GM changes region or explicitly releases the lock.
-  // Temperature and wind are untouched — this only controls the name.
-  setWeather(weatherId, lock, ctx) {
-    const region = this._region(ctx);
-    const state = region.weatherStates.find((s) => s.id === weatherId);
-    if (!state) return;
-    const fromId = this.currentWeather ? this.currentWeather.id : null;
-    this.currentWeather = state;
-    this.manualWeatherLock = lock;
-    this.cloudCover = this._cloudCoverFor(state.id);
-    this._scheduleNextChange(ctx.gameTime, region);
-    if (state.id !== fromId) ctx.emit('weather-changed', { fromId, toId: state.id });
-  }
-
-  releaseWeatherLock(ctx) {
-    this.manualWeatherLock = false;
-    this._scheduleNextChange(ctx.gameTime, this._region(ctx));
-  }
-
-  setTemperature(temperatureC) {
+  setTemperature(temperatureC, ctx) {
     const n = Number(temperatureC);
     if (!Number.isFinite(n)) return;
     this.temperatureC = n;
     this.manualTemperatureLock = true;
+    this._refresh(ctx);
   }
 
   releaseTemperatureLock() {
     this.manualTemperatureLock = false;
   }
 
-  setWind(windLevel) {
-    if (!WIND_BANDS.includes(windLevel)) return;
-    this.windLevel = windLevel;
+  setCloudCover(cloudPct, ctx) {
+    const n = Number(cloudPct);
+    if (!Number.isFinite(n)) return;
+    this.cloudCover = clamp(n / 100, 0, 1);
+    this.manualCloudLock = true;
+    this._refresh(ctx);
+  }
+
+  releaseCloudLock() {
+    this.manualCloudLock = false;
+  }
+
+  setWind(windPct, ctx) {
+    const n = Number(windPct);
+    if (!Number.isFinite(n)) return;
+    this.windPct = clamp(n / 100, 0, 1);
+    this.windLevel = windBand(this.windPct);
     this.manualWindLock = true;
+    this._refresh(ctx);
   }
 
   releaseWindLock() {
     this.manualWindLock = false;
+  }
+
+  setLightning(active, ctx) {
+    this.lightningIntensity = active ? 1 : 0;
+    this.manualLightningLock = true;
+    this._refresh(ctx);
+  }
+
+  releaseLightningLock() {
+    this.manualLightningLock = false;
   }
 
   // A boolean only -- see the FORECAST_THRESHOLD_MS comment above. Safe
@@ -326,15 +476,47 @@ class WeatherModule {
     return remaining >= 0 && remaining <= FORECAST_THRESHOLD_MS;
   }
 
+  // init() already ran _initWeather() by the time this is called (see
+  // GameEngine#registerModule), which rolled a fresh cycle and scheduled
+  // weatherChangesAtGameTime/lastSnowUpdateGameTime off the restored
+  // gameTime -- both fine to leave as freshly scheduled, since neither is
+  // exposed state a client could notice "changed". Everything a GM could
+  // actually observe (or had locked) is overwritten here instead.
+  deserialize(data) {
+    if (!data) return;
+    if (Number.isFinite(data.temperatureC)) this.temperatureC = data.temperatureC;
+    this.manualTemperatureLock = !!data.manualTemperatureLock;
+    if (Number.isFinite(data.cloudCover)) this.cloudCover = data.cloudCover;
+    this.manualCloudLock = !!data.manualCloudLock;
+    if (Number.isFinite(data.windPct)) this.windPct = data.windPct;
+    this.windLevel = windBand(this.windPct ?? 0);
+    this.manualWindLock = !!data.manualWindLock;
+    if (Number.isFinite(data.lightningIntensity)) this.lightningIntensity = data.lightningIntensity;
+    this.lightningActive = this.lightningIntensity > LIGHTNING_ACTIVE_THRESHOLD;
+    this.manualLightningLock = !!data.manualLightningLock;
+    if (data.precipitation && typeof data.precipitation === 'object') this.precipitation = data.precipitation;
+    if (data.activePhenomenonId === null || typeof data.activePhenomenonId === 'string') {
+      this.activePhenomenonId = data.activePhenomenonId;
+    }
+    if (data.currentWeather) this.currentWeather = data.currentWeather;
+    if (Number.isFinite(data.snowAccumulation)) this.snowAccumulation = data.snowAccumulation;
+  }
+
   serialize() {
     return {
       currentWeather: this.currentWeather,
-      manualWeatherLock: this.manualWeatherLock,
       temperatureC: this.temperatureC,
       manualTemperatureLock: this.manualTemperatureLock,
-      windLevel: this.windLevel,
-      manualWindLock: this.manualWindLock,
       cloudCover: this.cloudCover,
+      manualCloudLock: this.manualCloudLock,
+      windLevel: this.windLevel,
+      windPct: this.windPct,
+      manualWindLock: this.manualWindLock,
+      precipitation: this.precipitation,
+      lightningActive: this.lightningActive,
+      lightningIntensity: this.lightningIntensity,
+      manualLightningLock: this.manualLightningLock,
+      activePhenomenonId: this.activePhenomenonId,
       snowAccumulation: this.snowAccumulation,
       forecastPending: this.forecastPending()
     };

@@ -52,6 +52,12 @@ class GraphicsThemeModule {
     this._recompute(ctx);
   }
 
+  deserialize(data) {
+    if (!data) return;
+    if (typeof data.followRegion === 'boolean') this.followRegion = data.followRegion;
+    if (data.activeThemeId) this.activeThemeId = data.activeThemeId;
+  }
+
   serialize() {
     return {
       activeThemeId: this.activeThemeId,

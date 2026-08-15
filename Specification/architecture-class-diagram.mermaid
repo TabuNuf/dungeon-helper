@@ -2,6 +2,7 @@ classDiagram
     class GameEngine {
         -modules Map
         -EventBus events
+        +loadSnapshot(snapshot) void
         +registerModule(module) void
         +unregisterModule(id) void
         +tick() void
@@ -47,13 +48,19 @@ classDiagram
         +deriveFromGameTime(gameTime) string
     }
 
+    class MoonModule {
+        -phase number
+        -phaseName string
+        -window object
+    }
+
     class RegionModule {
         -regionId string
+        -regionOverrides object
+        +region() object
         +setRegion(id) void
-        +weatherProfile() object
-        +wildlifeTable() object[]
-        +foodProfile() object
-        +themeId() string
+        +saveRegion(id, region) void
+        +deleteRegion(id) void
     }
 
     class RegionDefinition {
@@ -126,6 +133,7 @@ classDiagram
 
     GameModule <|.. ClockModule
     GameModule <|.. SeasonModule
+    GameModule <|.. MoonModule
     GameModule <|.. RegionModule
     GameModule <|.. WeatherModule
     GameModule <|.. FoodModule
@@ -141,6 +149,7 @@ classDiagram
     GraphicsThemeModule ..> RegionModule : reads themeId
 
     SeasonModule ..> ClockModule : reads gameTime via ctx
+    MoonModule ..> ClockModule : reads gameTime via ctx (own cycle, no reference to daylightWindow)
     WeatherModule ..> SeasonModule : biases the roll on season-changed
     FoodModule ..> SeasonModule : scales foraging on season-changed
     FoodModule ..> ClockModule : listens for clock-dayChanged

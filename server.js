@@ -3,8 +3,10 @@ const http = require('http');
 const { WebSocketServer } = require('ws');
 const path = require('path');
 const { GameEngine } = require('./engine/gameEngine');
+const { loadSnapshot, saveSnapshot } = require('./engine/persistence');
 const { ClockModule } = require('./modules/clockModule');
 const { SeasonModule } = require('./modules/seasonModule');
+const { MoonModule } = require('./modules/moonModule');
 const { RegionModule } = require('./modules/regionModule');
 const { WeatherModule } = require('./modules/weatherModule');
 const { FoodModule } = require('./modules/foodModule');
@@ -19,8 +21,14 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
 const engine = new GameEngine();
+// Restore whatever was saved last time (see engine/persistence.js), if
+// anything -- registerModule() below applies each module's slice of it
+// right after that module's own init(), so restored values are in place
+// before any later-registered module reads them.
+engine.loadSnapshot(loadSnapshot());
 engine.registerModule(new ClockModule());
 engine.registerModule(new SeasonModule());
+engine.registerModule(new MoonModule());
 engine.registerModule(new RegionModule());
 engine.registerModule(new WeatherModule());
 engine.registerModule(new FoodModule());
@@ -71,6 +79,19 @@ setInterval(() => {
   engine.tick();
   broadcast();
 }, 1000);
+
+const SAVE_INTERVAL_MS = 30 * 1000;
+setInterval(() => saveSnapshot(engine.serialize()), SAVE_INTERVAL_MS);
+
+// Covers the common "stop the server with Ctrl+C" case with an up-to-date
+// save, so only an ungraceful crash (not caught here) can lose up to
+// SAVE_INTERVAL_MS worth of state.
+function saveAndExit() {
+  saveSnapshot(engine.serialize());
+  process.exit(0);
+}
+process.on('SIGINT', saveAndExit);
+process.on('SIGTERM', saveAndExit);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Weather and Time server running.`);
