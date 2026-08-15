@@ -253,24 +253,39 @@ right, or whether daytime moon visibility should vary with something else
 (how high it is on its arc, or cloud cover/weather once item 4's rework of
 weather axes lands) instead of being one constant regardless of conditions.
 
-## 7. GM screen rearrangement: separated weather panels, expandable region tile, standalone region editor -- MOSTLY RESOLVED
+## 7. GM screen rearrangement: separated weather panels, expandable region tile, standalone region editor -- RESOLVED
 
 Deferred out of item 4's weather-axis redesign (interview + planning session
 on 2026-08-15) so the engine work could land on its own. Once the axis
 engine is in and has been used at the table for a bit, this is the other
 half of what came out of that interview:
 
-**Status (checked 2026-08-15): everything below is built and working,
-verified live in the browser (region create/save/delete round-trip through
-`region.saveRegion`/`region.deleteRegion`, custom regions tagged and
-persisting through `save-state.json`) except the last bullet.** The weather
-panel's separated subsections, the region tile's `<details>` accordion, and
-the standalone editor (`public/gm/region-editor.html`) with its "start from
-any region or blank" template flow are all in place and match the design
-recorded in `Specification/regions-and-weather.md`'s "Region overrides, the
-expandable tile, and the standalone editor" section. Only the final bullet
-(quick-preset buttons on the compact weather panel) was never brought back
--- that's the one open thread here.
+**Status (checked/completed 2026-08-15): everything below is built and
+working, verified live in the browser.** The weather panel's separated
+subsections, the region tile's `<details>` accordion, and the standalone
+editor (`public/gm/region-editor.html`) with its "start from any region or
+blank" template flow, region create/save/delete round-tripping through
+`region.saveRegion`/`region.deleteRegion` and persisting via
+`save-state.json`, are all in place and match the design recorded in
+`Specification/regions-and-weather.md`'s "Region overrides, the expandable
+tile, and the standalone editor" section.
+
+Quick-preset buttons (the last open bullet) are now built too:
+`public/gm/modules/weather.js`'s `WEATHER_PRESETS` is a canned
+temperature/cloud/wind/lightning combination per weather name, sent through
+the exact same `weather.set*` messages the individual axis controls use
+(so a preset locks whichever axes it touches, same as typing the numbers in
+by hand). Cloud values for clear/partly-cloudy/overcast mirror the fixed,
+non-region-tunable thresholds in `modules/weatherModule.js`; the
+precipitation presets use a cloud value high enough to clear any region's
+own tunable `precipitation.cloudThreshold` and force lightning directly
+rather than depending on `lightning.cloudThreshold`, so they read correctly
+regardless of which region is active -- verified live in both
+`temperate-inland` and the much drier `arid-highland`. Button labels come
+from the active region's own `labels` map, same as the named weather
+display. Fog/sandstorm presets weren't added since there's no way to force
+a phenomenon on demand yet (see item 8) -- the eight presets cover every
+label that's reachable purely through the four settable axes.
 
 - The GM control screen (`public/gm/`) currently stacks one panel per
   module, and the weather panel especially reads as "messy" — temperature,

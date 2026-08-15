@@ -4,9 +4,46 @@
 // layout... visually separates these" ask, TODO.md item 7). The region
 // dropdown and the deeper per-region settings now live in
 // public/gm/modules/region.js -- this panel is scoped to the currently
-// rolling weather state. There's no more "name" to lock or pick from a
-// preset grid -- the current-weather label below is always the live
-// synthesis of whatever the four axes currently are.
+// rolling weather state. There's no more single "name" to lock -- the
+// current-weather label below is always the live synthesis of whatever
+// the four axes currently are.
+//
+// Quick presets (TODO.md item 7's last bullet, restored): unlike the old
+// weatherStates grid, a preset here isn't a discrete state id to roll --
+// it's a canned combination of axis values, sent as the same
+// weather.setTemperature/setCloudCover/setWind/setLightning messages the
+// individual controls below already use (so it locks every axis it
+// touches exactly like typing the numbers in by hand would). Values are
+// chosen to synthesize correctly regardless of the active region's own
+// tuning: CLOUD_CLEAR_MAX/CLOUD_PARTLY_CLOUDY_MAX below mirror the fixed
+// (non-region-tunable) thresholds in modules/weatherModule.js, while the
+// precipitation presets use a cloud cover high enough to clear any
+// region's own (tunable) precipitation.cloudThreshold, and force lightning
+// directly rather than relying on the region's lightning threshold.
+// Temperature is only forced for the four presets whose classification
+// depends on the freeze band (rain/mixed/snow/blizzard;
+// storm reuses rain's warm side) -- clear/partly-cloudy/overcast don't
+// depend on temperature at all, so those leave it untouched.
+const CLOUD_CLEAR_MAX = 0.15;
+const CLOUD_PARTLY_CLOUDY_MAX = 0.5;
+
+const WEATHER_PRESETS = [
+  { id: 'clear', cloudPct: Math.round(CLOUD_CLEAR_MAX * 50), windPct: 15, lightning: false, temperatureC: null },
+  {
+    id: 'partly-cloudy',
+    cloudPct: Math.round(((CLOUD_CLEAR_MAX + CLOUD_PARTLY_CLOUDY_MAX) / 2) * 100),
+    windPct: 20,
+    lightning: false,
+    temperatureC: null
+  },
+  { id: 'overcast', cloudPct: Math.round(CLOUD_PARTLY_CLOUDY_MAX * 100) + 10, windPct: 25, lightning: false, temperatureC: null },
+  { id: 'rain', cloudPct: 90, windPct: 40, lightning: false, temperatureC: 12 },
+  { id: 'mixed', cloudPct: 90, windPct: 30, lightning: false, temperatureC: 1.5 },
+  { id: 'snow', cloudPct: 90, windPct: 40, lightning: false, temperatureC: -4 },
+  { id: 'storm', cloudPct: 95, windPct: 80, lightning: true, temperatureC: 12 },
+  { id: 'blizzard', cloudPct: 95, windPct: 80, lightning: false, temperatureC: -4 }
+];
+
 (function () {
   const WeatherUI = {
     id: 'weather',
@@ -35,6 +72,7 @@
 
     precipLabel: null,
     snowDepthLabel: null,
+    presetButtons: null,
 
     mount(container) {
       const section = document.createElement('section');
@@ -46,6 +84,9 @@
           <span class="row-label">Current weather:</span>
           <span id="current-weather-label">-</span>
         </div>
+
+        <h3 class="section-heading">Quick presets</h3>
+        <div id="weather-presets" class="weather-grid"></div>
 
         <hr class="section-divider" />
         <h3 class="section-heading">Temperature</h3>
@@ -127,6 +168,16 @@
       this.precipLabel = section.querySelector('#precip-label');
       this.snowDepthLabel = section.querySelector('#snow-depth-label');
 
+      const presetsContainer = section.querySelector('#weather-presets');
+      this.presetButtons = {};
+      WEATHER_PRESETS.forEach((preset) => {
+        const btn = document.createElement('button');
+        btn.textContent = preset.id;
+        btn.addEventListener('click', () => this._applyPreset(preset));
+        presetsContainer.appendChild(btn);
+        this.presetButtons[preset.id] = btn;
+      });
+
       this.tempSetBtn.addEventListener('click', () => {
         if (!this.send || this.tempInput.value === '') return;
         this.send({ type: 'weather.setTemperature', temperatureC: Number(this.tempInput.value) });
@@ -167,10 +218,33 @@
       return section;
     },
 
+    // Sends the same per-axis messages the individual controls above use,
+    // so a preset locks exactly the axes it sets (temperature only for the
+    // presets that need it -- see the WEATHER_PRESETS comment) and leaves
+    // everything else, including the GM's other manual locks, untouched.
+    _applyPreset(preset) {
+      if (!this.send) return;
+      if (preset.temperatureC !== null) {
+        this.send({ type: 'weather.setTemperature', temperatureC: preset.temperatureC });
+      }
+      this.send({ type: 'weather.setCloudCover', cloudPct: preset.cloudPct });
+      this.send({ type: 'weather.setWind', windPct: preset.windPct });
+      this.send({ type: 'weather.setLightning', active: preset.lightning });
+    },
+
     renderGM(state, send) {
       this.send = send;
 
       this.currentWeatherLabel.textContent = state.weather.currentWeather.label;
+
+      const region = state.region && state.region.catalog[state.region.regionId];
+      const currentWeatherId = state.weather.currentWeather.id;
+      WEATHER_PRESETS.forEach((preset) => {
+        const btn = this.presetButtons[preset.id];
+        const label = (region && region.labels && region.labels[preset.id]) || preset.id;
+        btn.textContent = label;
+        btn.classList.toggle('active', preset.id === currentWeatherId);
+      });
 
       // Don't clobber inputs while the GM is mid-edit: only overwrite a
       // number box when it isn't currently focused.
@@ -215,6 +289,7 @@
       this.windInput = this.windSetBtn = this.windBandLabel = this.windLockBadge = this.windAutoBtn = null;
       this.lightningToggleBtn = this.lightningLockBadge = this.lightningAutoBtn = null;
       this.precipLabel = this.snowDepthLabel = null;
+      this.presetButtons = null;
       this.send = null;
     }
   };
