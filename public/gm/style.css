@@ -219,6 +219,98 @@ details .details-body {
 .region-form-fieldset input[type="number"] { width: 4.5rem; }
 .region-form-fieldset input[type="text"] { width: 12rem; }
 
+.region-form-fieldset--season legend { text-transform: uppercase; letter-spacing: 0.05em; }
+.region-form-fieldset--season { border-left: 3px solid #4a4560; }
+
+/* Collapsible region-form sections (public/shared/regionForm.js). One
+   <details> per season, each holding nested per-category <details> --
+   Weather cadence/Temperature/Cloud cover/Wind/Precipitation/Lightning/
+   Phenomena are all fully seasonal, so they live inside the season they
+   describe rather than in a separate global block. Reuses the generic
+   details/summary accordion styling above; these rules only add the
+   season accent, subordinate the nested category level, and size inputs
+   (which .region-form-fieldset's input-width rules don't reach here). */
+.region-form-details .details-body input[type="number"] { width: 4.5rem; }
+.region-form-details .details-body input[type="text"] { width: 12rem; }
+
+.region-form-details--season {
+  border-left: 3px solid #4a4560;
+}
+.region-form-details--season > summary {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.region-form-details--season .details-body {
+  padding-top: 0.5rem;
+}
+
+.region-form-details--category {
+  margin-top: 0.6rem;
+  border-color: #23252f;
+}
+.region-form-details--category > summary {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.78rem;
+  color: #9a95a8;
+}
+.region-form-details--category .details-body {
+  padding: 0 0.7rem 0.7rem;
+}
+.region-form-details--category:first-child {
+  margin-top: 0;
+}
+
+.region-form-details--global {
+  border-left: 3px solid #2a2d38;
+}
+
+.info-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #3a3550;
+  color: #c9c4d6;
+  font-size: 0.65rem;
+  font-family: Georgia, serif;
+  font-style: italic;
+  line-height: 1;
+  margin-left: 0.35rem;
+  cursor: help;
+  position: relative;
+  flex: none;
+}
+.info-icon:hover, .info-icon:focus {
+  background: #4a4560;
+  color: #fff;
+  outline: none;
+}
+.info-icon:hover::after, .info-icon:focus::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: 130%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 220px;
+  background: #14151c;
+  border: 1px solid #4a4560;
+  color: #e4e1ec;
+  font-size: 0.72rem;
+  font-style: normal;
+  font-family: inherit;
+  line-height: 1.4;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  white-space: normal;
+  text-align: left;
+  z-index: 20;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
 .danger-btn {
   background: #4d2020;
   border-color: #6a2a2a;

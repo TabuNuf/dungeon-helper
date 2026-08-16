@@ -41,10 +41,64 @@ test('synthesis: cloud tiers when there is no precipitation', () => {
 test('precipitation intensity is exactly zero below the region\'s cloud threshold', () => {
   const wm = new WeatherModule();
   const region = regions['temperate-inland'];
-  wm.cloudCover = region.precipitation.cloudThreshold - 0.05;
+  wm.cloudCover = region.precipitation.seasonal.Winter.cloudThreshold - 0.05;
   wm.temperatureC = 10;
-  wm._computePrecipitation(region);
+  wm._computePrecipitation(region, 'Winter');
   assert.equal(wm.precipitation.intensity, 0);
+});
+
+test('precipitation propensity is set directly per season, independent of the other seasons', () => {
+  const wm = new WeatherModule();
+  const region = {
+    precipitation: {
+      seasonal: {
+        Winter: { cloudThreshold: 0.3, propensity: 2 },
+        Spring: { cloudThreshold: 0.3, propensity: 1 },
+        Summer: { cloudThreshold: 0.3, propensity: 0.5 },
+        Autumn: { cloudThreshold: 0.3, propensity: 1 }
+      }
+    }
+  };
+  wm.cloudCover = 0.9; // well above threshold, so intensity is driven purely by propensity
+  wm.temperatureC = 10;
+
+  wm._computePrecipitation(region, 'Summer');
+  const summerIntensity = wm.precipitation.intensity;
+  wm._computePrecipitation(region, 'Winter');
+  const winterIntensity = wm.precipitation.intensity;
+
+  assert.ok(winterIntensity > summerIntensity, "Winter's propensity (2) should rain harder than Summer's (0.5) at the same cloud cover");
+});
+
+test("wind's seasonal target is set explicitly, not derived as the midpoint of min/max", () => {
+  const wm = new WeatherModule();
+  const region = {
+    wind: {
+      seasonal: {
+        // A deliberately skewed target -- nowhere near the (min+max)/2
+        // midpoint of 0.6 -- to prove it's read directly, not computed.
+        Winter: { min: 0.4, max: 0.8, target: 0.45 },
+        Summer: { min: 0.1, max: 0.3, target: 0.2 }
+      }
+    }
+  };
+  assert.ok(Math.abs(wm._seasonWindTarget(region, 'Winter') - 0.45) < 1e-9);
+  assert.ok(Math.abs(wm._seasonWindTarget(region, 'Summer') - 0.2) < 1e-9);
+});
+
+test("cloud's seasonal target is set explicitly, not derived as the midpoint of min/max", () => {
+  const wm = new WeatherModule();
+  const region = {
+    cloud: {
+      seasonal: {
+        // Skewed toward the low end of a 0.2-0.6 range, not the 0.4 midpoint.
+        Winter: { min: 0.2, max: 0.6, target: 0.25 },
+        Summer: { min: 0, max: 0.2, target: 0.1 }
+      }
+    }
+  };
+  assert.ok(Math.abs(wm._seasonCloudTarget(region, 'Winter') - 0.25) < 1e-9);
+  assert.ok(Math.abs(wm._seasonCloudTarget(region, 'Summer') - 0.1) < 1e-9);
 });
 
 test('rainFraction and snowFraction always sum to 1', () => {
@@ -116,47 +170,68 @@ test('synthesis: an active phenomenon takes priority over the precipitation/clou
   const region = regions['coastal'];
   wm.cloudCover = 0.9;
   wm.temperatureC = 10;
-  wm._computePrecipitation(region);
+  wm._computePrecipitation(region, 'Winter');
   wm.windLevel = 'gale';
   wm.lightningActive = true;
 
-  const fogPhenomenon = region.phenomena.find((p) => p.id === 'fog');
+  const fogPhenomenon = region.phenomena.seasonal.Winter.find((p) => p.id === 'fog');
   const result = wm._synthesizeWeather(region, fogPhenomenon);
   assert.equal(result.id, 'fog');
   assert.equal(result.label, fogPhenomenon.label);
 });
 
 // Phenomena rolling: independent per-cycle chance, gated so a phenomenon
-// can never silently win over a genuine storm/blizzard.
+// can never silently win over a genuine storm/blizzard. Phenomena are a
+// per-season list -- a phenomenon absent from a season's list can't roll.
 
-test('a phenomenon with no requires rolls purely on chancePerCycle', () => {
+test('a phenomenon with no requires rolls purely on that season\'s chancePerCycle', () => {
   const wm = new WeatherModule();
-  const region = { phenomena: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }] };
+  const region = {
+    phenomena: {
+      seasonal: {
+        Winter: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }],
+        Summer: []
+      }
+    }
+  };
   wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
   wm.windLevel = 'calm';
-  wm._rollPhenomena(region);
+  wm._rollPhenomena(region, 'Winter');
   assert.equal(wm.activePhenomenonId, 'fog');
+
+  wm._rollPhenomena(region, 'Summer');
+  assert.equal(wm.activePhenomenonId, null, "fog isn't in Summer's list, so it can't roll even with the same weather");
 });
 
 test('sandstorm requires gale wind and low precipitation intensity', () => {
   const wm = new WeatherModule();
   const region = {
-    phenomena: [
-      { id: 'sandstorm', label: 'Sandstorm', icon: 'sandstorm', chancePerCycle: 1, requires: { windAtLeast: 'gale', maxPrecipIntensity: 0.1 } }
-    ]
+    phenomena: {
+      seasonal: {
+        Summer: [
+          {
+            id: 'sandstorm',
+            label: 'Sandstorm',
+            icon: 'sandstorm',
+            chancePerCycle: 1,
+            requires: { windAtLeast: 'gale', maxPrecipIntensity: 0.1 }
+          }
+        ]
+      }
+    }
   };
 
   wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
   wm.windLevel = 'breezy';
-  wm._rollPhenomena(region);
+  wm._rollPhenomena(region, 'Summer');
   assert.equal(wm.activePhenomenonId, null, 'sandstorm needs gale, not just breezy');
 
   wm.windLevel = 'gale';
-  wm._rollPhenomena(region);
+  wm._rollPhenomena(region, 'Summer');
   assert.equal(wm.activePhenomenonId, 'sandstorm');
 
   wm.precipitation = { rainFraction: 0.5, snowFraction: 0.5, intensity: 0.5 };
-  wm._rollPhenomena(region);
+  wm._rollPhenomena(region, 'Summer');
   assert.equal(wm.activePhenomenonId, null, 'sandstorm is gated off during heavy precipitation');
 });
 
@@ -343,7 +418,7 @@ test('unlocked temperature stays within the sanity-clamped range and trends towa
   const region = regions['temperate-inland'];
   const season = engine.getModule('season').season;
   const range = region.temperature.seasonal[season];
-  const target = (range.min + range.max) / 2;
+  const target = range.target;
 
   const samples = [];
   for (let i = 0; i < 200; i++) {

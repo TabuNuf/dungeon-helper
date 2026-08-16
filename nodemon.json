@@ -1,0 +1,3 @@
+{
+  "ignore": ["save-state.json", "save-state.json.tmp", "*.test.js"]
+}

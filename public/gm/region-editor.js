@@ -17,23 +17,55 @@
   const BLANK_REGION = {
     name: '',
     themeId: 'temperate-inland',
-    minDurationHours: 3,
-    maxDurationHours: 18,
+    cadence: {
+      seasonal: {
+        Winter: { minDurationHours: 3, maxDurationHours: 18 },
+        Spring: { minDurationHours: 3, maxDurationHours: 18 },
+        Summer: { minDurationHours: 3, maxDurationHours: 18 },
+        Autumn: { minDurationHours: 3, maxDurationHours: 18 }
+      }
+    },
     temperature: {
       seasonal: {
-        Winter: { min: 0, max: 10 },
-        Spring: { min: 8, max: 18 },
-        Summer: { min: 16, max: 28 },
-        Autumn: { min: 8, max: 18 }
-      },
-      maxStepC: 2,
-      reversionStrength: 0.15
+        Winter: { min: 0, max: 10, target: 5, maxStepC: 2, reversionStrength: 0.15 },
+        Spring: { min: 8, max: 18, target: 13, maxStepC: 2, reversionStrength: 0.15 },
+        Summer: { min: 16, max: 28, target: 22, maxStepC: 2, reversionStrength: 0.15 },
+        Autumn: { min: 8, max: 18, target: 13, maxStepC: 2, reversionStrength: 0.15 }
+      }
     },
-    cloud: { target: 0.4, seasonBias: { Winter: 1, Spring: 1, Summer: 1, Autumn: 1 }, maxStep: 0.12, reversionStrength: 0.15 },
-    precipitation: { cloudThreshold: 0.35, propensity: 1 },
-    wind: { target: 0.4, maxStep: 0.15, reversionStrength: 0.15 },
-    lightning: { cloudThreshold: 0.75, propensity: 0.4 },
-    phenomena: [],
+    cloud: {
+      seasonal: {
+        Winter: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
+        Spring: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
+        Summer: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
+        Autumn: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 }
+      }
+    },
+    precipitation: {
+      seasonal: {
+        Winter: { cloudThreshold: 0.35, propensity: 1 },
+        Spring: { cloudThreshold: 0.35, propensity: 1 },
+        Summer: { cloudThreshold: 0.35, propensity: 1 },
+        Autumn: { cloudThreshold: 0.35, propensity: 1 }
+      }
+    },
+    wind: {
+      seasonal: {
+        Winter: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
+        Spring: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
+        Summer: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
+        Autumn: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 }
+      }
+    },
+    lightning: {
+      seasonal: {
+        Winter: { cloudThreshold: 0.75, propensity: 0.4 },
+        Spring: { cloudThreshold: 0.75, propensity: 0.4 },
+        Summer: { cloudThreshold: 0.75, propensity: 0.4 },
+        Autumn: { cloudThreshold: 0.75, propensity: 0.4 }
+      }
+    },
+    phenomena: { seasonal: { Winter: [], Spring: [], Summer: [], Autumn: [] } },
     labels: {
       clear: 'Clear', 'partly-cloudy': 'Partly cloudy', overcast: 'Overcast',
       rain: 'Rain', snow: 'Snow', mixed: 'Sleet', storm: 'Storm', blizzard: 'Blizzard'

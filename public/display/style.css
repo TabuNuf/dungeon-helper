@@ -170,7 +170,7 @@ html, body {
   animation-iteration-count: infinite;
 }
 @keyframes fall {
-  to { transform: translateY(110vh); }
+  to { transform: translate(var(--drift, 0vw), 110vh) rotate(var(--fall-angle, 0deg)); }
 }
 
 .snowflake {

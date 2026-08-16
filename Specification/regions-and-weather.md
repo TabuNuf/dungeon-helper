@@ -18,50 +18,107 @@ const regions = {
     name: 'The Northern Reach',   // placeholder for your "Scandinavian" region
     themeId: 'northern-pine',
 
-    // How long an axis tends to hold before the engine steps it again.
-    minDurationHours: 4,
-    maxDurationHours: 20,
+    // Every category below is fully seasonal — cadence, temperature, cloud,
+    // wind, precipitation, lightning, and phenomena all live entirely inside
+    // a `seasonal` block, one entry per season, with no separate global base
+    // value anywhere. Only `labels` (the flavor text per synthesized weather
+    // id) and, separately, wildlife/food/theme are NOT seasonal.
 
-    temperature: {
-      // Degrees Celsius. The midpoint of each season's range is what the
-      // walk is pulled toward; the range itself also bounds a sanity clamp.
+    // How long this season's weather tends to hold before the engine steps
+    // it again.
+    cadence: {
       seasonal: {
-        Winter: { min: -14, max: -2 },
-        Spring: { min: -1, max: 11 },
-        Summer: { min: 9, max: 22 },
-        Autumn: { min: -2, max: 10 }
-      },
-      maxStepC: 2.5,          // biggest possible change in one step, at target
-      reversionStrength: 0.15 // how hard the walk pulls back once displaced
+        Winter: { minDurationHours: 4, maxDurationHours: 20 },
+        Spring: { minDurationHours: 4, maxDurationHours: 20 },
+        Summer: { minDurationHours: 4, maxDurationHours: 20 },
+        Autumn: { minDurationHours: 4, maxDurationHours: 20 }
+      }
+    },
+
+    // Temperature, cloud, and wind are each a fully seasonal mean-reverting
+    // walk: every season sets its own {min, max, target, maxStep(C),
+    // reversionStrength}. `target` is what the walk is pulled toward that
+    // season — set explicitly, NOT derived as (min+max)/2, so a season can
+    // have a skewed "typical" value instead of a forced-symmetric one (e.g.
+    // Winter here can plunge all the way to -14°C but is normally close to
+    // -2°C, not sitting at the -8°C midpoint). min/max still bound the
+    // range (and, for temperature only, also loosely bound a sanity clamp,
+    // ±20°C beyond either edge). maxStep is the biggest possible change in
+    // one step, at target; reversionStrength is how hard the walk pulls
+    // back once displaced.
+    temperature: {
+      seasonal: {
+        Winter: { min: -14, max: -2, target: -4, maxStepC: 2.5, reversionStrength: 0.15 },
+        Spring: { min: -1, max: 11, target: 5, maxStepC: 2.5, reversionStrength: 0.15 },
+        Summer: { min: 9, max: 22, target: 15.5, maxStepC: 2.5, reversionStrength: 0.15 },
+        Autumn: { min: -2, max: 10, target: 4, maxStepC: 2.5, reversionStrength: 0.15 }
+      }
     },
 
     cloud: {
-      target: 0.45,           // 0-1, base cloud cover the walk is pulled toward
-      seasonBias: { Winter: 0.8, Spring: 1.1, Summer: 1.0, Autumn: 1.2 },
-      maxStep: 0.12,
-      reversionStrength: 0.15
+      // 0-1 fractions of cover; target again explicit, not the range's
+      // midpoint.
+      seasonal: {
+        Winter: { min: 0.24, max: 0.48, target: 0.36, maxStep: 0.12, reversionStrength: 0.15 },
+        Spring: { min: 0.38, max: 0.62, target: 0.5, maxStep: 0.12, reversionStrength: 0.15 },
+        Summer: { min: 0.33, max: 0.57, target: 0.45, maxStep: 0.12, reversionStrength: 0.15 },
+        Autumn: { min: 0.42, max: 0.66, target: 0.54, maxStep: 0.12, reversionStrength: 0.15 }
+      }
     },
 
-    // How readily this region's cloud cover turns into actual rain/snow --
-    // the orographic knob. A lower cloudThreshold or higher propensity
-    // means "rains more easily at the same cloud cover."
-    precipitation: { cloudThreshold: 0.35, propensity: 1.1 },
+    // Precipitation isn't a walk — it's derived from cloud cover fresh every
+    // cycle — so its seasonal block only needs the two thresholds that
+    // derivation reads: cloudThreshold (how much cloud this season needs
+    // before it rains at all — the orographic knob, lower means "rains more
+    // readily") and propensity (how hard it rains above that, can exceed 1).
+    // Both are set directly per season, e.g. a monsoon season's propensity
+    // spikes without touching any other season's number.
+    precipitation: {
+      seasonal: {
+        Winter: { cloudThreshold: 0.35, propensity: 1.21 },
+        Spring: { cloudThreshold: 0.35, propensity: 1.1 },
+        Summer: { cloudThreshold: 0.35, propensity: 0.77 },
+        Autumn: { cloudThreshold: 0.35, propensity: 1.21 }
+      }
+    },
 
     wind: {
-      target: 0.42,            // 0-1, banded into calm/breezy/strong/gale for display
-      maxStep: 0.15,
-      reversionStrength: 0.15
+      // 0-1 fractions, banded into calm/breezy/strong/gale for display.
+      seasonal: {
+        Winter: { min: 0.35, max: 0.65, target: 0.5, maxStep: 0.15, reversionStrength: 0.15 },
+        Spring: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
+        Summer: { min: 0.19, max: 0.49, target: 0.34, maxStep: 0.15, reversionStrength: 0.15 },
+        Autumn: { min: 0.31, max: 0.61, target: 0.46, maxStep: 0.15, reversionStrength: 0.15 }
+      }
     },
 
-    // How storm-prone the region is. Lightning is its own walk, tied to
-    // heavy cloud cover, independent of whether it's raining.
-    lightning: { cloudThreshold: 0.85, propensity: 0.05 },
+    // How storm-prone the region is, per season. Lightning isn't a walk
+    // either — like precipitation, it's derived from cloud cover fresh each
+    // cycle (via a target that stepMeanRevert still eases toward, for
+    // continuity) — so its seasonal block is the same {cloudThreshold,
+    // propensity} shape as precipitation's.
+    lightning: {
+      seasonal: {
+        Winter: { cloudThreshold: 0.85, propensity: 0.05 },
+        Spring: { cloudThreshold: 0.85, propensity: 0.05 },
+        Summer: { cloudThreshold: 0.85, propensity: 0.05 },
+        Autumn: { cloudThreshold: 0.85, propensity: 0.05 }
+      }
+    },
 
-    // Extra atmospheric phenomena, rolled independently each cycle,
-    // gated so a light phenomenon can never override a genuine storm.
-    phenomena: [
-      { id: 'fog', label: 'Freezing fog', icon: 'fog', chancePerCycle: 0.06, requires: { maxPrecipIntensity: 0.2 } }
-    ],
+    // Phenomena are a per-season *list* — each season independently decides
+    // which phenomena can occur then, each with its own chancePerCycle and
+    // its own `requires` gate (a wind/precip threshold). A phenomenon absent
+    // from a season's list simply can't happen that season; there's no
+    // separate on/off flag layered on top.
+    phenomena: {
+      seasonal: {
+        Winter: [{ id: 'fog', label: 'Freezing fog', icon: 'fog', chancePerCycle: 0.08, requires: { maxPrecipIntensity: 0.2 } }],
+        Spring: [{ id: 'fog', label: 'Freezing fog', icon: 'fog', chancePerCycle: 0.05, requires: { maxPrecipIntensity: 0.2 } }],
+        Summer: [{ id: 'fog', label: 'Freezing fog', icon: 'fog', chancePerCycle: 0.02, requires: { maxPrecipIntensity: 0.2 } }],
+        Autumn: [{ id: 'fog', label: 'Freezing fog', icon: 'fog', chancePerCycle: 0.08, requires: { maxPrecipIntensity: 0.2 } }]
+      }
+    },
 
     // Region-flavored text for each synthesized weather id (a phenomenon's
     // own label/icon above take priority when it's active).
@@ -150,12 +207,22 @@ flowchart TB
 This overlay round-trips through the *existing* `save-state.json` mechanism exactly like every other module's state — no new file format, no REST endpoint, no on-disk JSON writing. `RegionModule.serialize()` emits `regionOverrides` (raw, unmerged — this is what `deserialize()` restores) plus two broadcast conveniences: `catalog` (every region's full *merged* record, keyed by id, so a client can list/load/edit any region without reconstructing the merge itself) and a `builtIn: boolean` per `availableRegions` entry (`id in regions`). Sending the full catalog to every client on every broadcast (after each message, and once a second from the tick loop) is a deliberate tradeoff, not an oversight — five regions is a few KB, negligible on a LAN, and the display tablets ignore `state.region` entirely so it's harmless-if-wasted bytes to them.
 
 Two new `region.*` messages:
-- **`region.saveRegion {regionId, region}`** — creates a from-scratch region or overwrites an existing override. The payload is run through `state/regionDefaults.js`'s `normalizeRegionRecord(id, input)` before being stored: it fills any missing key from `DEFAULT_REGION_SHAPE` (itself a deep clone of `temperate-inland`, not a separately hand-authored shape, so the schema has one fewer place to drift when it next changes), coerces every scalar leaf the engine dereferences unconditionally through a `Number.isFinite` guard, and replaces array-shaped fields (`phenomena`, `wildlife`) wholesale rather than merging index-by-index. This is a structural safety net, not semantic validation — its only job is guaranteeing a bad save can't crash the live engine.
+- **`region.saveRegion {regionId, region}`** — creates a from-scratch region or overwrites an existing override. The payload is run through `state/regionDefaults.js`'s `normalizeRegionRecord(id, input)` before being stored: it fills any missing key from `DEFAULT_REGION_SHAPE` (itself a deep clone of `temperate-inland`, not a separately hand-authored shape, so the schema has one fewer place to drift when it next changes), coerces every scalar leaf the engine dereferences unconditionally through a `Number.isFinite` guard, and replaces array-shaped fields (each season's `phenomena` list, `wildlife`) wholesale rather than merging index-by-index. This is a structural safety net, not semantic validation — its only job is guaranteeing a bad save can't crash the live engine.
 - **`region.deleteRegion {regionId}`** — reverts a built-in id to its shipped default (still present in `state/regions.js`), or fully removes a from-scratch custom id.
 
 **`identityChanged` — why editing the active region's data doesn't behave like switching to a different region.** `WeatherModule._onRegionChanged` (the `region-changed` handler) is a hard reset: clearing all four manual locks and reseeding temperature/cloud/wind/lightning from scratch. That's correct for an actual region switch (`setRegion`), but firing the same reset every time the GM tweaks the active region's numbers and clicks Save would wipe every lock and discard current weather on a routine edit. So `saveRegion`/`deleteRegion` emit `region-changed` with an explicit `{ identityChanged: false }` when the edited id is the active one; `WeatherModule` branches on that flag to call its existing `_refresh()` (the same lightweight recompute the per-axis manual setters use) instead of the full reset. `setRegion`'s own emit is untouched — `identityChanged` being `undefined` there still fails the `=== false` check, so a real switch behaves exactly as before. Every other `region-changed` listener (`SoundModule`, `GraphicsThemeModule`, `EncounterModule`) keeps its unconditional handler; recomputing ambient/theme/reschedule on a data-only edit is harmless for all three.
 
-**The GM screen**, `public/gm/modules/region.js`: the region `<select>` (moved out of the Weather panel), a link to the standalone editor, and a `<details><summary>Region settings</summary>` accordion — the first `<details>` element in this codebase — scoped to the *active* region's weather-affecting fields only (temperature/cloud/precipitation/wind/lightning/phenomena/labels/duration; not id/name/theme/wildlife/food), built from the shared `public/shared/regionForm.js`. Its "Reset to default" button only appears when the active region is `builtIn`, so there's no one-click way to delete the only copy of a custom region from the compact tile. That form is populated once per region selection, not re-rendered on every broadcast — unlike the individual axis controls, which mirror the server's live-stepping value, this is a local edit buffer for static configuration, and a wholesale re-render on every tick would silently discard an in-progress edit (there's no sensible "preserve focus" story for add/remove-row interactions under a live rebuild).
+**The GM screen**, `public/gm/modules/region.js`: the region `<select>` (moved out of the Weather panel), a link to the standalone editor, and a `<details><summary>Region settings</summary>` accordion — the first `<details>` element in this codebase — scoped to the *active* region's weather-affecting fields only (cadence/temperature/cloud/precipitation/wind/lightning/phenomena/labels; not id/name/theme/wildlife/food), built from the shared `public/shared/regionForm.js`. Its "Reset to default" button only appears when the active region is `builtIn`, so there's no one-click way to delete the only copy of a custom region from the compact tile. That form is populated once per region selection, not re-rendered on every broadcast — unlike the individual axis controls, which mirror the server's live-stepping value, this is a local edit buffer for static configuration, and a wholesale re-render on every tick would silently discard an in-progress edit (there's no sensible "preserve focus" story for add/remove-row interactions under a live rebuild).
+
+**Every category is fully seasonal, and the form is fully collapsible, two levels deep.** `regionForm.js` renders one collapsible `<details>` per season (Winter/Spring/Summer/Autumn), collapsed by default — with seven categories apiece, having all four seasons open at once is a lot of scrolling for a GM tuning just one. Inside each season, every category that touches that season's weather is its own nested `<details>`, open by default (the season-level collapse already does the decluttering a GM wants; category collapse is a within-season tidying convenience, so it starts open rather than costing two clicks to see anything): Weather cadence, Temperature, Cloud cover, Wind, Precipitation, Lightning, and Phenomena. None of these has a global base value living outside the season blocks anymore — cadence (`minDurationHours`/`maxDurationHours`), lightning (`cloudThreshold`/`propensity`), and phenomena (each phenomenon's enable state, chance, and `requires` gate) all moved fully inside, matching how temperature/cloud/wind/precipitation already worked. A season's categories collapse independently of every other season's — closing "Temperature" in Winter has no effect on Spring's. Only `labels` (the 8 flavor-text fields, still not seasonal — deliberately kept out per interview) has no per-season component, and closes the form as its own collapsed `<details>` after the four seasons.
+
+**Temperature, cloud, and wind each expose an explicit Target field, separate from Range.** Range (min to max) still bounds what the walk can reach; Target is what it's actually pulled toward, and a GM sets it directly rather than it being computed as the range's midpoint. This matters for asymmetric seasons — `northern`'s Winter can plunge to -14°C but normally sits around -4°C, not at the -8°C midpoint a pure min/max average would force. `regionForm.js` renders Target as its own row directly under Range in each of those three categories; `_seasonTemperatureTarget`/`_seasonCloudTarget`/`_seasonWindTarget` in `modules/weatherModule.js` read `range.target` directly rather than computing `(range.min + range.max) / 2`. `normalizeSeasonalWalk` in `state/regionDefaults.js` falls back to the default shape's own target when a payload omits it — the same fallback-to-default pattern every other field in that normalizer already uses — with a recomputed midpoint only as a last resort if the default shape itself somehow lacks a target. Precipitation and lightning don't get this treatment: neither has a min/max range to begin with (just `cloudThreshold`/`propensity`), so there's no averaging happening there to fix.
+
+Phenomena (fog, sandstorm) are a per-season *list* now, not a region-wide array with a seasonal chance bolted on: each season's Phenomena category has its own enable checkbox, chance-per-cycle, and (for sandstorm) `requires` fields per phenomenon, fully independent of every other season. A phenomenon absent from a season's list simply can't roll that season — there's no separate on/off flag layered on top of an empty chance. `WeatherModule._rollPhenomena(region, season)` reads `region.phenomena.seasonal[season]` directly.
+
+Every field whose unit or mechanic isn't obvious from its label alone has a small circular "i" info-icon next to it (`infoIcon()`/`fieldRowInfo()` in `regionForm.js`). Hovering or focusing it shows a tooltip (pure CSS, `.info-icon` in `public/gm/style.css`, `content: attr(data-tooltip)` on `:hover`/`:focus`) explaining what the number actually controls — e.g. "Cloud cover %" gets "how much of the sky is covered: 0% is clear, 100% is fully overcast." No JS positioning logic; the tooltip is just an absolutely-positioned pseudo-element anchored to the icon, so it can't drift out of sync with layout changes elsewhere on the page.
+
+Two earlier passes at this shape were tried and replaced before shipping (see TODO.md for the fuller history): first a single global target per axis (`cloud.target`, `wind.target`, `precipitation.propensity`) multiplied by a per-season `seasonBias`, which only let a season nudge the axis up or down rather than actually set what it looked like; then a version where cadence/lightning/phenomena stayed global while only temperature/cloud/wind/precipitation were seasonal and grouped by season in a flat (non-collapsible) list — both were superseded once it was clear every category should be fully seasonal and the resulting form needed to collapse to stay usable.
 
 **Quick presets**, also in `public/gm/modules/weather.js`: a row of buttons above the axis subsections, one per synthesizable weather name (every `DEFAULT_LABELS` id except the two phenomena, which can't be forced on demand — see TODO.md item 8). Each is a canned `{temperatureC, cloudPct, windPct, lightning}` tuple sent through the same `weather.setTemperature`/`setCloudCover`/`setWind`/`setLightning` messages the individual controls already use, so clicking one locks exactly the axes it touches, same as typing the numbers in by hand. The precipitation presets pick a cloud value comfortably above any region's own tunable `precipitation.cloudThreshold` and force lightning directly rather than depending on `lightning.cloudThreshold`, so a click reads correctly regardless of which region is active — the clear/partly-cloudy/overcast presets instead key off `CLOUD_CLEAR_MAX`/`CLOUD_PARTLY_CLOUDY_MAX`, which mirror the *fixed*, non-region-tunable constants of the same name in `modules/weatherModule.js`. Button text and the "currently active" highlight both come from the active region's own `labels`/`currentWeather.id`, the same as the named weather display elsewhere on the page.
 

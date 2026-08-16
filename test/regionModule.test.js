@@ -6,7 +6,7 @@ const { SeasonModule } = require('../modules/seasonModule');
 const { RegionModule } = require('../modules/regionModule');
 const { WeatherModule } = require('../modules/weatherModule');
 const { regions } = require('../state/regions');
-const { normalizeRegionRecord } = require('../state/regionDefaults');
+const { normalizeRegionRecord, DEFAULT_REGION_SHAPE } = require('../state/regionDefaults');
 
 function buildEngine(snapshot) {
   const engine = new GameEngine();
@@ -43,31 +43,91 @@ test('saveRegion overwrites an existing override in place', () => {
 });
 
 test('normalizeRegionRecord fills a structurally-complete record from a badly partial payload', () => {
-  const record = normalizeRegionRecord('sparse', { name: 'Sparse', wind: { target: '' } });
+  const record = normalizeRegionRecord('sparse', {
+    name: 'Sparse',
+    wind: { seasonal: { Winter: { min: '' } } }
+  });
   assert.equal(record.id, 'sparse');
   assert.equal(record.name, 'Sparse');
   // Every leaf the engine dereferences unconditionally must exist and be finite.
   ['Winter', 'Spring', 'Summer', 'Autumn'].forEach((season) => {
     assert.ok(Number.isFinite(record.temperature.seasonal[season].min));
     assert.ok(Number.isFinite(record.temperature.seasonal[season].max));
-    assert.ok(Number.isFinite(record.cloud.seasonBias[season]));
+    assert.ok(Number.isFinite(record.temperature.seasonal[season].target));
+    assert.ok(Number.isFinite(record.temperature.seasonal[season].maxStepC));
+    assert.ok(Number.isFinite(record.temperature.seasonal[season].reversionStrength));
+    assert.ok(Number.isFinite(record.cloud.seasonal[season].min));
+    assert.ok(Number.isFinite(record.cloud.seasonal[season].max));
+    assert.ok(Number.isFinite(record.cloud.seasonal[season].target));
+    assert.ok(Number.isFinite(record.cloud.seasonal[season].maxStep));
+    assert.ok(Number.isFinite(record.cloud.seasonal[season].reversionStrength));
+    assert.ok(Number.isFinite(record.wind.seasonal[season].min));
+    assert.ok(Number.isFinite(record.wind.seasonal[season].max));
+    assert.ok(Number.isFinite(record.wind.seasonal[season].target));
+    assert.ok(Number.isFinite(record.wind.seasonal[season].maxStep));
+    assert.ok(Number.isFinite(record.wind.seasonal[season].reversionStrength));
+    assert.ok(Number.isFinite(record.precipitation.seasonal[season].cloudThreshold));
+    assert.ok(Number.isFinite(record.precipitation.seasonal[season].propensity));
+    assert.ok(Number.isFinite(record.lightning.seasonal[season].cloudThreshold));
+    assert.ok(Number.isFinite(record.lightning.seasonal[season].propensity));
+    assert.ok(Number.isFinite(record.cadence.seasonal[season].minDurationHours));
+    assert.ok(Number.isFinite(record.cadence.seasonal[season].maxDurationHours));
+    assert.ok(Array.isArray(record.phenomena.seasonal[season]));
   });
-  assert.ok(Number.isFinite(record.wind.target), 'an empty-string field should fall back, not propagate as NaN');
-  assert.ok(Number.isFinite(record.cloud.target));
-  assert.ok(Number.isFinite(record.precipitation.cloudThreshold));
-  assert.ok(Number.isFinite(record.lightning.propensity));
-  assert.ok(Array.isArray(record.phenomena));
+  assert.ok(
+    Number.isFinite(record.wind.seasonal.Winter.min),
+    'an empty-string field should fall back, not propagate as NaN'
+  );
   assert.ok(Array.isArray(record.wildlife));
   assert.equal(typeof record.food.forageDifficulty, 'number');
 });
 
-test('normalizeRegionRecord replaces array fields wholesale rather than merging them', () => {
-  const record = normalizeRegionRecord('short-list', {
-    phenomena: [{ id: 'fog', label: 'Mist', icon: 'fog', chancePerCycle: 0.5 }]
+test("normalizeRegionRecord keeps an explicit, skewed target instead of forcing it back to (min+max)/2", () => {
+  const record = normalizeRegionRecord('skewed', {
+    temperature: { seasonal: { Winter: { min: -30, max: 10, target: 8 } } }
   });
-  assert.equal(record.phenomena.length, 1);
-  assert.equal(record.phenomena[0].id, 'fog');
-  assert.equal(record.phenomena[0].chancePerCycle, 0.5);
+  // 8 is nowhere near the -10 midpoint of [-30, 10] -- proves target is
+  // read directly, not recomputed from the range.
+  assert.equal(record.temperature.seasonal.Winter.target, 8);
+});
+
+test('normalizeRegionRecord falls back to the default shape\'s own target when the payload omits it, same as every other field', () => {
+  const record = normalizeRegionRecord('no-target', {
+    temperature: { seasonal: { Winter: { min: -30, max: 10 } } }
+  });
+  // Not a recomputed (min+max)/2 of the *payload's* range (-10) -- target
+  // falls back the same way min/max/maxStepC/reversionStrength do, to
+  // DEFAULT_REGION_SHAPE's own Winter target (temperate-inland's, 3.5).
+  assert.equal(record.temperature.seasonal.Winter.target, DEFAULT_REGION_SHAPE.temperature.seasonal.Winter.target);
+});
+
+test('normalizeRegionRecord replaces a season\'s phenomena list wholesale rather than merging it', () => {
+  const record = normalizeRegionRecord('short-list', {
+    phenomena: { seasonal: { Winter: [{ id: 'fog', label: 'Mist', icon: 'fog', chancePerCycle: 0.5 }] } }
+  });
+  assert.equal(record.phenomena.seasonal.Winter.length, 1);
+  assert.equal(record.phenomena.seasonal.Winter[0].id, 'fog');
+  assert.equal(record.phenomena.seasonal.Winter[0].chancePerCycle, 0.5);
+  // A season absent from the payload falls back to the default shape's list
+  // for that season (empty, for a from-scratch region), not last season's list.
+  assert.deepEqual(record.phenomena.seasonal.Spring, []);
+});
+
+test('normalizeRegionRecord keeps each season\'s phenomenon list fully independent', () => {
+  const record = normalizeRegionRecord('seasonal-fog', {
+    phenomena: {
+      seasonal: {
+        Winter: [{ id: 'fog', label: 'Mist', icon: 'fog', chancePerCycle: 0.2 }],
+        Summer: []
+      }
+    }
+  });
+  assert.equal(record.phenomena.seasonal.Winter[0].chancePerCycle, 0.2);
+  assert.deepEqual(record.phenomena.seasonal.Summer, []);
+  // Seasons missing from the payload fall back to the default (empty), not
+  // to some other season's list.
+  assert.deepEqual(record.phenomena.seasonal.Spring, []);
+  assert.deepEqual(record.phenomena.seasonal.Autumn, []);
 });
 
 test('a weather cycle against a malformed saved region does not throw or produce NaN', () => {
@@ -80,7 +140,7 @@ test('a weather cycle against a malformed saved region does not throw or produce
   engine.handleMessage({
     type: 'region.saveRegion',
     regionId: 'temperate-inland',
-    region: { temperature: { maxStepC: 'oops', seasonal: {} }, wind: {}, cloud: {} }
+    region: { temperature: { seasonal: { Winter: { maxStepC: 'oops' } } }, wind: {}, cloud: {} }
   });
 
   const weather = engine.getModule('weather');

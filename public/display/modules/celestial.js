@@ -16,7 +16,21 @@
   // knob that dims both at once: it scales the whole element, box-shadow
   // (the halo) included, so a low enough value makes the halo disappear
   // and leaves only a faint disc, without needing separate CSS for each.
-  const MOON_DAYLIGHT_OPACITY = 0.15;
+  //
+  // TODO.md item 6: a flat constant looked wrong on a second pass -- the
+  // moon should be easiest to spot low near the horizon (moonrise/moonset,
+  // same dim-sky effect that makes real dawn/dusk moons stand out) and
+  // fade the most near the top of its own arc, where it's competing with
+  // the brightest part of the daytime sky. Scaled continuously off the
+  // moon's own arc progress rather than one number for the whole day.
+  const MOON_DAYLIGHT_OPACITY_HORIZON = 0.35;
+  const MOON_DAYLIGHT_OPACITY_ZENITH = 0.08;
+
+  function moonDaylightOpacity(moonProgress) {
+    const elevation = Math.sin(moonProgress * Math.PI); // 0 at rise/set, 1 at peak
+    return MOON_DAYLIGHT_OPACITY_HORIZON
+      - elevation * (MOON_DAYLIGHT_OPACITY_HORIZON - MOON_DAYLIGHT_OPACITY_ZENITH);
+  }
 
   // The arc is a half sine wave from horizon to horizon. Its baseline (the
   // y value at progress 0 and 1, where sin is 0) has to sit below both the
@@ -101,7 +115,7 @@
         const { xPct, yPct } = arcPosition(info.moonProgress);
         this.moonEl.style.left = `${xPct}%`;
         this.moonEl.style.top = `${yPct}%`;
-        const moonDaylightFactor = info.isDaytime ? MOON_DAYLIGHT_OPACITY : 1;
+        const moonDaylightFactor = info.isDaytime ? moonDaylightOpacity(info.moonProgress) : 1;
         this.moonEl.style.opacity = String(dimFactor * moonDaylightFactor);
         this.moonEl.classList.toggle('is-daytime', info.isDaytime);
 

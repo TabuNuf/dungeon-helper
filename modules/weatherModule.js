@@ -178,13 +178,27 @@ class WeatherModule {
     return seasonModule ? seasonModule.season : null;
   }
 
+  // `target` is set explicitly per season rather than derived as
+  // (min+max)/2 -- a GM can give a season a skewed "typical" value (e.g.
+  // rarely plunging far below its usual range but never spiking above it)
+  // instead of being forced into a symmetric one.
   _seasonTemperatureTarget(region, season) {
-    const range = region.temperature.seasonal[season] || { min: 10, max: 20 };
-    return (range.min + range.max) / 2;
+    const range = region.temperature.seasonal[season] || { min: 10, max: 20, target: 15 };
+    return range.target;
   }
 
+  // Cloud and wind are each a fully seasonal walk too -- same {min, max,
+  // target} shape as temperature, just clamped to the 0-1 fraction both are
+  // already stored as (temperature has no such natural bound, hence its own
+  // wider sanity clamp in _stepAxes below).
   _seasonCloudTarget(region, season) {
-    return clamp(region.cloud.target * (region.cloud.seasonBias[season] ?? 1), 0, 1);
+    const range = region.cloud.seasonal[season] || { min: 0.2, max: 0.5, target: 0.35 };
+    return clamp(range.target, 0, 1);
+  }
+
+  _seasonWindTarget(region, season) {
+    const range = region.wind.seasonal[season] || { min: 0.2, max: 0.5, target: 0.35 };
+    return clamp(range.target, 0, 1);
   }
 
   _initWeather(ctx) {
@@ -193,9 +207,9 @@ class WeatherModule {
     const season = this._season(ctx);
     if (this.temperatureC === null) this.temperatureC = this._seasonTemperatureTarget(region, season);
     if (this.cloudCover === null) this.cloudCover = this._seasonCloudTarget(region, season);
-    if (this.windPct === null) this.windPct = region.wind.target;
+    if (this.windPct === null) this.windPct = this._seasonWindTarget(region, season);
     this._rollCycle(ctx);
-    this._scheduleNextChange(ctx.gameTime, region);
+    this._scheduleNextChange(ctx.gameTime, region, season);
     this.snowAccumulation = 0;
     this.lastSnowUpdateGameTime = ctx.gameTime;
   }
@@ -234,8 +248,8 @@ class WeatherModule {
     this._initWeather(ctx);
   }
 
-  // A season boundary can move the temperature/cloud target a long way in
-  // one step (e.g. a ~12-13°C jump between a region's Winter and Spring
+  // A season boundary can move the temperature/cloud/wind target a long way
+  // in one step (e.g. a ~12-13°C jump between a region's Winter and Spring
   // midpoints). Left purely to stepMeanRevert's per-cycle max step, closing
   // that gap would take many cycles and feel like a multi-day lag every
   // season change. A one-time halfway nudge toward the new target avoids
@@ -253,11 +267,20 @@ class WeatherModule {
       const target = this._seasonCloudTarget(region, season);
       this.cloudCover += (target - this.cloudCover) * 0.5;
     }
+    if (!this.manualWindLock) {
+      const target = this._seasonWindTarget(region, season);
+      this.windPct += (target - this.windPct) * 0.5;
+    }
   }
 
-  _scheduleNextChange(gameTime, region) {
-    const hours =
-      region.minDurationHours + Math.random() * (region.maxDurationHours - region.minDurationHours);
+  // Cadence is seasonal too -- how long this season's weather tends to hold
+  // before stepping again.
+  _scheduleNextChange(gameTime, region, season) {
+    const cadence = (region.cadence && region.cadence.seasonal && region.cadence.seasonal[season]) || {
+      minDurationHours: 3,
+      maxDurationHours: 18
+    };
+    const hours = cadence.minDurationHours + Math.random() * (cadence.maxDurationHours - cadence.minDurationHours);
     this.weatherChangesAtGameTime = gameTime + hours * 3600 * 1000;
   }
 
@@ -265,7 +288,7 @@ class WeatherModule {
     const gameTime = ctx.gameTime;
     if (gameTime < this.weatherChangesAtGameTime) return;
     this._rollCycle(ctx);
-    this._scheduleNextChange(gameTime, this._region(ctx));
+    this._scheduleNextChange(gameTime, this._region(ctx), this._season(ctx));
   }
 
   // One full cycle: step every unlocked axis, roll this cycle's phenomena
@@ -274,9 +297,9 @@ class WeatherModule {
     const region = this._region(ctx);
     const season = this._season(ctx);
     this._stepAxes(region, season);
-    this._computePrecipitation(region);
-    this._rollPhenomena(region);
-    this._finalize(ctx, region);
+    this._computePrecipitation(region, season);
+    this._rollPhenomena(region, season);
+    this._finalize(ctx, region, season);
   }
 
   // The lightweight path a manual axis-set uses: recompute everything
@@ -286,48 +309,59 @@ class WeatherModule {
   // event, not something a single control tweak should re-trigger).
   _refresh(ctx) {
     const region = this._region(ctx);
+    const season = this._season(ctx);
     this.windLevel = windBand(this.windPct);
-    this._computePrecipitation(region);
-    this._finalize(ctx, region);
+    this._computePrecipitation(region, season);
+    this._finalize(ctx, region, season);
   }
 
   _stepAxes(region, season) {
     if (!this.manualTemperatureLock) {
+      const range = region.temperature.seasonal[season] || { min: 10, max: 20, maxStepC: 2, reversionStrength: 0.15 };
       const target = this._seasonTemperatureTarget(region, season);
-      const range = region.temperature.seasonal[season] || { min: 10, max: 20 };
-      const next = stepMeanRevert(
-        this.temperatureC,
-        target,
-        region.temperature.maxStepC,
-        region.temperature.reversionStrength
-      );
+      const next = stepMeanRevert(this.temperatureC, target, range.maxStepC, range.reversionStrength);
       this.temperatureC = clamp(next, range.min - 20, range.max + 20);
     }
 
     if (!this.manualCloudLock) {
+      const range = region.cloud.seasonal[season] || { min: 0.2, max: 0.5, maxStep: 0.12, reversionStrength: 0.15 };
       const target = this._seasonCloudTarget(region, season);
-      const next = stepMeanRevert(this.cloudCover, target, region.cloud.maxStep, region.cloud.reversionStrength);
+      const next = stepMeanRevert(this.cloudCover, target, range.maxStep, range.reversionStrength);
       this.cloudCover = clamp(next, 0, 1);
     }
 
     if (!this.manualWindLock) {
-      const next = stepMeanRevert(this.windPct, region.wind.target, region.wind.maxStep, region.wind.reversionStrength);
+      const range = region.wind.seasonal[season] || { min: 0.2, max: 0.5, maxStep: 0.15, reversionStrength: 0.15 };
+      const target = this._seasonWindTarget(region, season);
+      const next = stepMeanRevert(this.windPct, target, range.maxStep, range.reversionStrength);
       this.windPct = clamp(next, 0, 1);
     }
     this.windLevel = windBand(this.windPct);
 
     if (!this.manualLightningLock) {
-      const threshold = region.lightning.cloudThreshold;
-      const target = clamp((this.cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * region.lightning.propensity;
+      const seasonal = (region.lightning.seasonal && region.lightning.seasonal[season]) || {
+        cloudThreshold: 0.75,
+        propensity: 0.4
+      };
+      const target =
+        clamp((this.cloudCover - seasonal.cloudThreshold) / Math.max(1 - seasonal.cloudThreshold, 0.01), 0, 1) *
+        seasonal.propensity;
       const next = stepMeanRevert(this.lightningIntensity, target, LIGHTNING_MAX_STEP, LIGHTNING_REVERSION_STRENGTH);
       this.lightningIntensity = clamp(next, 0, 1);
     }
   }
 
-  _computePrecipitation(region) {
-    const threshold = region.precipitation.cloudThreshold;
+  // Precipitation isn't a walk -- it's derived fresh from cloud cover every
+  // cycle -- so it just reads this season's {cloudThreshold, propensity}
+  // directly rather than stepping toward them.
+  _computePrecipitation(region, season) {
+    const seasonal = (region.precipitation.seasonal && region.precipitation.seasonal[season]) || {
+      cloudThreshold: 0.35,
+      propensity: 1
+    };
+    const { cloudThreshold: threshold, propensity } = seasonal;
     const rawIntensity =
-      clamp((this.cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * region.precipitation.propensity;
+      clamp((this.cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * propensity;
     const snowFraction = clamp((FREEZE_HIGH_C - this.temperatureC) / (FREEZE_HIGH_C - FREEZE_LOW_C), 0, 1);
     this.precipitation = {
       rainFraction: 1 - snowFraction,
@@ -338,10 +372,13 @@ class WeatherModule {
 
   // Independent per-cycle rolls, gated so a phenomenon can never silently
   // win the display slot over a genuine storm/blizzard (both require
-  // precipitation intensity to be light or absent first).
-  _rollPhenomena(region) {
+  // precipitation intensity to be light or absent first). Phenomena are a
+  // per-season *list* -- a phenomenon absent from this season's list simply
+  // can't roll this cycle, rather than needing its own on/off flag.
+  _rollPhenomena(region, season) {
     this.activePhenomenonId = null;
-    for (const phenomenon of region.phenomena || []) {
+    const list = (region.phenomena && region.phenomena.seasonal && region.phenomena.seasonal[season]) || [];
+    for (const phenomenon of list) {
       const requires = phenomenon.requires;
       if (requires) {
         if (requires.windAtLeast && !windAtLeast(this.windLevel, requires.windAtLeast)) continue;
@@ -349,16 +386,17 @@ class WeatherModule {
           continue;
         }
       }
-      if (Math.random() < phenomenon.chancePerCycle) {
+      if (Math.random() < (phenomenon.chancePerCycle || 0)) {
         this.activePhenomenonId = phenomenon.id;
         break;
       }
     }
   }
 
-  _activePhenomenonRecord(region) {
+  _activePhenomenonRecord(region, season) {
     if (!this.activePhenomenonId) return null;
-    return (region.phenomena || []).find((p) => p.id === this.activePhenomenonId) || null;
+    const list = (region.phenomena && region.phenomena.seasonal && region.phenomena.seasonal[season]) || [];
+    return list.find((p) => p.id === this.activePhenomenonId) || null;
   }
 
   _labeled(region, id) {
@@ -389,12 +427,12 @@ class WeatherModule {
     return this._labeled(region, 'overcast');
   }
 
-  _finalize(ctx, region) {
+  _finalize(ctx, region, season) {
     const wasLightningActive = this.lightningActive;
     this.lightningActive = this.lightningIntensity > LIGHTNING_ACTIVE_THRESHOLD;
     if (this.lightningActive && !wasLightningActive) ctx.emit('weather-lightningStruck');
 
-    const activePhenomenon = this._activePhenomenonRecord(region);
+    const activePhenomenon = this._activePhenomenonRecord(region, season);
     const fromId = this.currentWeather ? this.currentWeather.id : null;
     this.currentWeather = this._synthesizeWeather(region, activePhenomenon);
     if (this.currentWeather.id !== fromId) ctx.emit('weather-changed', { fromId, toId: this.currentWeather.id });

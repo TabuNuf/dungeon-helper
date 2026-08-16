@@ -6,13 +6,65 @@
 // makes the 'mixed' (sleet) band actually look mixed rather than being a
 // label with no visual behind it. Lightning is driven independently off
 // `state.weather.lightningActive`, not off the synthesized id, since
-// lightning can now fire without rain (heavy cloud alone).
+// lightning can now fire without rain (heavy cloud alone). Cloud drift
+// speed and rain/snow sideways drift are likewise driven straight off the
+// continuous `state.weather.windPct` (0-1), not the four-band `windLevel`
+// label — see `windLerp()` below and TODO.md item 9.
 (function () {
   function clearLayer(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function buildClouds(container, { count, dark, scale }) {
+  // Interpolates a [calmMin, calmMax] range down to a [gustMin, gustMax]
+  // range as windPct goes 0 -> 1, then picks a random value inside whatever
+  // range that lands on -- this is what makes cloud drift/rain fall/snow
+  // drift speed up smoothly with wind instead of jumping between two fixed
+  // "windy" and "calm" looks.
+  function windLerp(calmMin, calmMax, gustMin, gustMax, windPct) {
+    const min = calmMin + (gustMin - calmMin) * windPct;
+    const max = calmMax + (gustMax - calmMax) * windPct;
+    return min + Math.random() * (max - min);
+  }
+
+  // Rain/snow fall at a genuine angle from vertical -- 0deg (straight down)
+  // at calm, up to MAX_FALL_ANGLE_DEG at full gale -- rather than an
+  // arbitrary sideways wobble layered on top of a still-vertical fall.
+  //
+  // The angle drives two *separate* things, deliberately decoupled:
+  //  - `--fall-angle`, which rotates the particle itself so a raindrop's
+  //    streak visually lines up with the direction it's travelling.
+  //  - `--drift`, the sideways distance it actually travels. This is NOT
+  //    `fullScreenHeight * tan(angle)` -- that's the geometrically "exact"
+  //    answer, but at 75 degrees tan() is ~3.7x the vertical distance, so a
+  //    drop starting anywhere on screen flies past the opposite edge and
+  //    off-screen within a sliver of its fall duration. Since duration also
+  //    shrinks with wind, almost every drop ends up already off-screen at
+  //    any given instant, which read as "rain barely visible" and "one
+  //    side of the screen has none" -- exactly the bug reported. Using a
+  //    small reference distance instead keeps the sideways sweep large
+  //    enough to read as wind-blown without emptying the screen.
+  const MAX_FALL_ANGLE_DEG = 75;
+  const ANGLE_CLAMP_DEG = 80; // stay clear of tan()'s asymptote at 90
+  const RAIN_DRIFT_REFERENCE_VW = 14;
+  const SNOW_DRIFT_REFERENCE_VW = 10;
+
+  // `allowNegative` lets jitter push the angle to the *other* side of
+  // vertical -- wanted for snow, which flutters both ways even in a calm
+  // breeze, not for rain, which only ever leans the one direction the wind
+  // actually blows.
+  function fallAngleDeg(windPct, jitterDeg, allowNegative) {
+    const minDeg = allowNegative ? -ANGLE_CLAMP_DEG : 0;
+    return Math.max(
+      minDeg,
+      Math.min(ANGLE_CLAMP_DEG, windPct * MAX_FALL_ANGLE_DEG + (Math.random() * 2 - 1) * jitterDeg)
+    );
+  }
+
+  function driftFromAngle(angleDeg, referenceVw) {
+    return referenceVw * Math.tan((angleDeg * Math.PI) / 180);
+  }
+
+  function buildClouds(container, { count, dark, scale, windPct }) {
     clearLayer(container);
     for (let i = 0; i < count; i++) {
       const wrapper = document.createElement('div');
@@ -20,7 +72,7 @@
       wrapper.style.position = 'absolute';
       wrapper.style.top = `${5 + Math.random() * 35}%`;
       wrapper.style.left = '0';
-      const duration = 45 + Math.random() * 40;
+      const duration = windLerp(45, 85, 10, 22, windPct);
       wrapper.style.animationDuration = `${duration}s`;
       wrapper.style.animationDelay = `-${Math.random() * duration}s`;
 
@@ -46,36 +98,49 @@
 
   // Both particle systems can be active at once (the mixed/sleet band),
   // each scaled by intensity * its own fraction of the precipitation mix.
-  function buildPrecipitation(container, { rainFraction, snowFraction, intensity, windy }) {
+  function buildPrecipitation(container, { rainFraction, snowFraction, intensity, windPct }) {
     const rainCount = Math.round(150 * intensity * rainFraction);
     const snowCount = Math.round(170 * intensity * snowFraction);
-    if (rainCount > 0) buildRain(container, { count: rainCount, heavy: windy });
-    if (snowCount > 0) buildSnow(container, { count: snowCount, blizzard: windy });
+    if (rainCount > 0) buildRain(container, { count: rainCount, windPct });
+    if (snowCount > 0) buildSnow(container, { count: snowCount, windPct });
   }
 
-  function buildRain(container, { count, heavy }) {
+  // Angle is always positive (rightward-leaning), matching the direction
+  // cloud-drift already blows in -- unlike snow, rain doesn't flutter, it
+  // just gets pushed increasingly off-vertical as wind rises. The drop
+  // itself rotates to match (`--fall-angle`), so the streak's long axis
+  // visually lines up with the direction it's actually travelling instead
+  // of staying a vertical mark sliding along a diagonal path.
+  function buildRain(container, { count, windPct }) {
     for (let i = 0; i < count; i++) {
       const drop = document.createElement('div');
       drop.className = 'raindrop';
       drop.style.left = `${Math.random() * 100}%`;
-      const duration = heavy ? 0.45 + Math.random() * 0.3 : 0.8 + Math.random() * 0.5;
+      const duration = windLerp(0.8, 1.3, 0.45, 0.75, windPct);
       drop.style.animationDuration = `${duration}s`;
       drop.style.animationDelay = `-${Math.random() * duration}s`;
       drop.style.opacity = String(0.4 + Math.random() * 0.5);
+      const angleDeg = fallAngleDeg(windPct, 4, false);
+      drop.style.setProperty('--drift', `${driftFromAngle(angleDeg, RAIN_DRIFT_REFERENCE_VW)}vw`);
+      drop.style.setProperty('--fall-angle', `${angleDeg}deg`);
       container.appendChild(drop);
     }
   }
 
-  function buildSnow(container, { count, blizzard }) {
+  // Wider jitter than rain (flakes flutter, they don't just lean), so the
+  // angle wanders further around the wind-driven base rather than tracking
+  // it exactly -- still trending toward the same steep angle in a gale.
+  function buildSnow(container, { count, windPct }) {
     for (let i = 0; i < count; i++) {
       const flake = document.createElement('div');
       flake.className = 'snowflake';
       flake.style.left = `${Math.random() * 100}%`;
-      const duration = blizzard ? 1.5 + Math.random() * 1.5 : 4 + Math.random() * 5;
+      const duration = windLerp(4, 9, 1.5, 3, windPct);
+      const angleDeg = fallAngleDeg(windPct, 20, true);
+      flake.style.setProperty('--drift', `${driftFromAngle(angleDeg, SNOW_DRIFT_REFERENCE_VW)}vw`);
       flake.style.animationDuration = `${duration}s`;
       flake.style.animationDelay = `-${Math.random() * duration}s`;
-      flake.style.setProperty('--drift', `${(blizzard ? 20 : 4) * (Math.random() * 2 - 1)}vw`);
-      const size = 0.4 + Math.random() * (blizzard ? 1.2 : 0.8);
+      const size = 0.4 + Math.random() * (0.8 + windPct * 0.4);
       flake.style.width = `${size}vmin`;
       flake.style.height = `${size}vmin`;
       container.appendChild(flake);
@@ -153,13 +218,13 @@
       }, delay);
     },
 
-    // Rebuild weather effect layers only when the weather category *or*
-    // the precipitation mix meaningfully changes (bucketed to the nearest
-    // 5% so this doesn't fire every single walk step) -- otherwise the
-    // continuous rain/snow blending would only ever apply on the first
-    // frame of a given label and then freeze.
-    applyWeatherEffects(weatherId, precipitation) {
-      const key = `${weatherId}:${Math.round(precipitation.rainFraction * 20)}:${Math.round(precipitation.snowFraction * 20)}:${Math.round(precipitation.intensity * 20)}`;
+    // Rebuild weather effect layers only when the weather category, the
+    // precipitation mix, or the wind meaningfully changes (all bucketed to
+    // the nearest 5% so this doesn't fire every single walk step) --
+    // otherwise the continuous rain/snow/wind blending would only ever
+    // apply on the first frame of a given label and then freeze.
+    applyWeatherEffects(weatherId, precipitation, windPct) {
+      const key = `${weatherId}:${Math.round(precipitation.rainFraction * 20)}:${Math.round(precipitation.snowFraction * 20)}:${Math.round(precipitation.intensity * 20)}:${Math.round(windPct * 20)}`;
       if (key === this.lastRenderedKey) return;
       this.lastRenderedKey = key;
 
@@ -167,10 +232,9 @@
       clearLayer(this.precip);
       this.fog.className = '';
 
-      if (CLOUD_PLANS[weatherId]) buildClouds(this.clouds, CLOUD_PLANS[weatherId]);
+      if (CLOUD_PLANS[weatherId]) buildClouds(this.clouds, { ...CLOUD_PLANS[weatherId], windPct });
 
-      const windy = weatherId === 'storm' || weatherId === 'blizzard';
-      buildPrecipitation(this.precip, { ...precipitation, windy });
+      buildPrecipitation(this.precip, { ...precipitation, windPct });
 
       if (weatherId === 'sandstorm') buildSand(this.precip, { count: 40 });
 
@@ -191,7 +255,7 @@
     },
 
     renderDisplay(state, info) {
-      this.applyWeatherEffects(state.weather.currentWeather.id, state.weather.precipitation);
+      this.applyWeatherEffects(state.weather.currentWeather.id, state.weather.precipitation, state.weather.windPct);
       this.syncLightning(!!state.weather.lightningActive);
     },
 
