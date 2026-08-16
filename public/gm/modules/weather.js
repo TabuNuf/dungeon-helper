@@ -49,6 +49,7 @@ const WEATHER_PRESETS = [
     id: 'weather',
     send: null,
     currentWeatherLabel: null,
+    forecastBadge: null,
 
     tempInput: null,
     tempSetBtn: null,
@@ -87,6 +88,7 @@ const WEATHER_PRESETS = [
         <div class="row">
           <span class="row-label">Current weather:</span>
           <span id="current-weather-label">-</span>
+          <span id="forecast-badge" class="badge forecast hidden">change coming soon</span>
         </div>
 
         <h3 class="section-heading">Quick presets</h3>
@@ -162,6 +164,7 @@ const WEATHER_PRESETS = [
       container.appendChild(section);
 
       this.currentWeatherLabel = section.querySelector('#current-weather-label');
+      this.forecastBadge = section.querySelector('#forecast-badge');
 
       this.tempInput = section.querySelector('#temp-input');
       this.tempSetBtn = section.querySelector('#temp-set-btn');
@@ -268,6 +271,7 @@ const WEATHER_PRESETS = [
       this.send = send;
 
       this.currentWeatherLabel.textContent = state.weather.currentWeather.label;
+      this.forecastBadge.classList.toggle('hidden', !state.weather.forecastPending);
 
       const region = state.region && state.region.catalog[state.region.regionId];
       const currentWeatherId = state.weather.currentWeather.id;
@@ -320,7 +324,7 @@ const WEATHER_PRESETS = [
 
     destroy() {
       if (this.root) this.root.remove();
-      this.root = this.currentWeatherLabel = null;
+      this.root = this.currentWeatherLabel = this.forecastBadge = null;
       this.tempInput = this.tempSetBtn = this.tempLockBadge = this.tempAutoBtn = null;
       this.cloudInput = this.cloudSetBtn = this.cloudLockBadge = this.cloudAutoBtn = null;
       this.windInput = this.windSetBtn = this.windBandLabel = this.windLockBadge = this.windAutoBtn = null;

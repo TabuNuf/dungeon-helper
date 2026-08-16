@@ -252,7 +252,7 @@ A module opts in by implementing `deserialize(data)` (see the contract above); o
 
 The client contract adds two members the server one doesn't need: `mount(container)`, which builds whatever DOM the module owns and hands back its own root node, and `destroy()`, which removes it and cancels its timers. Those two are what make the display genuinely disposable. Every visual piece has exactly one parent node it created and one method that takes it away again, so replacing the whole look of the display is deleting a folder of UI modules and writing new ones, with nothing on the server or in the other modules to touch.
 
-The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `ForecastUI` owns the small corner label, covered in `forecast.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`.
+The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`. There is no display-side forecast module any more — the forecast is GM-facing only, a badge inside the GM's `WeatherUI` panel, covered in `forecast.md`.
 
 ```mermaid
 classDiagram
@@ -304,9 +304,6 @@ classDiagram
         -pile HTMLElement
         +applyAccumulation(depth) void
     }
-    class ForecastUI {
-        -visible boolean
-    }
     class RegionUI
     class FoodUI
     class EncounterUI
@@ -321,7 +318,6 @@ classDiagram
     UIModule <|.. WeatherFxUI
     UIModule <|.. SeasonalTreeUI
     UIModule <|.. GroundSnowUI
-    UIModule <|.. ForecastUI
     UIModule <|.. RegionUI
     UIModule <|.. FoodUI
     UIModule <|.. EncounterUI
@@ -333,7 +329,6 @@ classDiagram
 
     SeasonalTreeUI ..> WeatherFxUI : shares wind and snow values only via state
     GroundSnowUI ..> WeatherFxUI : shares snow accumulation only via state
-    ForecastUI ..> DisplayShell : pinned corner overlay
     TimeDateOverlayUI ..> DisplayShell : pinned corner overlay
 ```
 

@@ -37,6 +37,7 @@ h1 .sub {
 .badge.offline { background: #5a2020; color: #f5c6c6; }
 .badge.online { background: #1f4d2e; color: #b9f0c8; }
 .badge.locked { background: #4d3d1f; color: #f0d9b9; }
+.badge.forecast { background: #1f3a4d; color: #b9dcf0; }
 
 main {
   display: grid;
