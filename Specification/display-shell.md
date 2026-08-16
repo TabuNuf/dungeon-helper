@@ -54,6 +54,8 @@ Corrected from an earlier draft of this diagram, which had Ground drawn in front
 
 Wind is also visible in this layer, continuously rather than in the four named bands (`windLerp()` in `weatherFx.js`, `todos/done-2026-08-16-wind-scales-clouds-continuously.md`): cloud drift speeds up, rain gains a rightward sideways drift on top of its fall (matching the direction cloud drift already blows), and snow's existing sideways wander scales off the same `windPct` instead of being a flat "blizzard vs. not" toggle.
 
+Clouds transition rather than snap. `applyWeatherEffects` in `weatherFx.js` tracks the last-seen `weatherId` separately from the full precip/wind change-detection key, so a wind- or precipitation-only change never touches the cloud layer — only an actual category change does. On a real change, existing clouds aren't cleared; each is left to keep drifting on its already-running CSS loop, and `retireClouds` schedules its DOM removal for the exact moment its loop would carry it past the right edge, so it disappears off-screen rather than vanishing mid-sky. New clouds for the new category are added with their animation delay pinned to 0 (instead of the negative-random-delay trick used only for the very first population) so they visibly drift in from the left edge.
+
 ```mermaid
 flowchart TB
     L1["Sky - two crossfading layers"] --> L2["Stars"] --> L3["Sun and moon - independent bodies, same layer"]

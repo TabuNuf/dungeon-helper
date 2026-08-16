@@ -15,6 +15,26 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
+  // Instead of yanking existing clouds out immediately on a weather change,
+  // let each one finish its current lap: its CSS animation keeps looping
+  // exactly as it already was, and this just schedules its removal for the
+  // moment it would naturally cross the right edge (translateX(120vw)) and
+  // loop back to the left -- so it disappears off-screen instead of
+  // snapping away mid-sky.
+  function retireClouds(container) {
+    Array.from(container.children).forEach((wrapper) => {
+      if (wrapper.dataset.retiring) return;
+      wrapper.dataset.retiring = '1';
+      const duration = parseFloat(wrapper.dataset.duration);
+      const offset = parseFloat(wrapper.dataset.offset);
+      const spawnedAt = parseFloat(wrapper.dataset.spawnedAt);
+      const elapsedSinceSpawn = (Date.now() - spawnedAt) / 1000;
+      const elapsedInCycle = (offset + elapsedSinceSpawn) % duration;
+      const remaining = duration - elapsedInCycle;
+      setTimeout(() => wrapper.remove(), remaining * 1000);
+    });
+  }
+
   // Interpolates a [calmMin, calmMax] range down to a [gustMin, gustMax]
   // range as windPct goes 0 -> 1, then picks a random value inside whatever
   // range that lands on -- this is what makes cloud drift/rain fall/snow
@@ -64,8 +84,14 @@
     return referenceVw * Math.tan((angleDeg * Math.PI) / 180);
   }
 
-  function buildClouds(container, { count, dark, scale, windPct }) {
-    clearLayer(container);
+  // On the very first population of the layer, clouds are seeded mid-drift
+  // (negative random delay) so the sky isn't empty on load. On every
+  // subsequent call -- i.e. a real weather-category change -- `startOffscreen`
+  // pins every new cloud's delay to 0 instead, so it visibly drifts in from
+  // the left edge rather than popping in already mid-screen. Spawn timing
+  // is recorded on the wrapper so `retireClouds` can later work out exactly
+  // when each cloud reaches the right edge of its loop.
+  function buildClouds(container, { count, dark, scale, windPct, startOffscreen }) {
     for (let i = 0; i < count; i++) {
       const wrapper = document.createElement('div');
       wrapper.className = 'cloud-drift';
@@ -73,8 +99,12 @@
       wrapper.style.top = `${5 + Math.random() * 35}%`;
       wrapper.style.left = '0';
       const duration = windLerp(45, 85, 10, 22, windPct);
+      const offset = startOffscreen ? 0 : Math.random() * duration;
       wrapper.style.animationDuration = `${duration}s`;
-      wrapper.style.animationDelay = `-${Math.random() * duration}s`;
+      wrapper.style.animationDelay = `-${offset}s`;
+      wrapper.dataset.spawnedAt = String(Date.now());
+      wrapper.dataset.duration = String(duration);
+      wrapper.dataset.offset = String(offset);
 
       const puffs = [
         { dx: 0, dy: 0, w: 14, h: 8 },
@@ -182,6 +212,7 @@
     fog: null,
     flash: null,
     lastRenderedKey: null,
+    lastWeatherId: null,
     lightningActive: false,
     flashTimer: null,
 
@@ -223,16 +254,29 @@
     // the nearest 5% so this doesn't fire every single walk step) --
     // otherwise the continuous rain/snow/wind blending would only ever
     // apply on the first frame of a given label and then freeze.
+    //
+    // Clouds are handled separately from that same key, keyed only off
+    // `weatherId`: a wind- or precip-only change (e.g. a gust bucket
+    // ticking over) shouldn't wipe and rebuild the cloud layer, only an
+    // actual category change should -- and even then, existing clouds
+    // retire in place (see `retireClouds`) rather than vanishing instantly.
     applyWeatherEffects(weatherId, precipitation, windPct) {
       const key = `${weatherId}:${Math.round(precipitation.rainFraction * 20)}:${Math.round(precipitation.snowFraction * 20)}:${Math.round(precipitation.intensity * 20)}:${Math.round(windPct * 20)}`;
       if (key === this.lastRenderedKey) return;
       this.lastRenderedKey = key;
 
-      clearLayer(this.clouds);
+      if (weatherId !== this.lastWeatherId) {
+        const isInitial = this.lastWeatherId === null;
+        this.lastWeatherId = weatherId;
+        if (isInitial) clearLayer(this.clouds);
+        else retireClouds(this.clouds);
+        if (CLOUD_PLANS[weatherId]) {
+          buildClouds(this.clouds, { ...CLOUD_PLANS[weatherId], windPct, startOffscreen: !isInitial });
+        }
+      }
+
       clearLayer(this.precip);
       this.fog.className = '';
-
-      if (CLOUD_PLANS[weatherId]) buildClouds(this.clouds, { ...CLOUD_PLANS[weatherId], windPct });
 
       buildPrecipitation(this.precip, { ...precipitation, windPct });
 
@@ -264,6 +308,7 @@
       if (this.root) this.root.remove();
       this.root = this.clouds = this.precip = this.fog = this.flash = null;
       this.lastRenderedKey = null;
+      this.lastWeatherId = null;
       this.lightningActive = false;
     }
   };
