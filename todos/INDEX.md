@@ -14,4 +14,10 @@ To mark an issue done: rename its file with a `done-` prefix (e.g.
 paragraph to the body describing what changed, and remove its line from
 this list.
 
-1. 2026-08-15-horizon-tree-redesign.md
+1. 2026-08-16-cloud-transition-on-weather-change.md
+2. 2026-08-16-hide-forecast-indicator-from-players.md
+3. 2026-08-16-wind-indicator-on-display.md
+4. 2026-08-16-raindrops-too-small.md
+5. 2026-08-16-night-tint-for-scene-objects.md
+6. 2026-08-16-battle-initiative-tracker.md
+7. 2026-08-16-treasure-found-screen.md

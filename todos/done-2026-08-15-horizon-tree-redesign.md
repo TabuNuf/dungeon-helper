@@ -39,3 +39,44 @@ Decided in interview:
   Performance is a soft concern, not a hard constraint — full physics sim
   isn't needed, layered CSS transforms scaled by distance-from-trunk
   should be enough.
+
+**Fix:** Rewrote `public/display/modules/seasonalTree.js`. Two reference
+silhouettes were shared in chat (bare-branch and full-leaf) to pin down
+the target look.
+
+- **Branch structure**: replaced the fixed 5-anchor trunk with a
+  recursive generator (`generateBranchData`) — trunk forks into limbs,
+  branches, sub-branches, and twigs (5 generations), computed once at
+  script load and shared by both trees so they're the same shape, not two
+  independent random ones. Terminal twig tips become the anchor points
+  leaves/branch-snow attach to (~90 nodes/tree).
+- **Wind sway**: each generation's branches sit in their own nested SVG
+  `<g>` (`transform-box: view-box` so `transform-origin` can be an
+  absolute coordinate), one generation's `<g>` inside its parent's. SVG
+  transforms compose down the DOM tree, so a twig's rotation adds on top
+  of its branch's, on top of its limb's, on top of the trunk's — the
+  hierarchical "further from the trunk, more it moves" falls out of plain
+  nested CSS transforms scaled by a per-depth multiplier
+  (`SWAY_MULT`/`--depth-mult`), no actual IK needed. Reads
+  `state.weather.windPct` (continuous), not `windLevel`.
+- **Leaf clusters**: `.leaf-cluster` divs (one circle each) get a lumpy,
+  multi-lobed silhouette via a few offset `box-shadow` copies of the same
+  color (`clusterShadow()`) — cheap (no extra DOM), reads as a cluster of
+  foliage rather than one perfect blob. Two per twig anchor, sized and
+  jittered to overlap neighbors into one dense mass instead of a sparse
+  scatter with visible gaps.
+- **Two mirrored trees, 75vh**: `mount()` now builds two instances (one
+  `.seasonal-tree--left`, one `--right`) from the shared branch geometry;
+  the right one is mirrored with CSS `scaleX(-1)` on its whole box rather
+  than a second independently-generated tree. `.seasonal-tree` is sized
+  `height: 75vh; width: 60vh` (was a fixed `30vmin x 58vmin`), so it
+  rescales with the window; `.tree-svg` has `overflow: visible` so
+  branches/canopy can spread past the box and get clipped by the true
+  screen edge rather than the SVG viewBox.
+
+Verified live in the browser (screenshots at each season, wind pushed to
+1 and checked `--depth-mult` varies per branch generation, window resized
+from 800x450 up through 1200x700 and down to 900x700 with no overlap
+between the two trees, no console errors on a fresh page load). Full test
+suite (108/108) still passes — this was a display-only rework, no
+server-side state or wire format changed.

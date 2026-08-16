@@ -5,8 +5,9 @@
 // boundary check in Specification/build-plan.md step 3).
 //
 // Four things happening in one module, per Specification/seasonal-tree.md:
-//   1. a static SVG trunk/branch silhouette with named anchor points
-//   2. a canopy of leaves at those anchors, ruffling by --wind
+//   1. a procedurally-branching SVG silhouette (two copies, one per side
+//      of the screen, mirrored) with per-branch anchor points
+//   2. a canopy of leaf clusters at those anchors, rustling by wind
 //   3. autumn leaf fall into a litter layer at the bottom
 //   4. branch snow at the anchors, driven by snowAccumulation
 //
@@ -26,20 +27,32 @@
 // fully from scratch on every change rather than assuming the transition
 // arrived one season at a time.
 (function () {
-  // Percent coordinates (0-100) inside the module's own box, matching the
-  // SVG's viewBox="0 0 100 100" one-for-one so leaf/snow elements can be
-  // positioned with plain left/top percentages against the same box.
-  const ANCHORS = [
-    { id: 'b1', x: 30, y: 55 },
-    { id: 'b2', x: 68, y: 50 },
-    { id: 'b3', x: 50, y: 35 },
-    { id: 'b4', x: 20, y: 68 },
-    { id: 'b5', x: 78, y: 65 }
-  ];
+  // The branch silhouette is generated once, procedurally, into an
+  // abstract coordinate space (viewBox units, not tied to any one
+  // instance's on-screen size) and then built into DOM twice — once per
+  // side of the screen — so both trees are the same shape, per the
+  // redesign decision ("same tree simply mirrored"), not two independent
+  // random trees. Coordinates use a portrait-ish box (matching the bare
+  // silhouette reference) with the trunk inset from one edge; overflow is
+  // left visible so canopy/branches can spread past the box's own edges
+  // and get clipped by the screen edge itself rather than by the SVG.
+  const VB_W = 80;
+  const VB_H = 100;
+  const TRUNK_X = 16;
+  const TRUNK_Y = 100;
+  const TRUNK_LENGTH = 30;
+  const MAX_DEPTH = 4; // 0 trunk, 1 limb, 2 branch, 3 sub-branch, 4 twig (terminal)
+  const CHILD_COUNTS = [3, 3, 3, 2]; // indexed by parent depth (0..MAX_DEPTH-1)
+  const STROKE_WIDTH = [3.4, 2.2, 1.4, 0.8, 0.45]; // indexed by depth
+  const SWAY_MULT = [0.05, 0.3, 0.65, 1.0, 1.4]; // how much this depth's own rotation contributes; compounds down the chain
+  const SWAY_DURATION = [5.5, 4.2, 3.0, 2.1, 1.4]; // seconds, indexed by depth
+  const MIN_LENGTH = 2.5;
+  const EARLY_STOP_DEPTH = 3;
+  const EARLY_STOP_CHANCE = 0.12;
 
-  const LEAVES_PER_ANCHOR = 3;
+  const LEAVES_PER_ANCHOR = 2; // overlapping cluster-blobs per twig tip, so neighboring anchors merge into one dense mass instead of leaving gaps
 
-  const WIND_VALUE = { calm: 0.12, breezy: 0.4, strong: 0.72, gale: 1 };
+  const WIND_BASE_DEG = 6; // depth-mult * windPct * this = a branch generation's own max rotation
 
   const LEAF_COLOR = {
     Spring: '#7cb64a',
@@ -59,197 +72,306 @@
     return el;
   }
 
+  // One recursive walk, seeded once at script load, shared by both tree
+  // instances. `nodes` is in parent-before-child order (recursion pushes
+  // a node before recursing into its children), which is what lets
+  // buildSvgFromNodes() build the nested <g> chain in one forward pass.
+  function generateBranchData() {
+    const nodes = [];
+    const anchors = [];
+    let counter = 0;
+
+    function recurse(x, y, angleDeg, length, depth, parentId) {
+      const id = counter++;
+      const wobble = (Math.random() - 0.5) * length * 0.25;
+      const rad = (angleDeg * Math.PI) / 180;
+      const endX = x + Math.sin(rad) * length;
+      const endY = y - Math.cos(rad) * length;
+      const midX = (x + endX) / 2 + wobble;
+      const midY = (y + endY) / 2;
+      nodes.push({ id, parentId, depth, x, y, endX, endY, midX, midY });
+
+      const stopEarly =
+        depth >= EARLY_STOP_DEPTH && Math.random() < EARLY_STOP_CHANCE;
+      const terminal = depth >= MAX_DEPTH || length < MIN_LENGTH || stopEarly;
+
+      if (terminal) {
+        anchors.push({ id: `a${id}`, x: endX, y: endY, depth, branchId: id });
+        return;
+      }
+
+      const branchCount = CHILD_COUNTS[depth] ?? 2;
+      const spread = 34 + depth * 7 + Math.random() * 10;
+      for (let i = 0; i < branchCount; i++) {
+        const t = branchCount === 1 ? 0 : i / (branchCount - 1) - 0.5;
+        const childAngle = Math.max(
+          -95,
+          Math.min(95, angleDeg + t * spread + (Math.random() - 0.5) * 14)
+        );
+        const childLength = length * (0.6 + Math.random() * 0.12);
+        recurse(endX, endY, childAngle, childLength, depth + 1, id);
+      }
+    }
+
+    recurse(TRUNK_X, TRUNK_Y, 0, TRUNK_LENGTH, 0, null);
+    return { nodes, anchors };
+  }
+
+  const BRANCH_DATA = generateBranchData();
+
+  // Builds a fresh DOM copy of the shared branch geometry. Each branch
+  // generation's rotation is applied via its own nested <g>, with
+  // transform-origin pinned to that branch's start point (view-box units,
+  // via CSS `transform-box: view-box`) — since children are nested inside
+  // their parent's <g>, a twig's sway compounds on top of its branch's,
+  // which compounds on top of its limb's, and so on: "the further from
+  // the trunk, the more it moves" falls out of plain SVG transform
+  // nesting rather than needing any actual inverse-kinematics math.
+  function buildSvgFromNodes(nodes) {
+    const svg = svgEl('svg', {
+      class: 'tree-svg',
+      viewBox: `0 0 ${VB_W} ${VB_H}`,
+      preserveAspectRatio: 'none'
+    });
+    const gById = new Map();
+    nodes.forEach((n) => {
+      const g = svgEl('g', { class: 'tree-branch-group' });
+      g.style.transformOrigin = `${n.x}px ${n.y}px`;
+      g.style.setProperty('--depth-mult', String(SWAY_MULT[n.depth] ?? 0));
+      g.style.animationDuration = `${(SWAY_DURATION[n.depth] ?? 2) - (n.id % 5) * 0.07}s`;
+      g.style.animationDelay = `-${(n.id % 17) * 0.13}s`;
+
+      const path = svgEl('path', {
+        class: n.depth === 0 ? 'tree-trunk' : 'tree-branch',
+        d: `M${n.x},${n.y} Q${n.midX},${n.midY} ${n.endX},${n.endY}`
+      });
+      path.style.strokeWidth = String(STROKE_WIDTH[n.depth] ?? 0.6);
+      g.appendChild(path);
+
+      const parentG = n.parentId == null ? svg : gById.get(n.parentId);
+      parentG.appendChild(g);
+      gById.set(n.id, g);
+    });
+    return svg;
+  }
+
+  // A handful of same-color offset circles via box-shadow, so one div
+  // reads as a small lumpy cluster of foliage rather than a single
+  // perfect blob — cheap (no extra DOM), and matches the reference
+  // canopy's clustered/scalloped look.
+  function clusterShadow() {
+    const n = 3 + Math.floor(Math.random() * 3);
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      const dx = (Math.random() - 0.5) * 5.2;
+      const dy = (Math.random() - 0.5) * 4.6;
+      parts.push(`${dx.toFixed(2)}vh ${dy.toFixed(2)}vh 0 0.5vh var(--leaf-color)`);
+    }
+    return parts.join(', ');
+  }
+
+  function anchorPct(anchor) {
+    return { leftPct: (anchor.x / VB_W) * 100, topPct: (anchor.y / VB_H) * 100 };
+  }
+
   const SeasonalTreeUI = {
     id: 'seasonalTree',
-    root: null,
-    canopyLayer: null,
-    litterLayer: null,
-    branchSnowLayer: null,
+    instances: [],
 
-    canopyLeaves: [], // { el, anchor, fallen }
-    fallTimer: null,
+    canopyLeaves: [], // kept for API shape parity; unused (see instance.canopyLeaves)
     lastSeason: null,
-    lastWindLevel: null,
+    lastWindPct: null,
 
     mount(container) {
-      this.root = document.createElement('div');
-      this.root.id = 'seasonal-tree';
-      this.root.style.setProperty('--wind', String(WIND_VALUE.calm));
-
-      // Litter sits under everything else (leaves that already fell).
-      // GroundSnowUI's full-width pile mounts as its own module, after
-      // this one, so it paints over the litter (and the base of this
-      // tree) without this module needing to know it exists.
-      this.litterLayer = document.createElement('div');
-      this.litterLayer.id = 'tree-litter';
-      this.root.appendChild(this.litterLayer);
-
-      const svg = svgEl('svg', {
-        class: 'tree-svg',
-        viewBox: '0 0 100 100',
-        preserveAspectRatio: 'none'
-      });
-      svg.appendChild(svgEl('path', { class: 'tree-trunk', d: 'M50,100 C50,85 50,70 50,58' }));
-      svg.appendChild(svgEl('path', { class: 'tree-branch', d: 'M50,58 Q40,57 30,55' }));
-      svg.appendChild(svgEl('path', { class: 'tree-branch', d: 'M50,52 Q60,51 68,50' }));
-      svg.appendChild(svgEl('path', { class: 'tree-branch', d: 'M50,48 Q50,41 50,35' }));
-      svg.appendChild(svgEl('path', { class: 'tree-branch', d: 'M50,64 Q35,66 20,68' }));
-      svg.appendChild(svgEl('path', { class: 'tree-branch', d: 'M50,60 Q65,62 78,65' }));
-      this.root.appendChild(svg);
-
-      this.branchSnowLayer = document.createElement('div');
-      this.branchSnowLayer.id = 'tree-branch-snow';
-      ANCHORS.forEach((a) => {
-        const blob = document.createElement('div');
-        blob.className = 'branch-snow';
-        blob.style.left = `${a.x}%`;
-        blob.style.top = `${a.y}%`;
-        this.branchSnowLayer.appendChild(blob);
-        a.snowEl = blob;
-      });
-      this.root.appendChild(this.branchSnowLayer);
-
-      this.canopyLayer = document.createElement('div');
-      this.canopyLayer.id = 'tree-canopy';
-      this.root.appendChild(this.canopyLayer);
-
-      container.appendChild(this.root);
-      return this.root;
+      this.instances = ['left', 'right'].map((side) => this._mountOne(container, side));
+      return this.instances.map((inst) => inst.root);
     },
 
-    _buildFullCanopy(season) {
-      this.canopyLayer.innerHTML = '';
-      this.canopyLeaves = [];
-      ANCHORS.forEach((anchor) => {
+    _mountOne(container, side) {
+      const root = document.createElement('div');
+      root.className = `seasonal-tree seasonal-tree--${side}`;
+      root.style.setProperty('--wind', '0.12');
+
+      const litterLayer = document.createElement('div');
+      litterLayer.className = 'tree-litter';
+      root.appendChild(litterLayer);
+
+      const svg = buildSvgFromNodes(BRANCH_DATA.nodes);
+      root.appendChild(svg);
+
+      const branchSnowLayer = document.createElement('div');
+      branchSnowLayer.className = 'tree-branch-snow';
+      const anchors = BRANCH_DATA.anchors.map((a) => ({ ...a }));
+      anchors.forEach((a) => {
+        const { leftPct, topPct } = anchorPct(a);
+        const blob = document.createElement('div');
+        blob.className = 'branch-snow';
+        blob.style.left = `${leftPct}%`;
+        blob.style.top = `${topPct}%`;
+        branchSnowLayer.appendChild(blob);
+        a.snowEl = blob;
+      });
+      root.appendChild(branchSnowLayer);
+
+      const canopyLayer = document.createElement('div');
+      canopyLayer.className = 'tree-canopy';
+      root.appendChild(canopyLayer);
+
+      container.appendChild(root);
+
+      return {
+        side,
+        root,
+        canopyLayer,
+        litterLayer,
+        branchSnowLayer,
+        anchors,
+        canopyLeaves: [],
+        fallTimer: null,
+        lastSeason: null,
+        lastWindPct: null
+      };
+    },
+
+    _buildFullCanopy(inst, season) {
+      inst.canopyLayer.innerHTML = '';
+      inst.canopyLeaves = [];
+      inst.anchors.forEach((anchor) => {
         for (let i = 0; i < LEAVES_PER_ANCHOR; i++) {
+          const { leftPct, topPct } = anchorPct(anchor);
           const el = document.createElement('div');
-          el.className = 'leaf';
-          const dx = (Math.random() - 0.5) * 12;
-          const dy = (Math.random() - 0.5) * 10;
-          el.style.left = `${anchor.x + dx}%`;
-          el.style.top = `${anchor.y + dy}%`;
+          el.className = 'leaf-cluster';
+          const dx = (Math.random() - 0.5) * 4;
+          const dy = (Math.random() - 0.5) * 3.4;
+          el.style.left = `${leftPct + dx}%`;
+          el.style.top = `${topPct + dy}%`;
           el.style.setProperty('--leaf-color', LEAF_COLOR[season] || LEAF_COLOR.Summer);
+          el.style.setProperty('--leaf-scale', (0.8 + Math.random() * 0.5).toFixed(2));
+          el.style.boxShadow = clusterShadow();
           el.style.animationDelay = `-${(Math.random() * 2.6).toFixed(2)}s`;
-          this.canopyLayer.appendChild(el);
-          this.canopyLeaves.push({ el, anchor, fallen: false });
+          inst.canopyLayer.appendChild(el);
+          inst.canopyLeaves.push({ el, anchor, fallen: false });
         }
       });
     },
 
-    _clearFallTimer() {
-      if (this.fallTimer) clearTimeout(this.fallTimer);
-      this.fallTimer = null;
+    _clearFallTimer(inst) {
+      if (inst.fallTimer) clearTimeout(inst.fallTimer);
+      inst.fallTimer = null;
     },
 
     // One leaf detaches, animates into the litter layer (or off-screen
     // entirely in a high wind, per the spec's "mostly leave the screen in
     // a gale"), then the next fall is scheduled. Stops on its own once
     // the canopy is empty or the season has moved on.
-    _scheduleNextFall() {
-      this._clearFallTimer();
-      const windValue = WIND_VALUE[this.lastWindLevel] ?? WIND_VALUE.calm;
-      const minMs = 900 - windValue * 500;
-      const maxMs = 3200 - windValue * 1800;
+    _scheduleNextFall(inst) {
+      this._clearFallTimer(inst);
+      const windPct = inst.lastWindPct ?? 0.12;
+      const minMs = 900 - windPct * 500;
+      const maxMs = 3200 - windPct * 1800;
       const delay = minMs + Math.random() * Math.max(200, maxMs - minMs);
-      this.fallTimer = setTimeout(() => this._dropOneLeaf(windValue), delay);
+      inst.fallTimer = setTimeout(() => this._dropOneLeaf(inst, windPct), delay);
     },
 
-    _dropOneLeaf(windValue) {
-      const attached = this.canopyLeaves.filter((l) => !l.fallen);
-      if (this.lastSeason !== 'Autumn' || attached.length === 0) return;
+    _dropOneLeaf(inst, windPct) {
+      const attached = inst.canopyLeaves.filter((l) => !l.fallen);
+      if (inst.lastSeason !== 'Autumn' || attached.length === 0) return;
 
       const leaf = attached[Math.floor(Math.random() * attached.length)];
       leaf.fallen = true;
 
-      const sideways = (4 + Math.random() * 10) * (0.4 + windValue) * (Math.random() < 0.5 ? -1 : 1);
-      const leavesScreen = windValue > 0.65 && Math.random() < 0.6;
+      const sideways = (4 + Math.random() * 10) * (0.4 + windPct) * (Math.random() < 0.5 ? -1 : 1);
+      const leavesScreen = windPct > 0.65 && Math.random() < 0.6;
       const travel = leavesScreen ? 70 : 45 + Math.random() * 10;
 
-      leaf.el.style.setProperty('--fall-x', `${sideways * (leavesScreen ? 3 : 1)}vmin`);
-      leaf.el.style.setProperty('--fall-y', `${travel}vmin`);
+      leaf.el.style.setProperty('--fall-x', `${sideways * (leavesScreen ? 3 : 1)}vh`);
+      leaf.el.style.setProperty('--fall-y', `${travel}vh`);
       leaf.el.style.setProperty('--fall-rot', `${180 + Math.random() * 260}deg`);
-      leaf.el.style.animationDuration = `${(1.1 + Math.random() * 0.8 - windValue * 0.3).toFixed(2)}s`;
+      leaf.el.style.animationDuration = `${(1.1 + Math.random() * 0.8 - windPct * 0.3).toFixed(2)}s`;
       leaf.el.classList.add('falling');
 
       const onDone = () => {
         leaf.el.removeEventListener('animationend', onDone);
         if (leaf.el.parentNode) leaf.el.parentNode.removeChild(leaf.el);
-        if (!leavesScreen) this._addLitterLeaf();
+        if (!leavesScreen) this._addLitterLeaf(inst);
       };
       leaf.el.addEventListener('animationend', onDone);
       // Belt-and-braces in case animationend doesn't fire (element torn
       // out by a season change mid-flight, or a browser quirk).
       setTimeout(onDone, 2200);
 
-      this._scheduleNextFall();
+      this._scheduleNextFall(inst);
     },
 
-    _addLitterLeaf() {
+    _addLitterLeaf(inst) {
       const el = document.createElement('div');
       el.className = 'litter-leaf';
       el.style.left = `${Math.random() * 100}%`;
       el.style.setProperty('--leaf-color', LEAF_COLOR.Autumn);
       el.style.transform = `rotate(${Math.floor(Math.random() * 360)}deg)`;
-      this.litterLayer.appendChild(el);
+      inst.litterLayer.appendChild(el);
     },
 
     // Resolved from scratch on every season change rather than assumed to
     // arrive one step at a time, since a GM jump can skip straight from
     // Summer to Winter in one message.
-    _onSeasonChange(season) {
-      this.lastSeason = season;
-      this._clearFallTimer();
+    _onSeasonChange(inst, season) {
+      inst.lastSeason = season;
+      this._clearFallTimer(inst);
 
       if (season === 'Spring' || season === 'Summer') {
         // New growth: full canopy, litter clears (represents last
         // autumn's leaves having broken down over the winter).
-        this.litterLayer.innerHTML = '';
-        this._buildFullCanopy(season);
+        inst.litterLayer.innerHTML = '';
+        this._buildFullCanopy(inst, season);
       } else if (season === 'Autumn') {
         // If arriving from a bare winter (or first mount lands here),
         // there's nothing to shed yet — start from a full canopy so
         // there's something to lose over the season.
-        if (this.canopyLeaves.length === 0) this._buildFullCanopy('Autumn');
-        else this.canopyLeaves.forEach((l) => { l.el.style.setProperty('--leaf-color', LEAF_COLOR.Autumn); });
-        this._scheduleNextFall();
+        if (inst.canopyLeaves.length === 0) this._buildFullCanopy(inst, 'Autumn');
+        else inst.canopyLeaves.forEach((l) => { l.el.style.setProperty('--leaf-color', LEAF_COLOR.Autumn); });
+        this._scheduleNextFall(inst);
       } else if (season === 'Winter') {
         // Bare. Anything still attached goes straight to the ground with
         // no per-leaf animation — this is the path taken by a clock jump
         // that skips Autumn's real-time fall schedule entirely.
-        this.canopyLeaves.filter((l) => !l.fallen).forEach(() => this._addLitterLeaf());
-        this.canopyLayer.innerHTML = '';
-        this.canopyLeaves = [];
+        inst.canopyLeaves.filter((l) => !l.fallen).forEach(() => this._addLitterLeaf(inst));
+        inst.canopyLayer.innerHTML = '';
+        inst.canopyLeaves = [];
       }
     },
 
-    _updateSnow(snowAccumulation) {
+    _updateSnow(inst, snowAccumulation) {
       const ratio = Math.max(0, Math.min(1, snowAccumulation / BRANCH_SNOW_FULL_CM));
-      ANCHORS.forEach((a) => {
+      inst.anchors.forEach((a) => {
         a.snowEl.style.opacity = String(ratio);
         a.snowEl.style.transform = `translate(-50%, -50%) scale(${0.4 + 0.6 * ratio})`;
       });
     },
 
-    renderDisplay(state, info) {
+    renderDisplay(state) {
       const season = state.season.season;
-      if (season !== this.lastSeason) this._onSeasonChange(season);
+      const windPct = state.weather.windPct ?? 0.12;
+      const snowAccumulation = state.weather.snowAccumulation ?? 0;
 
-      const windLevel = state.weather.windLevel;
-      if (windLevel !== this.lastWindLevel) {
-        this.lastWindLevel = windLevel;
-        this.root.style.setProperty('--wind', String(WIND_VALUE[windLevel] ?? WIND_VALUE.calm));
-      }
+      this.instances.forEach((inst) => {
+        if (season !== inst.lastSeason) this._onSeasonChange(inst, season);
 
-      this._updateSnow(state.weather.snowAccumulation ?? 0);
+        if (windPct !== inst.lastWindPct) {
+          inst.lastWindPct = windPct;
+          inst.root.style.setProperty('--wind', String(windPct));
+        }
+
+        this._updateSnow(inst, snowAccumulation);
+      });
     },
 
     destroy() {
-      this._clearFallTimer();
-      if (this.root) this.root.remove();
-      this.root = this.canopyLayer = this.litterLayer = this.branchSnowLayer = null;
-      this.canopyLeaves = [];
-      this.lastSeason = null;
-      this.lastWindLevel = null;
+      this.instances.forEach((inst) => {
+        this._clearFallTimer(inst);
+        if (inst.root) inst.root.remove();
+      });
+      this.instances = [];
     }
   };
 

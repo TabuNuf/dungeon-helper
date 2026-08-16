@@ -256,73 +256,94 @@ html, body {
   background-position: bottom;
 }
 
-/* SeasonalTreeUI (build-plan step 9). Sits in the bottom-right corner,
-   opposite the HUD, z-indexed above the celestial body (2) but below the
-   weather effects layer (3) so rain/snow visibly falls in front of it.
-   --wind (0 to 1) is set on the root by the module and read by the leaf
-   ruffle animation for both amplitude and speed. */
-#seasonal-tree {
+/* SeasonalTreeUI (build-plan step 9, redesigned per
+   todos/done-2026-08-15-horizon-tree-redesign.md). Two mirrored copies,
+   one inset from each side of the screen, z-indexed above the celestial
+   body (2) but below the weather effects layer (3) so rain/snow visibly
+   falls in front of them. Sized off viewport height (75vh) rather than a
+   fixed vmin box, so they rescale with the window. --wind (0 to 1,
+   state.weather.windPct) is set on each root by the module and inherited
+   by every nested branch group and leaf cluster below it. */
+.seasonal-tree {
   position: absolute;
-  right: 1vmin;
   bottom: 0;
-  width: 30vmin;
-  height: 58vmin;
+  width: 60vh;
+  height: 75vh;
   z-index: 2;
   pointer-events: none;
   --wind: 0.12;
 }
+.seasonal-tree--left { left: 0; }
+.seasonal-tree--right { right: 0; transform: scaleX(-1); }
 
 .tree-svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible; /* branches/canopy may spread past the box; only the
+                         screen edge itself should ever clip them */
 }
 .tree-trunk, .tree-branch {
   fill: none;
-  stroke: #3b2a1a;
+  stroke: #241a12;
   stroke-linecap: round;
-  stroke-width: 1.6;
 }
-.tree-trunk { stroke-width: 2.4; }
 
-#tree-canopy, #tree-litter, #tree-branch-snow {
+/* Each branch generation gets its own rotation, nested inside its
+   parent's <g> — so a twig's sway compounds on top of its branch's, on
+   top of its limb's, on top of the trunk's. transform-box: view-box lets
+   the module set transform-origin in plain viewBox units (that branch's
+   own start point) instead of the element's own bounding-box center. */
+.tree-branch-group {
+  transform-box: view-box;
+  animation-name: tree-branch-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes tree-branch-sway {
+  from { transform: rotate(calc(-1 * var(--depth-mult, 0) * var(--wind, 0.12) * 6deg)); }
+  to   { transform: rotate(calc(var(--depth-mult, 0) * var(--wind, 0.12) * 6deg)); }
+}
+
+.tree-canopy, .tree-litter, .tree-branch-snow {
   position: absolute;
   inset: 0;
 }
-#tree-litter { z-index: 0; }
-#tree-canopy { z-index: 1; }
-#tree-branch-snow { z-index: 1; }
+.tree-litter { z-index: 0; }
+.tree-canopy { z-index: 1; }
+.tree-branch-snow { z-index: 1; }
 
-.leaf {
+.leaf-cluster {
   position: absolute;
-  width: 3.2vmin;
-  height: 3.2vmin;
-  margin: -1.6vmin 0 0 -1.6vmin;
-  border-radius: 60% 40% 55% 45%;
+  width: 8.5vh;
+  height: 8.5vh;
+  margin: -4.25vh 0 0 -4.25vh;
+  border-radius: 50%;
   background: var(--leaf-color, #3f8f34);
   transform-origin: 50% 100%;
-  animation: tree-ruffle 2.6s ease-in-out infinite alternate;
-  animation-duration: calc(2.6s - var(--wind, 0.12) * 1.8s);
+  animation: tree-leaf-rustle 1.8s ease-in-out infinite alternate;
+  animation-duration: calc(1.8s - var(--wind, 0.12) * 1.1s);
 }
-.leaf.falling {
+.leaf-cluster.falling {
   animation: tree-leaf-fall 1.4s ease-in forwards;
 }
-@keyframes tree-ruffle {
-  from { transform: rotate(calc(-3deg - var(--wind, 0.12) * 6deg)); }
-  to   { transform: rotate(calc(3deg + var(--wind, 0.12) * 6deg)); }
+@keyframes tree-leaf-rustle {
+  from { transform: rotate(calc(-4deg - var(--wind, 0.12) * 9deg)) scale(var(--leaf-scale, 1)); }
+  to   { transform: rotate(calc(4deg + var(--wind, 0.12) * 9deg)) scale(var(--leaf-scale, 1)); }
 }
 @keyframes tree-leaf-fall {
   from { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-  to   { transform: translate(var(--fall-x, 4vmin), var(--fall-y, 45vmin)) rotate(var(--fall-rot, 200deg)); opacity: 0.85; }
+  to   { transform: translate(var(--fall-x, 4vh), var(--fall-y, 45vh)) rotate(var(--fall-rot, 200deg)); opacity: 0.85; }
 }
 
 .litter-leaf {
   position: absolute;
   bottom: 0;
-  width: 2.6vmin;
-  height: 2.6vmin;
-  margin-left: -1.3vmin;
+  width: 3.4vh;
+  height: 3.4vh;
+  margin-left: -1.7vh;
   border-radius: 60% 40% 55% 45%;
   background: var(--leaf-color, #a8622f);
   opacity: 0.9;
@@ -330,9 +351,9 @@ html, body {
 
 .branch-snow {
   position: absolute;
-  width: 3.6vmin;
-  height: 2vmin;
-  margin: -1vmin 0 0 -1.8vmin;
+  width: 4.6vh;
+  height: 2.6vh;
+  margin: -1.3vh 0 0 -2.3vh;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.92);
   opacity: 0;
