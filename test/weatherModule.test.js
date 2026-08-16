@@ -480,18 +480,20 @@ test("forecastPending never appears alongside a raw schedule or a next-weather p
   assert.equal('nextWeather' in serialized, false);
 });
 
-test('switching region resets all four manual locks', () => {
+test('switching region resets all five manual locks', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -20 });
   engine.handleMessage({ type: 'weather.setCloudCover', cloudPct: 80 });
   engine.handleMessage({ type: 'weather.setWind', windPct: 90 });
   engine.handleMessage({ type: 'weather.setLightning', active: true });
+  engine.handleMessage({ type: 'weather.lockPhenomenon' });
 
   const weather = engine.getModule('weather');
   assert.equal(weather.manualTemperatureLock, true);
   assert.equal(weather.manualCloudLock, true);
   assert.equal(weather.manualWindLock, true);
   assert.equal(weather.manualLightningLock, true);
+  assert.equal(weather.manualPhenomenonLock, true);
 
   engine.handleMessage({ type: 'region.setRegion', regionId: 'coastal' });
 
@@ -499,6 +501,66 @@ test('switching region resets all four manual locks', () => {
   assert.equal(weather.manualCloudLock, false);
   assert.equal(weather.manualWindLock, false);
   assert.equal(weather.manualLightningLock, false);
+  assert.equal(weather.manualPhenomenonLock, false);
+});
+
+// TODO.md item 8: locking all four axis controls previously still let
+// fog/sandstorm reroll and flip the displayed weather out from under a GM
+// mid-scene, with no control to stop it. lockPhenomenon is the fifth lock
+// that closes that gap by freezing whatever activePhenomenonId is current.
+
+test('lockPhenomenon freezes the current phenomenon so it survives a cycle that would otherwise reroll it away', () => {
+  const wm = new WeatherModule();
+  const region = {
+    phenomena: {
+      seasonal: {
+        Winter: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }]
+      }
+    }
+  };
+  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
+  wm.windLevel = 'calm';
+
+  wm._rollPhenomena(region, 'Winter');
+  assert.equal(wm.activePhenomenonId, 'fog');
+
+  wm.lockPhenomenon();
+  region.phenomena.seasonal.Winter = [];
+  wm._rollPhenomena(region, 'Winter');
+  assert.equal(wm.activePhenomenonId, 'fog', 'locked phenomenon should not be cleared even though it is no longer in the list');
+
+  wm.releasePhenomenonLock();
+  wm._rollPhenomena(region, 'Winter');
+  assert.equal(wm.activePhenomenonId, null, 'once released, the next cycle rolls normally again');
+});
+
+test('lockPhenomenon can also freeze "no phenomenon active" in place', () => {
+  const wm = new WeatherModule();
+  const region = {
+    phenomena: {
+      seasonal: {
+        Winter: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }]
+      }
+    }
+  };
+  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
+  wm.windLevel = 'calm';
+  wm.activePhenomenonId = null;
+
+  wm.lockPhenomenon();
+  wm._rollPhenomena(region, 'Winter');
+  assert.equal(wm.activePhenomenonId, null, 'locking "none" should prevent fog from rolling in even at chancePerCycle 1');
+});
+
+test('the weather.lockPhenomenon/releasePhenomenonLock messages round-trip through the engine', () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+
+  engine.handleMessage({ type: 'weather.lockPhenomenon' });
+  assert.equal(weather.manualPhenomenonLock, true);
+
+  engine.handleMessage({ type: 'weather.releasePhenomenonLock' });
+  assert.equal(weather.manualPhenomenonLock, false);
 });
 
 test('editing the active region\'s data (region.saveRegion, identityChanged:false) leaves locks and current axis values untouched -- contrasted with the reset above', () => {

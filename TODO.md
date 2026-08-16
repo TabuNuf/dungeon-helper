@@ -351,7 +351,7 @@ label that's reachable purely through the four settable axes.
   "template" concept exists to reuse for a "click to set these axes"
   quick-preset row.
 
-## 8. Phenomena (fog/sandstorm) aren't covered by any GM lock
+## 8. Phenomena (fog/sandstorm) aren't covered by any GM lock — RESOLVED
 
 Discovered while chasing a flaky test during the item-7 (GM screen
 rearrangement) work: `modules/weatherModule.js` has four manual locks —
@@ -371,6 +371,24 @@ lock set implicitly — e.g. locking all four axes also freezes
 explicit and consistent with "each control affects its own axis"; the
 latter needs no new GM-facing control but is a slightly surprising
 implicit coupling. Worth deciding when this gets picked up.
+
+**Fix:** Went with the explicit fifth lock. `WeatherModule` gained
+`manualPhenomenonLock`, set via `weather.lockPhenomenon` and released via
+`weather.releasePhenomenonLock`. It's shaped differently from the other
+four locks because there's no GM-settable *value* for a phenomenon the way
+there is for temperature/cloud/wind/lightning — `lockPhenomenon` doesn't
+set anything, it just freezes whatever `activePhenomenonId` currently is
+(fog, sandstorm, or none) by making `_rollPhenomena()` a no-op while the
+lock holds, even across a season boundary that would otherwise drop the
+frozen phenomenon from that season's list. Reset alongside the other four
+on an actual region switch (`_onRegionChanged`), left untouched on a
+data-only region edit, and round-trips through `serialize()`/`deserialize()`
+like every other lock. GM panel (`public/gm/modules/weather.js`) gained a
+"Phenomenon" subsection: an active-phenomenon readout, a "Freeze
+phenomenon"/"let it change automatically again" button pair, and a lock
+badge, matching the pattern the other four axes already use. See
+`Specification/regions-and-weather.md`'s "GM control" section for the
+detail, and `test/weatherModule.test.js` for coverage.
 
 ## 9. Wind should scale clouds/rain/snow continuously, not by named level — RESOLVED
 

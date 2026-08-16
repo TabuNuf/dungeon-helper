@@ -70,6 +70,10 @@ const WEATHER_PRESETS = [
     lightningLockBadge: null,
     lightningAutoBtn: null,
 
+    phenomenonLockBtn: null,
+    phenomenonLockBadge: null,
+    phenomenonAutoBtn: null,
+
     precipLabel: null,
     snowDepthLabel: null,
     presetButtons: null,
@@ -140,6 +144,20 @@ const WEATHER_PRESETS = [
         <div class="row">
           <button id="lightning-auto-btn" class="hidden">Let lightning happen automatically again</button>
         </div>
+
+        <hr class="section-divider" />
+        <h3 class="section-heading">Phenomenon</h3>
+        <div class="row">
+          <span class="row-label">Active:</span>
+          <span id="phenomenon-active-label">none</span>
+        </div>
+        <div class="row">
+          <button id="phenomenon-lock-btn">Freeze phenomenon</button>
+          <span id="phenomenon-lock-badge" class="badge locked hidden">manually set</span>
+        </div>
+        <div class="row">
+          <button id="phenomenon-auto-btn" class="hidden">Let phenomenon change automatically again</button>
+        </div>
       `;
       container.appendChild(section);
 
@@ -164,6 +182,11 @@ const WEATHER_PRESETS = [
       this.lightningToggleBtn = section.querySelector('#lightning-toggle-btn');
       this.lightningLockBadge = section.querySelector('#lightning-lock-badge');
       this.lightningAutoBtn = section.querySelector('#lightning-auto-btn');
+
+      this.phenomenonActiveLabel = section.querySelector('#phenomenon-active-label');
+      this.phenomenonLockBtn = section.querySelector('#phenomenon-lock-btn');
+      this.phenomenonLockBadge = section.querySelector('#phenomenon-lock-badge');
+      this.phenomenonAutoBtn = section.querySelector('#phenomenon-auto-btn');
 
       this.precipLabel = section.querySelector('#precip-label');
       this.snowDepthLabel = section.querySelector('#snow-depth-label');
@@ -212,6 +235,15 @@ const WEATHER_PRESETS = [
       this.lightningAutoBtn.addEventListener('click', () => {
         if (!this.send) return;
         this.send({ type: 'weather.releaseLightningLock' });
+      });
+
+      this.phenomenonLockBtn.addEventListener('click', () => {
+        if (!this.send) return;
+        this.send({ type: 'weather.lockPhenomenon' });
+      });
+      this.phenomenonAutoBtn.addEventListener('click', () => {
+        if (!this.send) return;
+        this.send({ type: 'weather.releasePhenomenonLock' });
       });
 
       this.root = section;
@@ -273,6 +305,11 @@ const WEATHER_PRESETS = [
       this.lightningLockBadge.classList.toggle('hidden', !state.weather.manualLightningLock);
       this.lightningAutoBtn.classList.toggle('hidden', !state.weather.manualLightningLock);
 
+      this.phenomenonActiveLabel.textContent = state.weather.activePhenomenonId || 'none';
+      this.phenomenonLockBtn.classList.toggle('hidden', state.weather.manualPhenomenonLock);
+      this.phenomenonLockBadge.classList.toggle('hidden', !state.weather.manualPhenomenonLock);
+      this.phenomenonAutoBtn.classList.toggle('hidden', !state.weather.manualPhenomenonLock);
+
       const { rainFraction, snowFraction, intensity } = state.weather.precipitation;
       this.precipLabel.textContent =
         intensity > 0
@@ -288,6 +325,7 @@ const WEATHER_PRESETS = [
       this.cloudInput = this.cloudSetBtn = this.cloudLockBadge = this.cloudAutoBtn = null;
       this.windInput = this.windSetBtn = this.windBandLabel = this.windLockBadge = this.windAutoBtn = null;
       this.lightningToggleBtn = this.lightningLockBadge = this.lightningAutoBtn = null;
+      this.phenomenonActiveLabel = this.phenomenonLockBtn = this.phenomenonLockBadge = this.phenomenonAutoBtn = null;
       this.precipLabel = this.snowDepthLabel = null;
       this.presetButtons = null;
       this.send = null;

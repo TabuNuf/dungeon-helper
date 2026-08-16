@@ -17,10 +17,13 @@
 // region-defined "phenomena," rolled independently per cycle, gated so they
 // can never silently override a genuine storm/blizzard.
 //
-// GM control: four independent per-axis manual locks (temperature, cloud,
-// wind, lightning) replace the old name+temperature+wind three-lock setup —
-// there's no separate "name" to lock anymore, since the display name is
-// always the live synthesis of whatever the axes currently are.
+// GM control: five independent manual locks (temperature, cloud, wind,
+// lightning, and phenomenon) replace the old name+temperature+wind
+// three-lock setup — there's no separate "name" to lock anymore, since the
+// display name is always the live synthesis of whatever the axes currently
+// are. The phenomenon lock is different in kind from the other four: fog/
+// sandstorm have no GM-settable value, so locking just freezes whichever
+// one (if any) is currently active instead of letting it reroll each cycle.
 const FREEZE_LOW_C = 0;
 const FREEZE_HIGH_C = 3;
 
@@ -116,6 +119,7 @@ class WeatherModule {
 
     this.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
     this.activePhenomenonId = null;
+    this.manualPhenomenonLock = false;
     this.currentWeather = null;
 
     this.snowAccumulation = 0;
@@ -163,6 +167,12 @@ class WeatherModule {
         return true;
       case 'releaseLightningLock':
         this.releaseLightningLock();
+        return true;
+      case 'lockPhenomenon':
+        this.lockPhenomenon();
+        return true;
+      case 'releasePhenomenonLock':
+        this.releasePhenomenonLock();
         return true;
       default:
         return false;
@@ -239,6 +249,7 @@ class WeatherModule {
     this.manualCloudLock = false;
     this.manualWindLock = false;
     this.manualLightningLock = false;
+    this.manualPhenomenonLock = false;
     // Reset to null/0 so _initWeather reseeds at the *new* region's target
     // instead of carrying over a value that might sit way outside it.
     this.temperatureC = null;
@@ -375,7 +386,15 @@ class WeatherModule {
   // precipitation intensity to be light or absent first). Phenomena are a
   // per-season *list* -- a phenomenon absent from this season's list simply
   // can't roll this cycle, rather than needing its own on/off flag.
+  //
+  // Also gated on manualPhenomenonLock, the fifth manual lock -- without
+  // it, a GM who locks all four axes to hold a scene steady could still
+  // see fog/sandstorm reroll out from under them every cycle (TODO.md item
+  // 8). Locking freezes whatever activePhenomenonId happens to be current
+  // (including "none") rather than pinning a GM-chosen id, since there's no
+  // axis value to set for a phenomenon the way there is for the other four.
   _rollPhenomena(region, season) {
+    if (this.manualPhenomenonLock) return;
     this.activePhenomenonId = null;
     const list = (region.phenomena && region.phenomena.seasonal && region.phenomena.seasonal[season]) || [];
     for (const phenomenon of list) {
@@ -505,6 +524,16 @@ class WeatherModule {
     this.manualLightningLock = false;
   }
 
+  // No value to set here (see the _rollPhenomena comment) -- locking just
+  // freezes whatever phenomenon is currently active (or none) in place.
+  lockPhenomenon() {
+    this.manualPhenomenonLock = true;
+  }
+
+  releasePhenomenonLock() {
+    this.manualPhenomenonLock = false;
+  }
+
   // A boolean only -- see the FORECAST_THRESHOLD_MS comment above. Safe
   // to call before any ctx has ever been seen (returns false rather than
   // NaN-comparing against null).
@@ -536,6 +565,7 @@ class WeatherModule {
     if (data.activePhenomenonId === null || typeof data.activePhenomenonId === 'string') {
       this.activePhenomenonId = data.activePhenomenonId;
     }
+    this.manualPhenomenonLock = !!data.manualPhenomenonLock;
     if (data.currentWeather) this.currentWeather = data.currentWeather;
     if (Number.isFinite(data.snowAccumulation)) this.snowAccumulation = data.snowAccumulation;
   }
@@ -555,6 +585,7 @@ class WeatherModule {
       lightningIntensity: this.lightningIntensity,
       manualLightningLock: this.manualLightningLock,
       activePhenomenonId: this.activePhenomenonId,
+      manualPhenomenonLock: this.manualPhenomenonLock,
       snowAccumulation: this.snowAccumulation,
       forecastPending: this.forecastPending()
     };
