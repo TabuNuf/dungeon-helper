@@ -12,10 +12,12 @@ If the code and the spec disagree on something that isn't a documented open ques
 
 `Specification/open-questions.md` tracks everything still undecided. If a change resolves one of those questions, move the answer into the relevant spec file and update or remove the entry there.
 
-## Working through TODO.md
+## Working through todos/
 
-`TODO.md` is the running backlog of bugs and fixes for this project, separate from `DEPLOYMENT-TODO.md` (which is specifically the path to hosting this online).
+`todos/` is the running backlog of bugs and fixes for this project, one file per task, separate from `DEPLOYMENT-TODO.md` (which is specifically the path to hosting this online).
 
-- Whenever the user describes a new problem or something that needs fixing, add it to the bottom of `TODO.md` as a new numbered item, with enough detail (symptoms, relevant files, root cause if known) that it can be picked up cold later. Don't start fixing it right away unless asked to.
-- Whenever the user says something like "let's move on to the next issue" (or similar), open `TODO.md` and pick up the topmost item that isn't done yet.
-- When an item is finished, mark it done in `TODO.md` (e.g. strike it or note it as resolved) rather than deleting it, so there's a record of what's been fixed.
+- `todos/INDEX.md` is the root file: an ordered list of filenames for tasks that are still open. It's the only file you need to read to find the next task — never scan the whole directory for this.
+- Each task is its own file, named `YYYY-MM-DD-slug.md`. The first line is always a one-line `# Title`; that's enough to identify the task without opening it, if you're ever scanning several. The rest of the body is the description (symptoms, relevant files, root cause if known).
+- Whenever the user describes a new problem or something that needs fixing, create a new `todos/YYYY-MM-DD-slug.md` file and append its filename to the bottom of `todos/INDEX.md` (lowest priority). Don't start fixing it right away unless asked to.
+- Whenever the user says something like "let's move on to the next issue" (or similar), read `todos/INDEX.md`, take the top filename, and open that file.
+- When an item is finished, rename its file with a `done-` prefix (e.g. `2026-08-15-foo.md` -> `done-2026-08-15-foo.md`), add a `**Fix:**` paragraph describing what changed, and remove its line from `todos/INDEX.md`. Never delete a done file — it's the record of what's been fixed.

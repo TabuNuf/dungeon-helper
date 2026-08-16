@@ -1,0 +1,17 @@
+# Active TODOs
+
+Ordered top to bottom; work one at a time, top of the list first. When told
+"let's move on to the next issue," open the top filename below and read
+that file.
+
+To add a new issue: create `todos/YYYY-MM-DD-slug.md`, first line a one-line
+`# Title`, body with whatever detail (symptoms, relevant files, root cause)
+lets it be picked up cold later. Append its filename to the bottom of this
+list (lowest priority) unless told otherwise.
+
+To mark an issue done: rename its file with a `done-` prefix (e.g.
+`2026-08-15-foo.md` -> `done-2026-08-15-foo.md`), adding a `**Fix:**`
+paragraph to the body describing what changed, and remove its line from
+this list.
+
+1. 2026-08-15-horizon-tree-redesign.md
