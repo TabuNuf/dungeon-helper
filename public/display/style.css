@@ -465,6 +465,15 @@ html, body {
   opacity: 0.85;
 }
 
+/* Wind readout -- #wind-icon reuses .icon as-is (same circle badge as
+   #weather-icon), #wind-text gets the same quiet small-and-dim treatment
+   as #weather-temp. Always shown, unlike #snow-accum -- wind has no "off"
+   state to hide behind. */
+#wind-text {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
 /* GroundSnowUI's readout, tucked into the weather row rather than given
    its own prominence -- kept quiet and slightly smaller/dimmer than the
    weather label, in keeping with the rest of the HUD. Hidden entirely

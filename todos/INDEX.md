@@ -14,8 +14,7 @@ To mark an issue done: rename its file with a `done-` prefix (e.g.
 paragraph to the body describing what changed, and remove its line from
 this list.
 
-1. 2026-08-16-wind-indicator-on-display.md
-2. 2026-08-16-night-tint-for-scene-objects.md
-3. 2026-08-16-battle-initiative-tracker.md
-4. 2026-08-16-treasure-found-screen.md
-5. 2026-08-17-gradual-weather-transitions.md
+1. 2026-08-16-night-tint-for-scene-objects.md
+2. 2026-08-16-battle-initiative-tracker.md
+3. 2026-08-16-treasure-found-screen.md
+4. 2026-08-17-gradual-weather-transitions.md
