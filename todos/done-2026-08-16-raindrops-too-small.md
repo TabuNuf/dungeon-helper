@@ -15,3 +15,8 @@ reads clearly at a glance.
 **Likely fix shape:** Bump `width`/`height` on `.raindrop` (and/or the
 gradient's peak opacity) to make drops more visible. Simple CSS value tweak
 — no spec update needed.
+
+**Fix:** Bumped `.raindrop` from `width: 2px; height: 2.4vh` to `width: 3px;
+height: 3.2vh`, and raised the gradient's peak opacity from `0.75` to
+`0.95`. Verified visually on the display page with weather forced to Rain
+— drops read clearly now.
