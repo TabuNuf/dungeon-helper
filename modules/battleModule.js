@@ -10,12 +10,51 @@
 // hasSecondAction flag, mirrored onto the roster entry -- see
 // setSecondAction) so the next battle starts from the same "just click
 // Start Battle" convenience.
+// Static definitions for the environmental/combat conditions checklist --
+// content drawn from the D&D 5e PHB (obscurement, cover, terrain,
+// underwater combat, falling, prone). Only darkness and difficultTerrain
+// have any signal in the weather/time state to guess from; everything
+// else always starts unchecked and is purely the GM's call -- see
+// Specification/battle-tracker.md.
+const CONDITION_DEFS = [
+  {
+    id: 'darkness',
+    label: 'Darkness',
+    rule: 'Heavily obscured -- effectively blinded without darkvision reaching that far: attacks against you have advantage, your attacks have disadvantage.'
+  },
+  {
+    id: 'dimLight',
+    label: 'Dim light',
+    rule: 'Lightly obscured -- disadvantage on Wisdom (Perception) checks that rely on sight.'
+  },
+  {
+    id: 'difficultTerrain',
+    label: 'Difficult terrain',
+    rule: 'Each foot of movement through it costs an extra foot.'
+  },
+  { id: 'halfCover', label: 'Half cover', rule: '+2 AC and Dexterity saving throws.' },
+  { id: 'threeQuartersCover', label: 'Three-quarters cover', rule: '+5 AC and Dexterity saving throws.' },
+  { id: 'totalCover', label: 'Total cover', rule: "Can't be targeted directly." },
+  {
+    id: 'underwater',
+    label: 'Underwater combat',
+    rule: 'Melee attacks have disadvantage unless the attacker has a swimming speed or uses a dagger, javelin, shortsword, spear, or trident. Ranged attacks automatically miss beyond normal range and have disadvantage even within it, except crossbows, nets, and thrown weapons.'
+  },
+  { id: 'falling', label: 'Falling', rule: '1d6 bludgeoning per 10 feet fallen (max 20d6); the creature lands prone.' },
+  {
+    id: 'prone',
+    label: 'Prone',
+    rule: 'Melee attacks against a prone target have advantage; ranged attacks against it have disadvantage. Its own attacks have disadvantage.'
+  }
+];
+
 class BattleModule {
   id = 'battle';
 
   constructor() {
     this.roster = []; // { id, name, hasSecondAction } -- persists forever
     this.combatants = []; // { id, name, source: 'pc'|'monster', rosterId, initiative, hasSecondAction }
+    this.conditions = CONDITION_DEFS.map((c) => ({ ...c, checked: false }));
     this.active = false;
     this.round = 1;
     this.currentTurnId = null;
@@ -30,7 +69,7 @@ class BattleModule {
   // is read-only (see ARCHITECTURE.md), so the mutation happens here, the
   // module that owns the state being mutated. See battle-tracker.md.
   init(ctx) {
-    ctx.on('encounter-activated', (payload) => this._activateFromEncounter(payload));
+    ctx.on('encounter-activated', (payload) => this._activateFromEncounter(payload, ctx));
   }
   tick(ctx) {}
 
@@ -60,8 +99,11 @@ class BattleModule {
       case 'setSecondAction':
         this.setSecondAction(payload.id, payload.hasSecondAction);
         return true;
+      case 'setConditionChecked':
+        this.setConditionChecked(payload.id, payload.checked);
+        return true;
       case 'startBattle':
-        this.startBattle();
+        this.startBattle(ctx);
         return true;
       case 'stopBattle':
         this.stopBattle(ctx);
@@ -153,17 +195,17 @@ class BattleModule {
   // initiative for just the new arrival via rerollInitiative rather than
   // calling startBattle again, which would reset the round/turn already in
   // progress.
-  _activateFromEncounter({ label }) {
+  _activateFromEncounter({ label }, ctx) {
     this.addMonster(label);
     if (this.active) {
       const added = this.combatants[this.combatants.length - 1];
       this.rerollInitiative(added.id);
     } else {
-      this.startBattle();
+      this.startBattle(ctx);
     }
   }
 
-  startBattle() {
+  startBattle(ctx) {
     if (this.combatants.length === 0) return;
     this.combatants.forEach((c) => {
       if (c.initiative === null || c.initiative === undefined) c.initiative = this._rollInitiative();
@@ -172,6 +214,31 @@ class BattleModule {
     this.round = 1;
     this._turnIndex = 0;
     this.currentTurnId = this._turnQueue()[0] ?? null;
+    this._guessConditions(ctx);
+  }
+
+  setConditionChecked(id, checked) {
+    const condition = this.conditions.find((c) => c.id === id);
+    if (condition) condition.checked = !!checked;
+  }
+
+  // Best guess at the start of every battle, from the current weather/time
+  // state -- not a lock, just a starting point the GM can freely correct
+  // (see Specification/battle-tracker.md). Every condition gets reset here,
+  // not just the detectable ones, so a fight doesn't inherit stale toggles
+  // left checked from the last one. `ctx` can be missing (module used
+  // outside a running engine, e.g. in isolation) or the weather/season
+  // modules can be unregistered -- both just fall back to "no guess."
+  _guessConditions(ctx) {
+    const seasonModule = ctx ? ctx.getModule('season') : null;
+    const weatherModule = ctx ? ctx.getModule('weather') : null;
+    const isNight = seasonModule ? seasonModule.isDaytime === false : false;
+    const weatherId = weatherModule && weatherModule.currentWeather ? weatherModule.currentWeather.id : null;
+    const wetGround = ['rain', 'snow', 'mixed', 'storm', 'blizzard'].includes(weatherId);
+    const guesses = { darkness: isNight, difficultTerrain: wetGround };
+    this.conditions.forEach((c) => {
+      c.checked = guesses[c.id] || false;
+    });
   }
 
   // Closes the tracker and goes back to normal: monsters are dropped,
@@ -263,6 +330,7 @@ class BattleModule {
     if (!data) return;
     if (Array.isArray(data.roster)) this.roster = data.roster;
     if (Array.isArray(data.combatants)) this.combatants = data.combatants;
+    if (Array.isArray(data.conditions)) this.conditions = data.conditions;
     if (typeof data.active === 'boolean') this.active = data.active;
     if (Number.isFinite(data.round)) this.round = data.round;
     if (typeof data.currentTurnId === 'string') this.currentTurnId = data.currentTurnId;
@@ -282,6 +350,7 @@ class BattleModule {
     return {
       roster: this.roster,
       combatants: this.combatants,
+      conditions: this.conditions,
       active: this.active,
       round: this.round,
       currentTurnId: this.currentTurnId,

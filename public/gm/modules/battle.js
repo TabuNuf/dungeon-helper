@@ -20,8 +20,10 @@
     nextTurnBtn: null,
     rerollAllBtn: null,
     showPlayerControlsCheckbox: null,
+    conditionsListEl: null,
     _rosterRows: new Map(),
     _combatantRows: new Map(),
+    _conditionRows: new Map(),
 
     mount(container) {
       const section = document.createElement('section');
@@ -51,6 +53,11 @@
         <div class="row">
           <label><input id="battle-show-player-controls" type="checkbox" /> Show turn tracker on player display</label>
         </div>
+        <hr class="section-divider" />
+        <div class="row">
+          <span class="row-label">Conditions:</span>
+        </div>
+        <ul id="battle-conditions-list" class="battle-list"></ul>
       `;
       container.appendChild(section);
 
@@ -64,6 +71,7 @@
       this.nextTurnBtn = section.querySelector('#battle-next-turn-btn');
       this.rerollAllBtn = section.querySelector('#battle-reroll-all-btn');
       this.showPlayerControlsCheckbox = section.querySelector('#battle-show-player-controls');
+      this.conditionsListEl = section.querySelector('#battle-conditions-list');
 
       section.querySelector('#battle-roster-add-btn').addEventListener('click', () => {
         if (!this.send || !this.rosterInput.value.trim()) return;
@@ -120,6 +128,52 @@
 
       this._renderRoster(battle);
       this._renderCombatants(battle);
+      this._renderConditions(battle);
+    },
+
+    // Best guess is recomputed by the server on every startBattle -- this
+    // just reflects battle.conditions and lets the GM toggle any of them.
+    // The list itself never changes shape at runtime, but it's still built
+    // from state (not hardcoded here) since the label/rule text -- and
+    // eventually the set of conditions -- lives server-side; see
+    // Specification/battle-tracker.md.
+    _renderConditions(battle) {
+      const conditions = battle.conditions || [];
+      const currentIds = conditions.map((c) => c.id);
+      const existingIds = Array.from(this._conditionRows.keys());
+      const changed = currentIds.length !== existingIds.length || currentIds.some((id, i) => id !== existingIds[i]);
+
+      if (changed) {
+        this.conditionsListEl.innerHTML = '';
+        this._conditionRows = new Map();
+        conditions.forEach((c) => {
+          const li = document.createElement('li');
+          const label = document.createElement('label');
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          label.appendChild(checkbox);
+          label.appendChild(document.createTextNode(' ' + c.label));
+          const icon = document.createElement('span');
+          icon.className = 'info-icon';
+          icon.textContent = 'i';
+          icon.tabIndex = 0;
+          icon.dataset.tooltip = c.rule;
+          icon.setAttribute('role', 'note');
+          icon.setAttribute('aria-label', c.rule);
+          label.appendChild(icon);
+          checkbox.addEventListener('change', () => {
+            if (this.send) this.send({ type: 'battle.setConditionChecked', id: c.id, checked: checkbox.checked });
+          });
+          li.appendChild(label);
+          this.conditionsListEl.appendChild(li);
+          this._conditionRows.set(c.id, checkbox);
+        });
+      }
+
+      conditions.forEach((c) => {
+        const checkbox = this._conditionRows.get(c.id);
+        if (checkbox && document.activeElement !== checkbox) checkbox.checked = c.checked;
+      });
     },
 
     _renderRoster(battle) {
@@ -238,8 +292,10 @@
       this.combatantListEl = this.monsterInput = null;
       this.turnLabel = this.startBtn = this.stopBtn = this.nextTurnBtn = null;
       this.rerollAllBtn = this.showPlayerControlsCheckbox = null;
+      this.conditionsListEl = null;
       this._rosterRows = new Map();
       this._combatantRows = new Map();
+      this._conditionRows = new Map();
       this.send = null;
     }
   };

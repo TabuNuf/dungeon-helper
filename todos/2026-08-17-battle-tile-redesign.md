@@ -25,3 +25,14 @@ visible upcoming-turn-order strip vs. just the current name, bigger/more
 prominent turn indicator, etc. May overlap with
 [[2026-08-17-party-roster-character-sheets]] if the redesign also surfaces
 richer per-combatant info.
+
+**Added 2026-08-18:** the GM panel side of this got more urgent since
+`todos/done-2026-08-17-environmental-combat-conditions.md` shipped —
+roster + combatants + start/stop/turn controls + the new 9-item conditions
+checklist, all stacked in one narrow single-column panel
+(`#battle-panel`), has made the GM's battle tile too long/scrolly. Per the
+user, this needs reorganizing and widening (e.g. spanning wider than the
+GM grid's usual single-column width, splitting into columns/sections)
+rather than just continuing to grow downward. Whether this happens as
+part of the fuller redesign above or as a narrower layout-only pass first
+is an open call for whoever picks this up.

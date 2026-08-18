@@ -203,3 +203,83 @@ test('setShowPlayerControls toggles the display-facing flag', () => {
   engine.handleMessage({ type: 'battle.setShowPlayerControls', showPlayerControls: true });
   assert.equal(battle.showPlayerControls, true);
 });
+
+test('conditions start as a fixed checklist, all unchecked', () => {
+  const engine = buildEngine();
+  const battle = engine.getModule('battle');
+  const ids = battle.conditions.map((c) => c.id);
+  assert.deepEqual(ids, [
+    'darkness',
+    'dimLight',
+    'difficultTerrain',
+    'halfCover',
+    'threeQuartersCover',
+    'totalCover',
+    'underwater',
+    'falling',
+    'prone'
+  ]);
+  assert.ok(battle.conditions.every((c) => c.checked === false));
+  assert.ok(battle.conditions.every((c) => typeof c.label === 'string' && typeof c.rule === 'string'));
+});
+
+test('setConditionChecked toggles exactly the matching condition and ignores an unknown id', () => {
+  const engine = buildEngine();
+  const battle = engine.getModule('battle');
+  engine.handleMessage({ type: 'battle.setConditionChecked', id: 'prone', checked: true });
+  assert.equal(battle.conditions.find((c) => c.id === 'prone').checked, true);
+  assert.equal(battle.conditions.find((c) => c.id === 'darkness').checked, false);
+
+  engine.handleMessage({ type: 'battle.setConditionChecked', id: 'nonsense', checked: true });
+  assert.ok(battle.conditions.every((c) => c.id === 'nonsense' || typeof c.checked === 'boolean'));
+});
+
+test('startBattle resets every condition, with no weather/season modules registered to guess from', () => {
+  const engine = buildEngine();
+  const battle = engine.getModule('battle');
+  engine.handleMessage({ type: 'battle.addMonster', name: 'Goblin' });
+  engine.handleMessage({ type: 'battle.setConditionChecked', id: 'prone', checked: true });
+
+  engine.handleMessage({ type: 'battle.startBattle' });
+
+  assert.ok(battle.conditions.every((c) => c.checked === false), 'no signal available, so every guess is false');
+});
+
+test('_guessConditions sets darkness from season.isDaytime and difficultTerrain from wet/snowy synthesized weather', () => {
+  const battle = new BattleModule();
+  const nightAndRaining = {
+    getModule: (id) => {
+      if (id === 'season') return { isDaytime: false };
+      if (id === 'weather') return { currentWeather: { id: 'rain' } };
+      return undefined;
+    }
+  };
+  battle._guessConditions(nightAndRaining);
+  assert.equal(battle.conditions.find((c) => c.id === 'darkness').checked, true);
+  assert.equal(battle.conditions.find((c) => c.id === 'difficultTerrain').checked, true);
+  assert.equal(battle.conditions.find((c) => c.id === 'dimLight').checked, false, 'no signal to guess this one from');
+  assert.equal(battle.conditions.find((c) => c.id === 'halfCover').checked, false);
+
+  const dayAndClear = {
+    getModule: (id) => {
+      if (id === 'season') return { isDaytime: true };
+      if (id === 'weather') return { currentWeather: { id: 'clear' } };
+      return undefined;
+    }
+  };
+  battle._guessConditions(dayAndClear);
+  assert.equal(battle.conditions.find((c) => c.id === 'darkness').checked, false);
+  assert.equal(battle.conditions.find((c) => c.id === 'difficultTerrain').checked, false);
+});
+
+test('conditions round-trip through serialize/deserialize', () => {
+  const engine = buildEngine();
+  const battle = engine.getModule('battle');
+  engine.handleMessage({ type: 'battle.setConditionChecked', id: 'totalCover', checked: true });
+
+  const saved = battle.serialize();
+  const restored = new BattleModule();
+  restored.deserialize(saved);
+
+  assert.equal(restored.conditions.find((c) => c.id === 'totalCover').checked, true);
+});

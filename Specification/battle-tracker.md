@@ -68,16 +68,29 @@ default) *and* a battle is active; a GM running a table where players
 calling "next" out loud is more natural than a screen tap can leave it off
 entirely.
 
-**The one deliberate exception to "ambient, not read."** Every other
-GM-only concern in this app (`EncounterModule`, `FoodModule`) simply has no
-display counterpart — see `README.md`'s "felt, not read" stance. The
-battle tracker's player-display piece breaks that rule on purpose: it's
-opt-in per battle, shows nothing but whose turn it is and a Done button
-(no initiative numbers, no full order, no HP), and disappears the instant
-the battle ends or the GM turns it off. This is the same category of
-deliberate exception `todos/2026-08-16-treasure-found-screen.md`'s reward
-screen also is — a moment the display is allowed to ask for attention
-because doing otherwise would be worse for the actual game.
+**Two deliberate exceptions to "ambient, not read."** Every other GM-only
+concern in this app (`EncounterModule`, `FoodModule`) simply has no display
+counterpart — see `README.md`'s "felt, not read" stance. The battle
+tracker breaks that rule on purpose, in two separate pieces:
+
+- The turn tracker (`#battle-turn`) is opt-in per battle
+  (`battle.showPlayerControls`, off by default) and shows nothing but
+  whose turn it is and a Done button (no initiative numbers, no full
+  order, no HP), disappearing the instant the battle ends or the GM turns
+  it off.
+- The conditions readout (`#battle-conditions`, see below) shows whichever
+  entries in `battle.conditions` are checked, for the duration of
+  `battle.active` — *not* gated on `showPlayerControls`. Unlike turn
+  order, an environmental condition ("it's dark," "the ground is wet")
+  isn't information the GM is choosing whether to reveal — the players'
+  characters would simply perceive it — so there's no separate opt-in for
+  it. It renders nothing at all when no condition is checked.
+
+Both are the same category of deliberate exception
+`todos/2026-08-16-treasure-found-screen.md`'s reward screen also is — a
+moment the display is allowed to ask for attention (or, for the
+conditions readout, a quiet corner note) because doing otherwise would be
+worse for the actual game.
 
 **Encounters activate into battles, and expire if ignored.** The
 `EncounterModule.activeEncounters` hook this file originally deferred as a
@@ -116,11 +129,33 @@ state.
   both intentionally simple/deferred for now — see
   `todos/2026-08-17-encounter-types.md`.
 
+**Environmental conditions checklist.** `battle.conditions` is a fixed list
+of D&D 5e PHB combat conditions (darkness, dim light, difficult terrain,
+half/three-quarters/total cover, underwater combat, falling, prone), each
+`{ id, label, rule, checked }`. `battle.startBattle` (`_guessConditions`)
+resets every one of them on every battle start — not just the detectable
+ones, so a fight never inherits stale toggles left over from the last one —
+then sets its best guess for the two conditions that have any signal in the
+current weather/time state: `darkness` from `SeasonModule.isDaytime`, and
+`difficultTerrain` from whether `WeatherModule.currentWeather.id` is one of
+the wet/snowy synthesized states (rain, snow, mixed, storm, blizzard). The
+rest (cover, underwater, falling, prone) always start unchecked — nothing
+in this app's state models terrain, positioning, or light sources like a
+nearby campfire, so those are the GM's call every time via
+`battle.setConditionChecked`. This is deliberately a guess, not a lock: the
+GM is expected to correct it (e.g. uncheck darkness because there's a
+torch lit), and nothing about it is authoritative.
+
+Every checked condition (label + full rule text) is echoed to the player
+display's `#battle-conditions` readout — see the "two deliberate
+exceptions" section above for why this one isn't gated on
+`showPlayerControls` the way the turn tracker is. See
+`todos/2026-08-17-environmental-combat-conditions.md` for the scoping
+discussion and `todos/2026-08-18-custom-environmental-conditions.md` for
+what's still deferred (a way for the GM to add their own custom conditions
+beyond this fixed list).
+
 **What this deliberately leaves out.**
-- No environmental/darkness combat-rule readout (fighting at night,
-  firelight, etc.) — split into its own task,
-  `todos/2026-08-17-environmental-combat-conditions.md`, to scope
-  separately.
 - No per-combatant HP, damage tracking, or notes — this pass is roster +
   initiative + turn order only, per the interview that scoped it.
 - No battle history/log of who fought in past battles — mentioned in
