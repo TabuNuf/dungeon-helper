@@ -13,3 +13,13 @@ would surface in the GM panel (a button next to the paste box that fills
 `treasure.setItems` with a generated string, presumably), or whether it
 should vary by region/encounter difficulty. Needs its own scoping pass
 before implementation.
+
+**2026-08-18 update:** the intended axis for generation is enemy/encounter
+difficulty specifically — harder fights should generate richer loot — rather
+than (or possibly in addition to) region. `BattleModule`'s combatants
+already carry initiative and roster/monster data, and `EncounterModule` has
+`threatLevel`, either of which could stand in for "how hard was this fight"
+if difficulty isn't tracked as its own number anywhere yet. The user is
+planning to pull in outside reference material (existing tabletop loot
+generation systems/tables) before this gets scoped further, so treat
+whatever's here as provisional until that research lands.

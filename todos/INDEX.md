@@ -19,5 +19,5 @@ this list.
 3. 2026-08-17-party-roster-character-sheets.md
 4. 2026-08-17-battle-tile-redesign.md
 5. 2026-08-17-treasure-generator.md
-7. 2026-08-18-stronger-tree-sway-in-high-wind.md
-8. 2026-08-18-individual-leaves-falling-in-autumn.md
+6. 2026-08-18-stronger-tree-sway-in-high-wind.md
+7. 2026-08-18-individual-leaves-falling-in-autumn.md
