@@ -39,3 +39,18 @@ isn't built yet / battle end isn't a distinct detectable moment).
 - Any visual style expectations (matches the ambient/embient-first design
   philosophy in `Specification/README.md`, or is this an intentional
   exception — a moment where the display *should* grab attention)?
+
+**Fix:** Added `TreasureModule` (`modules/treasureModule.js`) plus GM and
+display UI counterparts (`public/gm/modules/treasure.js`,
+`public/display/modules/treasure.js`). Parsing is a plain comma-split,
+trimmed, empty entries dropped. The GM panel has a paste box, a manual
+"Show Treasure" button, a "Clear" button, and a "Share treasure when
+battle ends" checkbox; the reveal stays up until the GM clears it, no
+auto-dismiss timer. `BattleModule.stopBattle` now emits a `battle-stopped`
+event that `TreasureModule` reacts to when that checkbox is on. The
+display panel is a big centered overlay, the second deliberate exception
+(alongside the battle turn tracker) to this app's "felt, not read" stance.
+Full shape documented in `Specification/treasure-screen.md`. A treasure
+generator (auto-suggesting loot rather than requiring a manual paste) was
+raised as a natural follow-up and split out to its own backlog item,
+`todos/2026-08-17-treasure-generator.md`.

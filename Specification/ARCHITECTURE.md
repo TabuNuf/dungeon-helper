@@ -140,6 +140,30 @@ classDiagram
         +setThreatLevel(level) void
     }
 
+    class BattleModule {
+        -roster object[]
+        -combatants object[]
+        -active boolean
+        -round number
+        -currentTurnId string
+        -showPlayerControls boolean
+        +startBattle() void
+        +stopBattle() void
+        +advanceTurn() void
+        +rerollInitiative(id) void
+    }
+
+    class TreasureModule {
+        -text string
+        -items string[]
+        -visible boolean
+        -shareOnBattleEnd boolean
+        +setItems(text) void
+        +showTreasure() void
+        +clearTreasure() void
+        +setShareOnBattleEnd(bool) void
+    }
+
     class SoundModule {
         -ambientTrackId string
         -oneShotQueue string[]
@@ -172,6 +196,8 @@ classDiagram
     GameModule <|.. WeatherModule
     GameModule <|.. FoodModule
     GameModule <|.. EncounterModule
+    GameModule <|.. BattleModule
+    GameModule <|.. TreasureModule
     GameModule <|.. SoundModule
     GameModule <|.. GraphicsThemeModule
 
@@ -192,6 +218,7 @@ classDiagram
     SoundModule ..> ClockModule : reacts to clock-dayNightChanged
     SoundModule ..> EncounterModule : reacts to encounter-added
     GraphicsThemeModule ..> SeasonModule : reacts to season-changed
+    TreasureModule ..> BattleModule : reacts to battle-stopped
 ```
 
 (Same diagram as the standalone `architecture-class-diagram.mermaid` file, kept here so the explanation and the picture stay together.)
@@ -242,6 +269,16 @@ A module opts in by implementing `deserialize(data)` (see the contract above); o
 
 **Monsters arriving (encounters).** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes, reused rather than reinvented. The table it rolls on is the region's `wildlife` list, so what shows up in a coastal region differs from what shows up in the north without any code knowing about either. Messages: `addEncounter`, `resolveEncounter`, `setThreatLevel`.
 
+**Battle.** Holds `roster` (persistent PCs, added once and never cleared by
+`stopBattle`) and `combatants` (the current fight's present roster members
+plus any monsters added for it), plus `active`, `round`, `currentTurnId`,
+and `showPlayerControls`. No ticking and no cross-module reads — everything
+it needs is entered by the GM directly. Messages: `addRosterMember`,
+`removeRosterMember`, `setRosterPresent`, `addMonster`, `removeCombatant`,
+`setInitiative`, `rerollInitiative`, `setSecondAction`, `startBattle`,
+`stopBattle`, `advanceTurn`, `setShowPlayerControls`. `battle-tracker.md`
+has the full shape and the reasoning behind each decision.
+
 **Sound.** Mostly reactive rather than ticking: it listens for `weather:changed` and `clock:dayNightChanged` and sets an `ambientTrackId`, plus a `oneShotQueue` for one-off stings (thunderclap off a storm, a howl off a new encounter). Actual audio playback stays client-side, in a `SoundUI` display module — this module only tells the display what to play, it doesn't play anything itself.
 
 **Graphics / areas.** Holds an `activeThemeId` (a named asset pack — "default," "gothic," "high-fantasy," whatever you want to skin). By default it follows the region's `themeId`, and a GM override turns that off, which is why it carries a `followRegion` flag. The display's rendering code reads the theme id to decide which sprite set to draw with, and knows nothing about how the id got chosen.
@@ -252,7 +289,7 @@ A module opts in by implementing `deserialize(data)` (see the contract above); o
 
 The client contract adds two members the server one doesn't need: `mount(container)`, which builds whatever DOM the module owns and hands back its own root node, and `destroy()`, which removes it and cancels its timers. Those two are what make the display genuinely disposable. Every visual piece has exactly one parent node it created and one method that takes it away again, so replacing the whole look of the display is deleting a folder of UI modules and writing new ones, with nothing on the server or in the other modules to touch.
 
-The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`. There is no display-side forecast module any more — the forecast is GM-facing only, a badge inside the GM's `WeatherUI` panel, covered in `forecast.md`.
+The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `NightTintUI` owns a single translucent overlay across the whole scene, dimming and blueing everything painted before it (horizon, tree, ground snow) so it reads as night the same way `SkyUI`'s own gradient already does, covered in `display-shell.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`. There is no display-side forecast module any more — the forecast is GM-facing only, a badge inside the GM's `WeatherUI` panel, covered in `forecast.md`. `BattleDisplayUI` is the one display module that both reads state *and* sends messages back (`battle.advanceTurn`, when the player taps Done) — the display shell gained a `send` function for exactly this, alongside the read-only `state`/`info` every other display module already got. It's also the one display module gated on another module's own visibility flag (`state.battle.showPlayerControls`) rather than always rendering something, covered in `battle-tracker.md`. `TreasureDisplayUI` is the other deliberate exception to "felt, not read": a big, centered, GM-triggered reveal panel, gated on `state.treasure.visible`, read-only (no `send` back), covered in `treasure-screen.md`.
 
 ```mermaid
 classDiagram
@@ -261,7 +298,7 @@ classDiagram
         +id string
         +mount(container) HTMLElement
         +renderGM(container, state, send) void
-        +renderDisplay(container, state) void
+        +renderDisplay(container, state, send) void
         +destroy() void
     }
 
@@ -304,9 +341,14 @@ classDiagram
         -pile HTMLElement
         +applyAccumulation(depth) void
     }
+    class NightTintUI
     class RegionUI
     class FoodUI
     class EncounterUI
+    class BattleGMUI
+    class BattleDisplayUI
+    class TreasureGMUI
+    class TreasureDisplayUI
     class SoundUI
     class ThemeUI
 
@@ -318,9 +360,14 @@ classDiagram
     UIModule <|.. WeatherFxUI
     UIModule <|.. SeasonalTreeUI
     UIModule <|.. GroundSnowUI
+    UIModule <|.. NightTintUI
     UIModule <|.. RegionUI
     UIModule <|.. FoodUI
     UIModule <|.. EncounterUI
+    UIModule <|.. BattleGMUI
+    UIModule <|.. BattleDisplayUI
+    UIModule <|.. TreasureGMUI
+    UIModule <|.. TreasureDisplayUI
     UIModule <|.. SoundUI
     UIModule <|.. ThemeUI
 

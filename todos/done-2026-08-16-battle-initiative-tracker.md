@@ -53,3 +53,32 @@ This is a substantial new feature (new module, new GM UI, new state shape)
 rather than a small fix — per project workflow, this should get a proper
 interview/scoping pass before implementation starts, not be built straight
 from this description.
+
+**Fix:** Scoped via an interview, then implemented as `BattleModule`
+(`modules/battleModule.js`), a GM UI module (`public/gm/modules/battle.js`),
+and a player-display module (`public/display/modules/battle.js`) — the
+first display module that both reads state and sends messages back
+(`display.js` gained a `send` function for this). PCs are added once to a
+persistent `roster` and stay there forever; `combatants` is the current
+fight's present roster members plus per-battle monsters. `startBattle`
+rolls initiative only for whoever doesn't already have a value; turn order
+is highest-initiative-first, with `hasSecondAction` combatants getting an
+extra pass appended after the main round (mirrored onto the roster entry
+so a PC's "acts twice" trait persists across battles without re-flagging).
+`advanceTurn` is one message sent by either the GM's Next Turn button or
+the player display's optional Done button (gated behind a GM-toggled
+`showPlayerControls` flag, off by default) — the one deliberate exception
+to this app's "ambient, not read" display philosophy. `stopBattle` drops
+monsters and resets initiative but keeps the roster. Full shape and
+reasoning in `Specification/battle-tracker.md`.
+
+Two pieces were explicitly scoped out during the interview and split into
+their own backlog items instead of being bundled in:
+environmental combat-condition penalties
+(`todos/2026-08-17-environmental-combat-conditions.md`) and the
+already-existing post-battle reward flow
+(`todos/2026-08-16-treasure-found-screen.md`, confirmed as the intended
+next step after `stopBattle`, not redesigned here). A vague "remember
+which battles happened" idea mentioned once during scoping was left as a
+one-line deferred note in the spec rather than actioned, since it was never
+a concrete request.

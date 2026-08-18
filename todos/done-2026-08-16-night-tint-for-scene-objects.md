@@ -38,3 +38,20 @@ element), driven by the same `info.isDaytime`/`dayProgress` values `sky.js`
 already uses, crossfaded smoothly the same way `sky.js` crossfades its
 gradient layers so the transition doesn't snap. Should compose with (not
 replace) the existing per-region `data-theme` filter.
+
+**Fix:** Added a new `NightTintUI` module (`public/display/modules/nightTint.js`)
+that mounts a single flat `rgba(15, 25, 55, 0.45)` overlay, `#night-tint`, over
+the scene — a dedicated overlay rather than a second `filter` value, since a
+second filter on `#scene` would just overwrite `ThemeUI`'s own per-region
+filter rather than composing with it. It shares z-index 2 with
+`HorizonUI`/`SeasonalTreeUI`/`GroundSnowUI` but mounts after all three so it
+paints on top of them, and sits below the weather-effects layer (z-index 3)
+so clouds/precip/fog keep their own coloring regardless of time of day. Its
+opacity is recomputed every frame straight off `info.dayProgress`/`isDaytime`
+(full at night, ramping to 0 across the same dawn/dusk windows `sky.js`
+uses), so — unlike `sky.js`'s gradient — it just animates directly with no
+crossfade trick needed. Verified in-browser: trees/horizon read unfiltered
+bright green at midday and visibly dim and blue-tinted at night, ramping
+smoothly through dawn/dusk with no snap. See `Specification/display-shell.md`
+("Night tint for scene objects") and `Specification/ARCHITECTURE.md` for the
+updated module list.

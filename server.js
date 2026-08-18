@@ -11,6 +11,8 @@ const { RegionModule } = require('./modules/regionModule');
 const { WeatherModule } = require('./modules/weatherModule');
 const { FoodModule } = require('./modules/foodModule');
 const { EncounterModule } = require('./modules/encounterModule');
+const { BattleModule } = require('./modules/battleModule');
+const { TreasureModule } = require('./modules/treasureModule');
 const { SoundModule } = require('./modules/soundModule');
 const { GraphicsThemeModule } = require('./modules/graphicsThemeModule');
 
@@ -33,6 +35,8 @@ engine.registerModule(new RegionModule());
 engine.registerModule(new WeatherModule());
 engine.registerModule(new FoodModule());
 engine.registerModule(new EncounterModule());
+engine.registerModule(new BattleModule());
+engine.registerModule(new TreasureModule());
 engine.registerModule(new SoundModule());
 engine.registerModule(new GraphicsThemeModule());
 

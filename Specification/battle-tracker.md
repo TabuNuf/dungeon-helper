@@ -1,0 +1,128 @@
+# The battle/initiative tracker takes bookkeeping off the table, not combat itself
+
+Part of the Weather & Time specification — see `README.md` for the index.
+
+**What this is for.** Rolling and calling out initiative, then keeping tally
+of whose turn it is, was disrupting play more than it should — dice rolls
+and turn-order bookkeeping getting in the way of the actual game rather than
+serving it. The goal was a GM who can click Start Battle and have a sorted,
+correctly-ordered initiative list appear, with the numbers themselves — did
+that attack land — staying the GM's own job, not the tracker's.
+
+**Roster vs. combatants — the two lists `BattleModule` owns.** `roster` is
+the PCs, added once via the GM panel and never touched again by
+`stopBattle` — the whole point is that the GM doesn't re-enter the party
+every fight. `combatants` is the current battle's actual participant list:
+every present roster PC plus whatever monsters got added for this
+particular fight. Adding a roster member auto-marks them present (added to
+`combatants` immediately); `battle.setRosterPresent` benches or restores a
+PC without touching the roster itself, for the player who isn't at the
+table tonight. Monsters only ever live in `combatants` — there's no
+persistent monster roster, since `stopBattle` clears them out and the next
+fight's opposition is rarely the same anyway.
+
+**Starting a battle.** `battle.startBattle` rolls a d20 for any combatant
+that doesn't already have an initiative value — manually entered ahead of
+time, or left over from before — and leaves everyone else's number alone.
+That's deliberate: a GM who prefers to have players call out their own
+rolls can enter them ahead of time and Start Battle won't overwrite them,
+while anyone else's is filled in automatically. `battle.rerollInitiative`
+re-rolls one combatant (with an `id`) or everyone (without one), any time,
+active battle or not.
+
+**Turn order and second actions.** The order is every combatant sorted by
+initiative, highest first — standard D&D. A combatant flagged
+`hasSecondAction` (a fast/hasted character who acts twice a round) gets an
+extra pass appended after the main order, in the same initiative-sorted
+position among the other second-actors, rather than interleaved into the
+main pass. `hasSecondAction` set via `battle.setSecondAction` is mirrored
+onto the roster entry when the combatant came from one, so a PC's
+"always acts twice" trait doesn't need re-flagging every fight the way a
+monster's would.
+
+Internally, whose turn it is is tracked as a numeric position in a queue
+recomputed fresh on every `advanceTurn` call, not by re-finding the current
+combatant's id in that queue — a combatant with a second action appears
+twice, and finding "the" position of their id would always land on their
+first appearance, silently skipping the second-action pass every time.
+Advancing past the end of the queue increments `round` and wraps to the
+top.
+
+**Stopping a battle.** `battle.stopBattle` drops every monster and resets
+initiative and second-action flags back to whatever the roster stored
+(so PCs go into their next prep phase clean), but the roster itself and
+which PCs are present both survive untouched. It's a plain reset, not an
+archive — nothing about who fought whom is kept once the tracker closes.
+`stopBattle` also emits `battle-stopped`, which is how `TreasureModule`
+optionally times its reveal to this exact moment rather than needing a
+manual click — see `treasure-screen.md`. Same one-directional pattern as
+`BattleModule` reacting to `EncounterModule`'s events below: `TreasureModule`
+listens outward, `BattleModule` doesn't know it exists.
+
+**Both sides can advance the turn — deliberately, and it's optional.**
+`battle.advanceTurn` is the same message whether it comes from the GM
+panel's Next Turn button or the player display's Done button — there's no
+special-casing of who's allowed to send it. The player-facing button only
+appears when `battle.showPlayerControls` is on (a GM toggle, off by
+default) *and* a battle is active; a GM running a table where players
+calling "next" out loud is more natural than a screen tap can leave it off
+entirely.
+
+**The one deliberate exception to "ambient, not read."** Every other
+GM-only concern in this app (`EncounterModule`, `FoodModule`) simply has no
+display counterpart — see `README.md`'s "felt, not read" stance. The
+battle tracker's player-display piece breaks that rule on purpose: it's
+opt-in per battle, shows nothing but whose turn it is and a Done button
+(no initiative numbers, no full order, no HP), and disappears the instant
+the battle ends or the GM turns it off. This is the same category of
+deliberate exception `todos/2026-08-16-treasure-found-screen.md`'s reward
+screen also is — a moment the display is allowed to ask for attention
+because doing otherwise would be worse for the actual game.
+
+**Encounters activate into battles, and expire if ignored.** The
+`EncounterModule.activeEncounters` hook this file originally deferred as a
+maybe-convenience got asked for directly, along with a second, related
+problem: the encounter list growing without bound during a session was
+becoming "a bit of a blocker for working with it." Both are handled by
+`EncounterModule` alone reacting outward, never by `BattleModule` reaching
+into `EncounterModule` or vice versa — `ctx.getModule()` is a read-only
+lookup (see `ARCHITECTURE.md`), so each side only ever mutates its own
+state.
+
+- **Activate.** The GM panel's Activate button (`encounter.activateEncounter`,
+  next to the existing Resolve) removes the encounter from the list exactly
+  like resolving it, then emits `encounter-activated` with the encounter's
+  label. `BattleModule._activateFromEncounter` is the listener: it calls its
+  own `addMonster` with that label, one encounter becoming one combatant —
+  "2 wolves" is a single initiative entry, D&D-style, not two rolls — then
+  either calls `startBattle` (no fight running yet, so this *is* the GM's
+  "start the battle" action) or, if a battle is already active, rolls
+  initiative for just the new arrival via `rerollInitiative` instead of
+  calling `startBattle` again, which would otherwise reset the round/turn
+  already in progress. That second branch is what makes "activate an
+  encounter as reinforcements mid-fight" behave like an addition rather than
+  a restart.
+- **Auto-resolve.** `EncounterModule.tick` drops any encounter that's sat
+  unactivated and unresolved for longer than `ENCOUNTER_AUTO_RESOLVE_MS` (one
+  minute). This is deliberately *real* (wall-clock) time, not game time —
+  each encounter records `realCreatedAt` at creation, and the timeout is
+  measured against that regardless of how fast the in-game clock happens to
+  be running. A GM who steps away for a bathroom break with the clock
+  paused doesn't want every encounter to vanish the instant they come back
+  and unpause; a fixed in-game-hours timeout would do exactly that, which is
+  why this isn't tied to `gameTime` the way the encounter roll schedule is.
+  The one-minute figure and the "encounter types beyond monsters" idea
+  (e.g. an encounter that opens a treasure flow instead of a battle) are
+  both intentionally simple/deferred for now — see
+  `todos/2026-08-17-encounter-types.md`.
+
+**What this deliberately leaves out.**
+- No environmental/darkness combat-rule readout (fighting at night,
+  firelight, etc.) — split into its own task,
+  `todos/2026-08-17-environmental-combat-conditions.md`, to scope
+  separately.
+- No per-combatant HP, damage tracking, or notes — this pass is roster +
+  initiative + turn order only, per the interview that scoped it.
+- No battle history/log of who fought in past battles — mentioned in
+  passing during scoping as a "we'll add something" idea, not a concrete
+  requirement, so left out rather than guessed at.

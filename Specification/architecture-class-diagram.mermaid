@@ -37,6 +37,9 @@ classDiagram
         -gameTime number
         -running boolean
         -speedMultiplier number
+        -year number
+        -monthIndex number
+        -day number
         +jumpMs(ms) void
         +setGameTime(ms) void
         +setSpeed(n) void
@@ -106,6 +109,30 @@ classDiagram
         +setThreatLevel(level) void
     }
 
+    class BattleModule {
+        -roster object[]
+        -combatants object[]
+        -active boolean
+        -round number
+        -currentTurnId string
+        -showPlayerControls boolean
+        +startBattle() void
+        +stopBattle() void
+        +advanceTurn() void
+        +rerollInitiative(id) void
+    }
+
+    class TreasureModule {
+        -text string
+        -items string[]
+        -visible boolean
+        -shareOnBattleEnd boolean
+        +setItems(text) void
+        +showTreasure() void
+        +clearTreasure() void
+        +setShareOnBattleEnd(bool) void
+    }
+
     class SoundModule {
         -ambientTrackId string
         -oneShotQueue string[]
@@ -138,6 +165,8 @@ classDiagram
     GameModule <|.. WeatherModule
     GameModule <|.. FoodModule
     GameModule <|.. EncounterModule
+    GameModule <|.. BattleModule
+    GameModule <|.. TreasureModule
     GameModule <|.. SoundModule
     GameModule <|.. GraphicsThemeModule
 
@@ -158,3 +187,4 @@ classDiagram
     SoundModule ..> ClockModule : reacts to clock-dayNightChanged
     SoundModule ..> EncounterModule : reacts to encounter-added
     GraphicsThemeModule ..> SeasonModule : reacts to season-changed
+    TreasureModule ..> BattleModule : reacts to battle-stopped

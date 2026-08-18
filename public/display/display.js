@@ -35,9 +35,17 @@
     scene.classList.toggle('is-fullscreen', !!document.fullscreenElement);
   });
 
+  let ws = null;
   let latestState = null;
   let baseGameTime = 0;
   let baseReceivedAt = 0;
+
+  // The one exception to "the display is read-only": BattleUI's optional
+  // on-screen "Done" button, gated by battle.showPlayerControls, sends
+  // battle.advanceTurn the same way the GM panel's Next Turn button does.
+  function send(msg) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  }
 
   function setConnected(connected) {
     modules.forEach((mod) => {
@@ -47,7 +55,7 @@
 
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}`);
+    ws = new WebSocket(`${proto}://${location.host}`);
 
     ws.addEventListener('open', () => setConnected(true));
 
@@ -86,7 +94,7 @@
       gameTime, latestState.season.daylightWindow, latestState.time, latestState.moon.window
     );
 
-    modules.forEach((mod) => mod.renderDisplay(latestState, info));
+    modules.forEach((mod) => mod.renderDisplay(latestState, info, send));
 
     requestAnimationFrame(render);
   }

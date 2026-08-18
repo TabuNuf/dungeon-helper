@@ -398,6 +398,24 @@ html, body {
   background-position: bottom;
 }
 
+/* NightTintUI. A flat overlay rather than a filter -- see the module's
+   own comment for why composing with ThemeUI's #scene filter isn't
+   viable. Shares z-index 2 with Horizon/SeasonalTree/GroundSnow but is
+   mounted last of that group (index.html), so DOM order puts it on top
+   of all three -- the same "shared z-index, DOM order breaks the tie"
+   convention #horizon-line already uses. Sits below Clouds/Precipitation
+   (z-index 3) on purpose: weather effects keep their own established
+   coloring regardless of time of day. */
+#night-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgba(15, 25, 55, 0.45);
+  opacity: 0;
+  transition: opacity 2s linear;
+}
+
 #vignette {
   position: absolute;
   inset: 0;
@@ -494,4 +512,88 @@ html, body {
   padding: 0.8vmin 2vmin;
   border-radius: 1vmin;
 }
+
+/* BattleUI (display side). Bottom-center rather than a corner -- the one
+   time this app deliberately asks for a tap, it should read as a distinct
+   control, not blend in with the ambient corner readouts. Hidden by
+   default (see .hidden); shown only while battle.active and
+   battle.showPlayerControls are both true. */
+#battle-turn {
+  position: fixed;
+  left: 50%;
+  bottom: max(3vmin, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2vmin;
+  padding: 1.5vmin 3vmin;
+  border-radius: 2vmin;
+  background: rgba(20, 22, 28, 0.75);
+  color: #fdf6e3;
+  font-size: clamp(1rem, 3vmin, 2rem);
+}
+#battle-turn-done {
+  font-size: 1em;
+  padding: 0.5em 1.2em;
+  border-radius: 1em;
+  border: 1px solid rgba(253, 246, 227, 0.4);
+  background: rgba(253, 246, 227, 0.15);
+  color: inherit;
+  cursor: pointer;
+}
+/* .hidden alone can't win here: an ID selector's display always beats a
+   plain class selector's regardless of source order, so #battle-turn's own
+   `display: flex` would otherwise override `.hidden`'s `display: none` even
+   while the hidden class is applied. Matching on both selectors together
+   raises this rule's specificity above the bare ID rule. */
+#battle-turn.hidden {
+  display: none;
+}
+#battle-turn-done:active {
+  background: rgba(253, 246, 227, 0.3);
+}
+
+/* TreasureUI (display side). The one other deliberate exception to "felt,
+   not read" alongside #battle-turn -- see Specification/treasure-screen.md
+   -- but centered and much larger, since a treasure reveal is meant to grab
+   the whole table's attention for a moment rather than read as a quiet
+   status control. Stays up until the GM sends treasure.clearTreasure, no
+   auto-dismiss timer. */
+#treasure-reveal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  min-width: 30vmin;
+  max-width: 80vmin;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 4vmin 5vmin;
+  border-radius: 2vmin;
+  background: rgba(20, 16, 10, 0.88);
+  border: 1px solid rgba(214, 172, 104, 0.4);
+  box-shadow: 0 0 12vmin 2vmin rgba(0, 0, 0, 0.55);
+  color: #fdf6e3;
+  text-align: center;
+}
+/* Same specificity fix as #battle-turn.hidden -- an ID selector's display
+   always wins over a plain class one regardless of source order. */
+#treasure-reveal.hidden {
+  display: none;
+}
+#treasure-reveal-title {
+  font-size: clamp(1.6rem, 5vmin, 3.2rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #e8c27a;
+  margin-bottom: 2.5vmin;
+}
+#treasure-reveal-list {
+  list-style: none;
+  font-size: clamp(1.1rem, 3.4vmin, 2.2rem);
+  line-height: 1.7;
+}
+
 .hidden { display: none; }

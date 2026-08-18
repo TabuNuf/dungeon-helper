@@ -14,7 +14,11 @@ To mark an issue done: rename its file with a `done-` prefix (e.g.
 paragraph to the body describing what changed, and remove its line from
 this list.
 
-1. 2026-08-16-night-tint-for-scene-objects.md
-2. 2026-08-16-battle-initiative-tracker.md
-3. 2026-08-16-treasure-found-screen.md
-4. 2026-08-17-gradual-weather-transitions.md
+1. 2026-08-17-gradual-weather-transitions.md
+2. 2026-08-17-environmental-combat-conditions.md
+3. 2026-08-17-encounter-types.md
+4. 2026-08-17-party-roster-character-sheets.md
+5. 2026-08-17-battle-tile-redesign.md
+6. 2026-08-17-treasure-generator.md
+7. 2026-08-18-stronger-tree-sway-in-high-wind.md
+8. 2026-08-18-individual-leaves-falling-in-autumn.md

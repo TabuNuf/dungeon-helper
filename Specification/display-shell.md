@@ -50,6 +50,16 @@ Originally there was only one disc: a single element whose CSS class flipped `su
 
 The GM panel's clock readout (`public/gm/modules/clock.js`) also appends `state.moon.phaseName` next to the season name, since it's cheap, matches the existing pattern, and phase is otherwise invisible unless you're staring at the sky at the right moment.
 
+## Night tint for scene objects
+
+`SkyUI`'s gradient and `#stars` already crossfade through night/dawn/day/dusk, but nothing else in the scene reacted to time of day at all — trees, the horizon, and the ground-snow pile rendered with the same coloring at midnight as at noon (`todos/done-2026-08-16-night-tint-for-scene-objects.md`).
+
+`ThemeUI` already reskins the whole scene with a per-region `filter` on `#scene` (see the "fullscreen and responsive layout" precedent below), but a second, independent filter can't be layered on top of it: CSS `filter` is a single property, and one rule's value on `#scene` fully overwrites another's rather than composing. So `NightTintUI` (`nightTint.js`) instead mounts one flat `rgba` overlay, `#night-tint`, sized to the whole scene — the same technique `#fog-layer` and `#vignette` already use, which composes with any filter underneath it for free since it's a separate layer, not a second value on the same property.
+
+It shares z-index 2 with `HorizonUI`/`SeasonalTreeUI`/`GroundSnowUI` but mounts after all three (`index.html`), so DOM order puts it visibly on top of them, the same "shared z-index, DOM order breaks the tie" convention `#horizon-line` already relies on. It sits below the weather-effects layer (z-index 3) on purpose — clouds, rain, snow, and fog keep their own established coloring regardless of time of day; only the ground-level scenery gets tinted.
+
+Unlike `SkyUI`'s four discrete phases (which need the two-layer crossfade trick because CSS can't interpolate between two gradients), a flat color's opacity animates on its own, so `NightTintUI` just recomputes its overlay's opacity every frame straight off `info.dayProgress` — 1 through the night, ramping down to 0 across the same dawn window `SkyUI` uses (`dayProgress` 0 to 0.12), 0 through the day, ramping back up across the same dusk window (0.88 to 1). Continuous rather than stepped, so it never has anything to snap.
+
 ## The resulting stack, back to front
 
 Corrected from an earlier draft of this diagram, which had Ground drawn in front of Precipitation. What's actually built (see `WeatherFxUI`'s mount comment in `weatherFx.js`) puts scenery — the tree and the ground snow — *behind* clouds/precipitation/fog, on purpose: rain and snow are meant to visibly fall in front of whatever's already on the ground, not behind it.
@@ -64,7 +74,8 @@ flowchart TB
     L3 --> L3b["Horizon - static silhouette the sun/moon sets behind"]
     L3b --> L4["Seasonal tree - trunk, canopy, branch snow, leaf litter"]
     L4 --> L5["Ground snow - full-width pile along the bottom, painted over the tree's base"]
-    L5 --> L6["Clouds"] --> L7["Precipitation - rain, snow, sand"]
+    L5 --> L5b["Night tint - flat overlay dimming/blueing horizon, tree, ground snow at night"]
+    L5b --> L6["Clouds"] --> L7["Precipitation - rain, snow, sand"]
     L7 --> L8["Fog and lightning flash"] --> L9["Vignette"]
     L9 --> L10["Fixed overlays - time and date bottom left, forecast bottom right"]
 ```

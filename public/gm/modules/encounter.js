@@ -68,12 +68,18 @@
           const li = document.createElement('li');
           const label = document.createElement('span');
           label.textContent = e.label;
+          const activateBtn = document.createElement('button');
+          activateBtn.textContent = 'Activate';
+          activateBtn.addEventListener('click', () => {
+            if (this.send) this.send({ type: 'encounter.activateEncounter', id: e.id });
+          });
           const resolveBtn = document.createElement('button');
           resolveBtn.textContent = 'Resolve';
           resolveBtn.addEventListener('click', () => {
             if (this.send) this.send({ type: 'encounter.resolveEncounter', id: e.id });
           });
           li.appendChild(label);
+          li.appendChild(activateBtn);
           li.appendChild(resolveBtn);
           this.listEl.appendChild(li);
         });
