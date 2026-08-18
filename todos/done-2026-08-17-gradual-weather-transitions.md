@@ -54,3 +54,30 @@ server-side (in `_refresh`/state serialization) so every consumer — the HUD
 readout, and any future visual effect keyed off temperature/wind — gets the
 smoothed value for free, rather than requiring each client-side consumer to
 re-implement its own tweening.
+
+**Fix:** Every cadence-stepped axis (temperature, cloud cover, wind,
+lightning — audited the whole module per the interview, not just temp/wind)
+now carries a `{from, to, start, end}` transition record in
+`WeatherModule._axisTransitions`, and `serialize()` broadcasts
+`_easedAxisValue(key, gameTime)` instead of the raw ground-truth field.
+Ground truth (`this.temperatureC` etc., and everything derived from it for
+game logic — precipitation, snow accumulation, phenomena gating,
+`currentWeather` synthesis) is untouched, still snapping the instant a cycle
+rolls; only the broadcast/display value eases toward it. Per the interview,
+the ease is quantized to whole 15-in-game-minute steps of the ramp's span
+(not continuous against the real-time broadcast clock), so the ramp is
+paced by the in-game clock — speeding up `time.setSpeed` makes it visibly
+faster. `precipitation`/`windLevel` in the broadcast are re-derived from the
+eased cloud/wind/temperature values (`derivePrecipitation()`, pulled out of
+`_computePrecipitation` so both the raw and eased paths share it), so rain/
+snow density and the wind-band label ease too, with no client-side tweening
+needed anywhere. Manual GM overrides snap their axis's transition to
+zero-length so the control reads back immediately; a region switch discards
+all transitions and the reseed's first roll snaps to its result immediately
+(switching is documented as instant, not a travel/transition model); a
+season boundary's halfway nudge re-anchors from the currently-displayed
+value rather than the raw one, so there's no backward jump. See
+"Weather axes ease between checkins" in
+`Specification/regions-and-weather.md` for the full writeup, and
+`test/weatherModule.test.js` for coverage of the easing math and each of
+those edge cases.

@@ -563,6 +563,71 @@ test('the weather.lockPhenomenon/releasePhenomenonLock messages round-trip throu
   assert.equal(weather.manualPhenomenonLock, false);
 });
 
+// Broadcast axes ease between checkins instead of snapping
+// (`todos/done-2026-08-17-gradual-weather-transitions.md`): ground truth
+// (wm.temperatureC etc.) still jumps atomically when a cycle rolls, but
+// serialize() exposes a value eased toward it, quantized to 15-in-game-
+// minute steps of the ramp's span, landing on target exactly at `end`.
+
+test('_easedAxisValue holds, steps every 15 in-game minutes, and lands exactly on target at the ramp\'s end', () => {
+  const wm = new WeatherModule();
+  wm._axisTransitions.temperatureC = { from: 15, to: 25, start: 0, end: 4 * 3600 * 1000 };
+
+  assert.equal(wm._easedAxisValue('temperatureC', 0), 15, 'no time elapsed yet');
+  assert.equal(wm._easedAxisValue('temperatureC', 10 * 60 * 1000), 15, 'under one 15-minute step, still holding');
+  assert.ok(
+    Math.abs(wm._easedAxisValue('temperatureC', 20 * 60 * 1000) - 15.625) < 1e-9,
+    'one 15-minute step elapsed (quantized from 20 down to 15) out of the 240-minute span'
+  );
+  assert.equal(wm._easedAxisValue('temperatureC', 4 * 3600 * 1000), 25, 'exactly at end, lands on target');
+  assert.equal(wm._easedAxisValue('temperatureC', 5 * 3600 * 1000), 25, 'past end, clamped to target');
+});
+
+test('_easedAxisValue falls back to the raw ground-truth value when no transition has been recorded yet', () => {
+  const wm = new WeatherModule();
+  wm.temperatureC = 7;
+  assert.equal(wm._easedAxisValue('temperatureC', 12345), 7);
+});
+
+test('a cadence reroll eases the displayed temperature from its old value toward the new one, not snapping', () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+  const before = weather.serialize().temperatureC;
+
+  weather.weatherChangesAtGameTime = engine.getModule('time').gameTime - 1;
+  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+
+  const displayedRightAfterRoll = weather.serialize().temperatureC;
+  assert.ok(
+    Math.abs(displayedRightAfterRoll - before) < 1e-9,
+    'displayed value should not have jumped yet -- no in-game time has passed since the roll'
+  );
+  assert.notEqual(
+    weather.temperatureC,
+    displayedRightAfterRoll,
+    'ground truth should already hold the rolled value, ahead of the still-easing display value'
+  );
+});
+
+test('a manual override reads back immediately in serialize(), with no easing lag', () => {
+  const engine = buildEngine();
+  engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -3 });
+
+  const weather = engine.getModule('weather');
+  assert.ok(Math.abs(weather.serialize().temperatureC - -3) < 1e-9);
+});
+
+test('switching region does not leave a stale ramp -- serialize() matches ground truth immediately', () => {
+  const engine = buildEngine();
+  engine.handleMessage({ type: 'region.setRegion', regionId: 'coastal' });
+
+  const weather = engine.getModule('weather');
+  const serialized = weather.serialize();
+  assert.ok(Math.abs(serialized.temperatureC - weather.temperatureC) < 1e-9);
+  assert.ok(Math.abs(serialized.cloudCover - weather.cloudCover) < 1e-9);
+  assert.ok(Math.abs(serialized.windPct - weather.windPct) < 1e-9);
+});
+
 test('editing the active region\'s data (region.saveRegion, identityChanged:false) leaves locks and current axis values untouched -- contrasted with the reset above', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -20 });

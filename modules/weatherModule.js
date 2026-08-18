@@ -41,6 +41,16 @@ const SNOW_MELT_RATE_CM_PER_HOUR_PER_DEGREE = 0.25;
 
 const FORECAST_THRESHOLD_MS = 3600 * 1000; // 1 in-game hour
 
+// How often a cadence-stepped axis's *displayed* value advances toward its
+// new target -- every 15 in-game minutes, not continuously -- so the ramp is
+// paced by game time rather than real time: speeding up the clock makes the
+// transition visibly faster, same as everything else that's keyed off
+// gameTime. See "Weather axes ease between checkins" in
+// Specification/regions-and-weather.md.
+const AXIS_TRANSITION_STEP_MS = 15 * 60 * 1000;
+
+const TRANSITIONING_AXES = ['temperatureC', 'cloudCover', 'windPct', 'lightningIntensity'];
+
 const GLOBAL_ICONS = {
   clear: 'sun',
   'partly-cloudy': 'partly-cloudy',
@@ -88,6 +98,20 @@ function stepMeanRevert(current, target, maxStep, reversionStrength) {
   return current + direction * Math.random() * effectiveMaxStep;
 }
 
+// Pulled out of _computePrecipitation so it can be re-run against the eased
+// display values (see _easedAxisValue) without touching the ground-truth
+// `this.precipitation` that snow accumulation depends on.
+function derivePrecipitation(cloudCover, temperatureC, seasonal) {
+  const { cloudThreshold: threshold = 0.35, propensity = 1 } = seasonal || {};
+  const rawIntensity = clamp((cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * propensity;
+  const snowFraction = clamp((FREEZE_HIGH_C - temperatureC) / (FREEZE_HIGH_C - FREEZE_LOW_C), 0, 1);
+  return {
+    rainFraction: 1 - snowFraction,
+    snowFraction,
+    intensity: clamp(rawIntensity, 0, 1)
+  };
+}
+
 function windBand(windPct) {
   if (windPct < 0.25) return 'calm';
   if (windPct < 0.5) return 'breezy';
@@ -131,6 +155,22 @@ class WeatherModule {
     // can compare against "now" from inside serialize(), which has no
     // ctx of its own. Updated everywhere else ctx is available.
     this._lastKnownGameTime = null;
+
+    // The precipitation seasonal config ({cloudThreshold, propensity}) most
+    // recently used by _computePrecipitation, cached for the same reason:
+    // serialize() has no ctx/region of its own but needs it to re-derive
+    // precipitation against the eased display axes on every broadcast.
+    this._lastPrecipSeasonal = null;
+
+    // One {from, to, start, end} record per axis in TRANSITIONING_AXES,
+    // read by _easedAxisValue to compute the displayed value between
+    // checkins. null until the first _rollCycle populates it.
+    this._axisTransitions = {
+      temperatureC: null,
+      cloudCover: null,
+      windPct: null,
+      lightningIntensity: null
+    };
   }
 
   init(ctx) {
@@ -219,7 +259,12 @@ class WeatherModule {
     if (this.cloudCover === null) this.cloudCover = this._seasonCloudTarget(region, season);
     if (this.windPct === null) this.windPct = this._seasonWindTarget(region, season);
     this._rollCycle(ctx);
-    this._scheduleNextChange(ctx.gameTime, region, season);
+    // The very first roll (fresh boot, or the reseed after a region switch
+    // -- documented as instant, no travel/transition model) has no prior
+    // *visible* weather to ease away from, so show its result immediately
+    // instead of ramping in from the seasonal seed value over the first
+    // cadence interval.
+    for (const key of TRANSITIONING_AXES) this._snapAxisTransition(key, this[key], ctx.gameTime);
     this.snowAccumulation = 0;
     this.lastSnowUpdateGameTime = ctx.gameTime;
   }
@@ -256,6 +301,11 @@ class WeatherModule {
     this.cloudCover = null;
     this.windPct = null;
     this.lightningIntensity = 0;
+    // A new region's numbers can be a totally different scale (desert vs.
+    // arctic) -- switching is meant to be instant (see
+    // Specification/regions-and-weather.md), so any in-flight ramp from the
+    // old region must be discarded rather than eased from.
+    this._axisTransitions = { temperatureC: null, cloudCover: null, windPct: null, lightningIntensity: null };
     this._initWeather(ctx);
   }
 
@@ -270,18 +320,56 @@ class WeatherModule {
     if (this.temperatureC === null || this.cloudCover === null) return;
     const region = this._region(ctx);
     const season = this._season(ctx);
+    const gameTime = ctx.gameTime;
     if (!this.manualTemperatureLock) {
       const target = this._seasonTemperatureTarget(region, season);
       this.temperatureC += (target - this.temperatureC) * 0.5;
+      this._rebaseAxisTransition('temperatureC', this.temperatureC, gameTime);
     }
     if (!this.manualCloudLock) {
       const target = this._seasonCloudTarget(region, season);
       this.cloudCover += (target - this.cloudCover) * 0.5;
+      this._rebaseAxisTransition('cloudCover', this.cloudCover, gameTime);
     }
     if (!this.manualWindLock) {
       const target = this._seasonWindTarget(region, season);
       this.windPct += (target - this.windPct) * 0.5;
+      this._rebaseAxisTransition('windPct', this.windPct, gameTime);
     }
+  }
+
+  // Re-anchors one axis's ramp mid-cycle: "from" becomes wherever the
+  // display currently sits (not the raw pre-nudge value, so there's no
+  // backward jump if a ramp was already in progress), "to" is the new
+  // ground-truth value, and it still finishes by the cadence's
+  // already-scheduled next checkin rather than resetting that timer.
+  _rebaseAxisTransition(key, newTo, gameTime) {
+    const from = this._easedAxisValue(key, gameTime);
+    this._axisTransitions[key] = { from, to: newTo, start: gameTime, end: this.weatherChangesAtGameTime };
+  }
+
+  // The value each transitioning axis should currently display: eased from
+  // where it started this ramp toward its target, quantized to whole
+  // AXIS_TRANSITION_STEP_MS (15 in-game-minute) increments of the ramp's
+  // total span so it advances in game-time-paced steps rather than
+  // continuously with the real-time broadcast clock. Falls back to the raw
+  // ground-truth value if no transition has been recorded yet (e.g. before
+  // the first cycle ever rolls).
+  _easedAxisValue(key, gameTime) {
+    const t = this._axisTransitions[key];
+    if (!t) return this[key];
+    const span = t.end - t.start;
+    if (span <= 0) return t.to;
+    const elapsed = clamp(gameTime - t.start, 0, span);
+    const quantizedElapsed = Math.floor(elapsed / AXIS_TRANSITION_STEP_MS) * AXIS_TRANSITION_STEP_MS;
+    const fraction = quantizedElapsed / span;
+    return t.from + (t.to - t.from) * fraction;
+  }
+
+  _easedAxisValues(gameTime) {
+    const values = {};
+    for (const key of TRANSITIONING_AXES) values[key] = this._easedAxisValue(key, gameTime);
+    return values;
   }
 
   // Cadence is seasonal too -- how long this season's weather tends to hold
@@ -299,18 +387,30 @@ class WeatherModule {
     const gameTime = ctx.gameTime;
     if (gameTime < this.weatherChangesAtGameTime) return;
     this._rollCycle(ctx);
-    this._scheduleNextChange(gameTime, this._region(ctx), this._season(ctx));
   }
 
   // One full cycle: step every unlocked axis, roll this cycle's phenomena
-  // (using freshly-computed precipitation), then derive+synthesize.
+  // (using freshly-computed precipitation), derive+synthesize, then
+  // schedule the next checkin and record how each stepped axis should ease
+  // from its pre-step value to its new one until that checkin arrives (see
+  // _easedAxisValue). The "from" is read via _easedAxisValue *before*
+  // _stepAxes mutates anything, so it's wherever the previous ramp had
+  // actually gotten to -- normally that's already equal to the previous
+  // "to" (a cycle rolls right at its own scheduled end), but this stays
+  // correct even if gameTime ever overshoots that boundary.
   _rollCycle(ctx) {
     const region = this._region(ctx);
     const season = this._season(ctx);
+    const gameTime = ctx.gameTime;
+    const fromValues = this._easedAxisValues(gameTime);
     this._stepAxes(region, season);
     this._computePrecipitation(region, season);
     this._rollPhenomena(region, season);
     this._finalize(ctx, region, season);
+    this._scheduleNextChange(gameTime, region, season);
+    for (const key of TRANSITIONING_AXES) {
+      this._axisTransitions[key] = { from: fromValues[key], to: this[key], start: gameTime, end: this.weatherChangesAtGameTime };
+    }
   }
 
   // The lightweight path a manual axis-set uses: recompute everything
@@ -364,21 +464,17 @@ class WeatherModule {
 
   // Precipitation isn't a walk -- it's derived fresh from cloud cover every
   // cycle -- so it just reads this season's {cloudThreshold, propensity}
-  // directly rather than stepping toward them.
+  // directly rather than stepping toward them. The seasonal config is
+  // cached so serialize() can re-derive a display version of this against
+  // the eased cloud/temperature values, without needing region/ctx of its
+  // own.
   _computePrecipitation(region, season) {
     const seasonal = (region.precipitation.seasonal && region.precipitation.seasonal[season]) || {
       cloudThreshold: 0.35,
       propensity: 1
     };
-    const { cloudThreshold: threshold, propensity } = seasonal;
-    const rawIntensity =
-      clamp((this.cloudCover - threshold) / Math.max(1 - threshold, 0.01), 0, 1) * propensity;
-    const snowFraction = clamp((FREEZE_HIGH_C - this.temperatureC) / (FREEZE_HIGH_C - FREEZE_LOW_C), 0, 1);
-    this.precipitation = {
-      rainFraction: 1 - snowFraction,
-      snowFraction,
-      intensity: clamp(rawIntensity, 0, 1)
-    };
+    this._lastPrecipSeasonal = seasonal;
+    this.precipitation = derivePrecipitation(this.cloudCover, this.temperatureC, seasonal);
   }
 
   // Independent per-cycle rolls, gated so a phenomenon can never silently
@@ -477,11 +573,20 @@ class WeatherModule {
     this.snowAccumulation = Math.max(0, this.snowAccumulation);
   }
 
+  // A GM typing/toggling a value is a deliberate override, not an ambient
+  // background drift, so it should read back immediately -- easing it in
+  // would make the control feel laggy. from===to gives _easedAxisValue a
+  // zero-length ramp that always resolves to the new value.
+  _snapAxisTransition(key, value, gameTime) {
+    this._axisTransitions[key] = { from: value, to: value, start: gameTime, end: gameTime };
+  }
+
   setTemperature(temperatureC, ctx) {
     const n = Number(temperatureC);
     if (!Number.isFinite(n)) return;
     this.temperatureC = n;
     this.manualTemperatureLock = true;
+    this._snapAxisTransition('temperatureC', n, ctx.gameTime);
     this._refresh(ctx);
   }
 
@@ -494,6 +599,7 @@ class WeatherModule {
     if (!Number.isFinite(n)) return;
     this.cloudCover = clamp(n / 100, 0, 1);
     this.manualCloudLock = true;
+    this._snapAxisTransition('cloudCover', this.cloudCover, ctx.gameTime);
     this._refresh(ctx);
   }
 
@@ -507,6 +613,7 @@ class WeatherModule {
     this.windPct = clamp(n / 100, 0, 1);
     this.windLevel = windBand(this.windPct);
     this.manualWindLock = true;
+    this._snapAxisTransition('windPct', this.windPct, ctx.gameTime);
     this._refresh(ctx);
   }
 
@@ -517,6 +624,7 @@ class WeatherModule {
   setLightning(active, ctx) {
     this.lightningIntensity = active ? 1 : 0;
     this.manualLightningLock = true;
+    this._snapAxisTransition('lightningIntensity', this.lightningIntensity, ctx.gameTime);
     this._refresh(ctx);
   }
 
@@ -568,21 +676,35 @@ class WeatherModule {
     this.manualPhenomenonLock = !!data.manualPhenomenonLock;
     if (data.currentWeather) this.currentWeather = data.currentWeather;
     if (Number.isFinite(data.snowAccumulation)) this.snowAccumulation = data.snowAccumulation;
+    // init() already ran _rollCycle() once (see the comment above) against
+    // pre-restore seed values, which left stale from/to pairs in
+    // _axisTransitions that have nothing to do with the values just
+    // restored above. Clearing them makes _easedAxisValue fall back to the
+    // (now-correct) raw values immediately, instead of easing toward
+    // whatever the throwaway pre-restore roll happened to land on.
+    this._axisTransitions = { temperatureC: null, cloudCover: null, windPct: null, lightningIntensity: null };
   }
 
   serialize() {
+    const gameTime = this._lastKnownGameTime ?? 0;
+    const displayValues = this._easedAxisValues(gameTime);
+    const displayPrecipitation = derivePrecipitation(
+      displayValues.cloudCover,
+      displayValues.temperatureC,
+      this._lastPrecipSeasonal
+    );
     return {
       currentWeather: this.currentWeather,
-      temperatureC: this.temperatureC,
+      temperatureC: displayValues.temperatureC,
       manualTemperatureLock: this.manualTemperatureLock,
-      cloudCover: this.cloudCover,
+      cloudCover: displayValues.cloudCover,
       manualCloudLock: this.manualCloudLock,
-      windLevel: this.windLevel,
-      windPct: this.windPct,
+      windLevel: windBand(displayValues.windPct),
+      windPct: displayValues.windPct,
       manualWindLock: this.manualWindLock,
-      precipitation: this.precipitation,
+      precipitation: displayPrecipitation,
       lightningActive: this.lightningActive,
-      lightningIntensity: this.lightningIntensity,
+      lightningIntensity: displayValues.lightningIntensity,
       manualLightningLock: this.manualLightningLock,
       activePhenomenonId: this.activePhenomenonId,
       manualPhenomenonLock: this.manualPhenomenonLock,
