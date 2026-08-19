@@ -52,6 +52,8 @@ sent back to the server.
   GM typed, nothing rolled or suggested. A follow-up idea, tracked
   separately in the todos backlog.
 - No auto-dismiss timer and no auto-trigger beyond the one
-  `shareOnBattleEnd` shortcut — no hook off `EncounterModule`'s treasure
-  encounter type (`todos/2026-08-17-encounter-types.md`), which is its own
-  future extension once encounter types beyond monsters exist.
+  `shareOnBattleEnd` shortcut. `EncounterModule` does now have a
+  `hidden-treasure-cache` encounter type (see `encounters.md`), but it's
+  still not wired into this module — that type's card just shows the GM a
+  container/condition keyword line to improvise from; the GM opens this
+  panel and pastes the actual loot list by hand, same as ever.

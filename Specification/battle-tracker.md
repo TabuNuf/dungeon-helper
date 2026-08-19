@@ -115,19 +115,15 @@ state.
   already in progress. That second branch is what makes "activate an
   encounter as reinforcements mid-fight" behave like an addition rather than
   a restart.
-- **Auto-resolve.** `EncounterModule.tick` drops any encounter that's sat
-  unactivated and unresolved for longer than `ENCOUNTER_AUTO_RESOLVE_MS` (one
-  minute). This is deliberately *real* (wall-clock) time, not game time —
-  each encounter records `realCreatedAt` at creation, and the timeout is
-  measured against that regardless of how fast the in-game clock happens to
-  be running. A GM who steps away for a bathroom break with the clock
-  paused doesn't want every encounter to vanish the instant they come back
-  and unpause; a fixed in-game-hours timeout would do exactly that, which is
-  why this isn't tied to `gameTime` the way the encounter roll schedule is.
-  The one-minute figure and the "encounter types beyond monsters" idea
-  (e.g. an encounter that opens a treasure flow instead of a battle) are
-  both intentionally simple/deferred for now — see
-  `todos/2026-08-17-encounter-types.md`.
+- **No auto-resolve any more.** A rolled encounter used to clear itself out
+  after `ENCOUNTER_AUTO_RESOLVE_MS` (one minute) of real time if the GM
+  hadn't reacted to it. That's gone: a rolled encounter now sits live until
+  the GM resolves it, or until the next successful roll replaces it. Also,
+  "start a battle" is no longer the only thing Activate can do — which
+  activation flow runs depends on the encounter's type. See `encounters.md`
+  for the full type table and the replace-on-next-roll lifecycle; the
+  `'combat'`-type activation path (the branch this file cares about) is
+  unchanged from what's described above.
 
 **Environmental conditions checklist.** `battle.conditions` is a fixed list
 of D&D 5e PHB combat conditions (darkness, dim light, difficult terrain,

@@ -106,7 +106,16 @@ classDiagram
         -nextRollAtGameTime number
         +addEncounter(data) void
         +resolveEncounter(id) void
+        +activateEncounter(id) void
         +setThreatLevel(level) void
+    }
+
+    class EncounterTypeDefinition {
+        <<data file>>
+        +id string
+        +label string
+        +activation string
+        +pools object
     }
 
     class BattleModule {
@@ -174,6 +183,7 @@ classDiagram
 
     WeatherModule ..> RegionModule : reads weather profile and wind profile
     EncounterModule ..> RegionModule : reads wildlife table
+    EncounterModule --> EncounterTypeDefinition : loads plain data from encounterTypes.js
     FoodModule ..> RegionModule : reads food scarcity
     GraphicsThemeModule ..> RegionModule : reads themeId
 

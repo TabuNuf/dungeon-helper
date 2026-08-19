@@ -32,6 +32,11 @@ item list, the manual Show button vs. the optional auto-reveal on battle
 end, and the other deliberate player-display exception to this file's
 "felt, not read" stance.
 
+`encounters.md` covers the encounter type table: the thirty types and their
+`'combat'`/`'card'` activation flows, how a roll generates either a wildlife
+label or a keyword line, and the replace-on-next-roll lifecycle that
+replaced the old real-time auto-resolve timeout.
+
 `open-questions.md` collects every open question from every file in one place, so there's a single spot to check before assuming something's settled, and a single spot to update when one gets answered.
 
 `build-plan.md` is the sequence: every step from the code as it stands today to the finished architecture, what each one touches, how you know it worked, and which steps are gated on an open question. The other files describe *what* is being built; this one describes *in what order* and *how you'll know*.

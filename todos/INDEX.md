@@ -14,11 +14,11 @@ To mark an issue done: rename its file with a `done-` prefix (e.g.
 paragraph to the body describing what changed, and remove its line from
 this list.
 
-1. 2026-08-17-encounter-types.md
-2. 2026-08-17-party-roster-character-sheets.md
-3. 2026-08-17-battle-tile-redesign.md
-4. 2026-08-17-treasure-generator.md
-5. 2026-08-18-stronger-tree-sway-in-high-wind.md
-6. 2026-08-18-individual-leaves-falling-in-autumn.md
-7. 2026-08-18-custom-environmental-conditions.md
-8. 2026-08-18-battle-conditions-content-pass.md
+1. 2026-08-17-party-roster-character-sheets.md
+2. 2026-08-17-battle-tile-redesign.md
+3. 2026-08-17-treasure-generator.md
+4. 2026-08-18-stronger-tree-sway-in-high-wind.md
+5. 2026-08-18-individual-leaves-falling-in-autumn.md
+6. 2026-08-18-custom-environmental-conditions.md
+7. 2026-08-18-battle-conditions-content-pass.md
+8. 2026-08-18-track-party-size-and-level.md

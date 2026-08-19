@@ -137,7 +137,16 @@ classDiagram
         -nextRollAtGameTime number
         +addEncounter(data) void
         +resolveEncounter(id) void
+        +activateEncounter(id) void
         +setThreatLevel(level) void
+    }
+
+    class EncounterTypeDefinition {
+        <<data file>>
+        +id string
+        +label string
+        +activation string
+        +pools object
     }
 
     class BattleModule {
@@ -205,6 +214,7 @@ classDiagram
 
     WeatherModule ..> RegionModule : reads weather profile and wind profile
     EncounterModule ..> RegionModule : reads wildlife table
+    EncounterModule --> EncounterTypeDefinition : loads plain data from encounterTypes.js
     FoodModule ..> RegionModule : reads food scarcity
     GraphicsThemeModule ..> RegionModule : reads themeId
 
@@ -267,7 +277,7 @@ A module opts in by implementing `deserialize(data)` (see the contract above); o
 
 **Food.** Holds `foodUnits` and `consumptionPerGameDay`. `tick()` listens for a `clock:dayChanged` event (new — `ClockModule` would need to emit this when `gameTime` crosses a day boundary) and decrements `foodUnits` accordingly. How easy it is to top that back up by foraging comes from the region's food profile and the current season, so berries in a northern winter are near-impossible and a Mediterranean autumn is generous. Messages: `addFood`, `setConsumptionRate`.
 
-**Monsters arriving (encounters).** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes, reused rather than reinvented. The table it rolls on is the region's `wildlife` list, so what shows up in a coastal region differs from what shows up in the north without any code knowing about either. Messages: `addEncounter`, `resolveEncounter`, `setThreatLevel`.
+**Encounters.** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes, reused rather than reinvented. A roll picks a random entry from `state/encounterTypes.js`'s thirty types: the one `'combat'` type still rolls a creature off the region's `wildlife` list (so what shows up in a coastal region differs from what shows up in the north without any code knowing about either), while the other twenty-nine `'card'` types generate a short keyword line from their own static pools instead. Messages: `addEncounter`, `resolveEncounter`, `activateEncounter`, `setThreatLevel`. `encounters.md` has the full type table, the activation branching, and the replace-on-next-roll lifecycle.
 
 **Battle.** Holds `roster` (persistent PCs, added once and never cleared by
 `stopBattle`) and `combatants` (the current fight's present roster members

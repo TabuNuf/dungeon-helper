@@ -6,12 +6,21 @@
 // appearing on the players' ambient display before it appears in the
 // fiction would give the game away, so there's no display module here.
 //
-// An active encounter either gets activated into a battle
-// (`activateEncounter`, which emits 'encounter-activated' for BattleModule
-// to react to -- see battle-tracker.md) or resolved, manually or on its
-// own: `tick` auto-resolves anything the GM hasn't reacted to within
-// ENCOUNTER_AUTO_RESOLVE_MS of real time, so the list can't grow without
-// bound across a session.
+// A roll picks a random entry from ENCOUNTER_TYPES (state/encounterTypes.js).
+// 'combat' types (just monster-ambush) still draw the actual creature off
+// the region's wildlife table, same lookup as before this table existed.
+// 'card' types generate a short keyword line from the type's own pools
+// instead -- not scripted text, just enough for the GM to improvise from.
+// Either way, activating it removes it (or, for a card, reveals it) --
+// see activateEncounter. There's no real-time auto-resolve any more: a
+// rolled encounter stays live until the GM activates/resolves it, or until
+// the next successful roll replaces it -- see _pushRolledEncounter. A
+// manually GM-typed encounter (addEncounter) is untouched by that
+// replacement; it's a separate, always-available escape hatch that
+// predates the type table and behaves exactly as it always has (a plain
+// label that activates straight into battle). See Specification/encounters.md.
+const { ENCOUNTER_TYPES } = require('../state/encounterTypes');
+
 const ENCOUNTER_ROLL_MIN_HOURS = 2;
 const ENCOUNTER_ROLL_MAX_HOURS = 8;
 
@@ -21,10 +30,9 @@ const ENCOUNTER_ROLL_MAX_HOURS = 8;
 const THREAT_CHANCE = { low: 0.2, normal: 0.4, high: 0.65 };
 const THREAT_LEVELS = Object.keys(THREAT_CHANCE);
 
-// Deliberately real (wall-clock) time, not game time: an encounter that
-// sits ignored should clear out within a minute of actual play regardless
-// of how fast the in-game clock is currently running.
-const ENCOUNTER_AUTO_RESOLVE_MS = 60 * 1000;
+function pick(entries) {
+  return entries[Math.floor(Math.random() * entries.length)];
+}
 
 function weightedPick(entries) {
   const total = entries.reduce((sum, e) => sum + e.weight, 0);
@@ -41,7 +49,7 @@ class EncounterModule {
 
   constructor() {
     this.threatLevel = 'normal';
-    this.activeEncounters = []; // { id, label, gameTime }
+    this.activeEncounters = []; // { id, source, typeId, typeLabel, activation, label, revealed, gameTime }
     this.nextRollAtGameTime = 0;
     this._nextLocalId = 1;
   }
@@ -52,13 +60,7 @@ class EncounterModule {
     this._scheduleNextRoll(ctx.gameTime);
   }
 
-  // Auto-resolves anything the GM hasn't reacted to within
-  // ENCOUNTER_AUTO_RESOLVE_MS of real time -- see the module comment.
-  tick(ctx) {
-    if (this.activeEncounters.length === 0) return;
-    const now = Date.now();
-    this.activeEncounters = this.activeEncounters.filter((e) => now - e.realCreatedAt < ENCOUNTER_AUTO_RESOLVE_MS);
-  }
+  tick(ctx) {}
 
   handleMessage(action, payload, ctx) {
     switch (action) {
@@ -90,30 +92,55 @@ class EncounterModule {
     this._scheduleNextRoll(ctx.gameTime);
   }
 
-  // Guarded exactly like WeatherModule's reinterpretation rules: a
-  // filter that leaves nothing (say, a region/season/time-of-day
-  // combination with no matching wildlife entries) is a no-op roll
-  // rather than an error.
+  // Guarded exactly like WeatherModule's reinterpretation rules: a filter
+  // that leaves nothing (say, a region/season/time-of-day combination with
+  // no matching wildlife entries) is a no-op roll rather than an error --
+  // that only applies when the picked type is the 'combat' one, since
+  // 'card' types generate from their own static pools and can't come up
+  // empty.
   _rollEncounter(ctx) {
     const chance = THREAT_CHANCE[this.threatLevel] ?? THREAT_CHANCE.normal;
     if (Math.random() >= chance) return;
 
-    const region = ctx.getModule('region').region();
-    const seasonModule = ctx.getModule('season');
-    const season = seasonModule ? seasonModule.season : null;
-    const isDaytime = seasonModule ? seasonModule.isDaytime : true;
-    const timeOfDay = isDaytime ? 'day' : 'night';
+    const type = pick(ENCOUNTER_TYPES);
 
-    const pool = (region.wildlife || []).filter(
-      (w) => (!season || w.seasons.includes(season)) && (w.timeOfDay === 'any' || w.timeOfDay === timeOfDay)
-    );
-    if (pool.length === 0) return;
+    if (type.activation === 'combat') {
+      const region = ctx.getModule('region').region();
+      const seasonModule = ctx.getModule('season');
+      const season = seasonModule ? seasonModule.season : null;
+      const isDaytime = seasonModule ? seasonModule.isDaytime : true;
+      const timeOfDay = isDaytime ? 'day' : 'night';
 
-    this._pushEncounter(weightedPick(pool).label, ctx);
+      const pool = (region.wildlife || []).filter(
+        (w) => (!season || w.seasons.includes(season)) && (w.timeOfDay === 'any' || w.timeOfDay === timeOfDay)
+      );
+      if (pool.length === 0) return;
+
+      this._pushRolledEncounter(type, weightedPick(pool).label, ctx);
+      return;
+    }
+
+    const keywords = Object.values(type.pools).map(pick).join(', ');
+    this._pushRolledEncounter(type, keywords, ctx);
   }
 
-  _pushEncounter(label, ctx) {
-    const entry = { id: `enc-${this._nextLocalId++}`, label, gameTime: ctx.gameTime, realCreatedAt: Date.now() };
+  // Only one rolled encounter is ever live at a time -- a fresh successful
+  // roll replaces whatever previous rolled encounter is still sitting there
+  // unactivated, rather than piling up. Manually GM-added encounters
+  // (source: 'manual') are a separate list from the GM's point of view and
+  // aren't touched by this.
+  _pushRolledEncounter(type, content, ctx) {
+    this.activeEncounters = this.activeEncounters.filter((e) => e.source !== 'roll');
+    const entry = {
+      id: `enc-${this._nextLocalId++}`,
+      source: 'roll',
+      typeId: type.id,
+      typeLabel: type.label,
+      activation: type.activation,
+      label: content,
+      revealed: false,
+      gameTime: ctx.gameTime
+    };
     this.activeEncounters.push(entry);
     ctx.emit('encounter-added', entry);
   }
@@ -121,25 +148,41 @@ class EncounterModule {
   addEncounter(label, ctx) {
     const text = String(label || '').trim();
     if (!text) return;
-    this._pushEncounter(text, ctx);
+    const entry = {
+      id: `enc-${this._nextLocalId++}`,
+      source: 'manual',
+      typeId: null,
+      typeLabel: 'Custom',
+      activation: 'combat',
+      label: text,
+      revealed: false,
+      gameTime: ctx.gameTime
+    };
+    this.activeEncounters.push(entry);
+    ctx.emit('encounter-added', entry);
   }
 
   resolveEncounter(id) {
     this.activeEncounters = this.activeEncounters.filter((e) => e.id !== id);
   }
 
-  // Removes the encounter (same as resolving it) and emits
-  // 'encounter-activated' for BattleModule to react to -- this module
-  // never reaches into BattleModule itself; ctx.getModule() is for reading
-  // another module's state, not mutating it (see ARCHITECTURE.md). One
-  // encounter becomes one combatant, D&D-style ("2 wolves" is one
-  // initiative entry), which is exactly what BattleModule.addMonster
-  // already does with the label as-is.
+  // 'combat' entries (monster-ambush or a manually-typed one) behave exactly
+  // as before: removed from the list and 'encounter-activated' emitted with
+  // the label, for BattleModule to react to -- this module never reaches
+  // into BattleModule itself; ctx.getModule() is for reading another
+  // module's state, not mutating it (see ARCHITECTURE.md). 'card' entries
+  // instead just flip `revealed` and stay put, so the GM panel can show the
+  // keyword line -- resolveEncounter is what clears those out once the GM
+  // is done improvising.
   activateEncounter(id, ctx) {
     const entry = this.activeEncounters.find((e) => e.id === id);
     if (!entry) return;
-    this.activeEncounters = this.activeEncounters.filter((e) => e.id !== id);
-    ctx.emit('encounter-activated', { label: entry.label });
+    if (entry.activation === 'combat') {
+      this.activeEncounters = this.activeEncounters.filter((e) => e.id !== id);
+      ctx.emit('encounter-activated', { label: entry.label });
+      return;
+    }
+    entry.revealed = true;
   }
 
   setThreatLevel(level) {
@@ -153,15 +196,7 @@ class EncounterModule {
   deserialize(data) {
     if (!data) return;
     if (THREAT_LEVELS.includes(data.threatLevel)) this.threatLevel = data.threatLevel;
-    // realCreatedAt is backfilled to now for anything restored from a
-    // snapshot saved before it existed, so an old encounter gets a fresh
-    // full timeout on restore instead of reading as already-expired.
-    if (Array.isArray(data.activeEncounters)) {
-      this.activeEncounters = data.activeEncounters.map((e) => ({
-        ...e,
-        realCreatedAt: Number.isFinite(e.realCreatedAt) ? e.realCreatedAt : Date.now()
-      }));
-    }
+    if (Array.isArray(data.activeEncounters)) this.activeEncounters = data.activeEncounters;
     if (Number.isFinite(data.nextRollAtGameTime)) this.nextRollAtGameTime = data.nextRollAtGameTime;
 
     const maxId = this.activeEncounters.reduce((max, e) => {

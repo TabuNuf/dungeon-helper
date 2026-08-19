@@ -14,6 +14,14 @@ would surface in the GM panel (a button next to the paste box that fills
 should vary by region/encounter difficulty. Needs its own scoping pass
 before implementation.
 
+**2026-08-18 update (encounter types shipped):** `EncounterModule` now has a
+`hidden-treasure-cache` encounter type (`done-2026-08-17-encounter-types.md`,
+`Specification/encounters.md`) that shows the GM a container/condition
+keyword card (e.g. "a battered wagon, locked tight") on activation. It is
+*not* wired into this module at all — the GM still opens this panel and
+pastes the loot list by hand. Worth deciding, when this is picked up,
+whether that card should eventually auto-suggest a matching loot list.
+
 **2026-08-18 update:** the intended axis for generation is enemy/encounter
 difficulty specifically — harder fights should generate richer loot — rather
 than (or possibly in addition to) region. `BattleModule`'s combatants

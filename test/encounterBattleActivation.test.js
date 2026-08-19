@@ -66,37 +66,12 @@ test('activating a second encounter mid-battle adds a combatant without resettin
   assert.ok(Number.isInteger(orcs.initiative), 'the new arrival still gets an initiative roll');
 });
 
-test('an ignored encounter auto-resolves after ENCOUNTER_AUTO_RESOLVE_MS of real time', () => {
-  const engine = buildEngine();
-  const encounter = engine.getModule('encounter');
-  engine.handleMessage({ type: 'encounter.addEncounter', label: 'A distant howl' });
-  assert.equal(encounter.activeEncounters.length, 1);
-
-  // Backdate creation instead of waiting a real minute.
-  encounter.activeEncounters[0].realCreatedAt = Date.now() - 61 * 1000;
-  engine.tick();
-
-  assert.equal(encounter.activeEncounters.length, 0, 'timed out encounter is dropped');
-});
-
-test('a fresh encounter survives a tick well within the timeout', () => {
+test('a fresh encounter survives a tick with no real-time timeout to speak of', () => {
   const engine = buildEngine();
   const encounter = engine.getModule('encounter');
   engine.handleMessage({ type: 'encounter.addEncounter', label: 'A distant howl' });
 
   engine.tick();
 
-  assert.equal(encounter.activeEncounters.length, 1, 'not old enough to time out yet');
-});
-
-test('deserialize backfills a missing realCreatedAt to now rather than treating it as already expired', () => {
-  const engine = buildEngine();
-  const encounter = engine.getModule('encounter');
-  encounter.deserialize({ activeEncounters: [{ id: 'enc-1', label: 'Legacy entry', gameTime: 0 }] });
-
-  assert.equal(encounter.activeEncounters.length, 1);
-  assert.ok(Number.isFinite(encounter.activeEncounters[0].realCreatedAt));
-
-  engine.tick();
-  assert.equal(encounter.activeEncounters.length, 1, 'freshly backfilled entry should not immediately expire');
+  assert.equal(encounter.activeEncounters.length, 1, 'no auto-resolve any more -- see encounterModule.test.js for the replace-on-next-roll lifecycle');
 });
