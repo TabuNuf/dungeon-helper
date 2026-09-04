@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Help &mdash; Weather &amp; Time</title>
+<!--
+  A standalone instruction file, not part of the app: it sits at the root of
+  the project and is meant to be opened by double-clicking it. All styling is
+  inline and there is no JavaScript, so it needs no server, no network, and no
+  sibling files.
+
+  The three tabs are plain CSS: a radio input per tab, hidden but still
+  focusable, with `:checked ~` selectors revealing the matching panel. That
+  keeps the file scriptless and keyboard-navigable, and printing overrides it
+  to show everything at once.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0 1.5rem 5rem;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #14161c;
+    color: #eae7e0;
+    line-height: 1.65;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+
+  header { padding: 2.4rem 0 1.2rem; }
+  h1 { font-size: 1.6rem; font-weight: 600; margin: 0 0 0.4rem; }
+  h1 .sub { font-weight: 400; color: #9a95a8; font-size: 1.1rem; margin-left: 0.5rem; }
+  .lede { color: #b9b4c4; margin: 0; max-width: 62ch; }
+
+  h2 {
+    font-size: 1.15rem;
+    margin: 2.4rem 0 0.9rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid #2a2d38;
+  }
+  .tabpanel > h2:first-child { margin-top: 1.6rem; }
+  h3 { font-size: 0.98rem; margin: 1.6rem 0 0.5rem; color: #cfd6e6; }
+  p { margin: 0.7rem 0; max-width: 68ch; }
+  ul, ol { max-width: 68ch; padding-left: 1.3rem; }
+  li { margin: 0.35rem 0; }
+  a { color: #8ab0e8; }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85em;
+    background: #232733;
+    border: 1px solid #2a2d38;
+    border-radius: 5px;
+    padding: 0.1em 0.4em;
+  }
+  pre {
+    background: #1c1f29;
+    border: 1px solid #2a2d38;
+    border-radius: 10px;
+    padding: 0.9rem 1.1rem;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    line-height: 1.6;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: 1em; }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8em;
+    background: #232733;
+    border: 1px solid #3a4050;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 0.1em 0.45em;
+  }
+
+  .panel {
+    background: #1c1f29;
+    border: 1px solid #2a2d38;
+    border-radius: 12px;
+    padding: 1.1rem 1.3rem;
+    margin: 1rem 0;
+  }
+  .panel h3 { margin-top: 0; color: #eae7e0; font-size: 1rem; }
+  .panel p:last-child, .panel ul:last-child { margin-bottom: 0; }
+
+  .note {
+    border-left: 3px solid #5b7fb5;
+    background: #1a2130;
+    border-radius: 0 8px 8px 0;
+    padding: 0.8rem 1.1rem;
+    margin: 1.2rem 0;
+    font-size: 0.92rem;
+  }
+  .note.warn { border-left-color: #b58a3a; background: #241f14; }
+  .note strong { color: #fff; }
+
+  .scroll { overflow-x: auto; margin: 1rem 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 0.5rem 0.8rem; border-bottom: 1px solid #2a2d38; vertical-align: top; }
+  th { color: #9a95a8; font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  td:first-child { white-space: nowrap; color: #cfd6e6; }
+
+  .index { columns: 2; column-gap: 2rem; font-size: 0.92rem; }
+  .index a { text-decoration: none; }
+  .index a:hover { text-decoration: underline; }
+
+  /* --- Tabs -------------------------------------------------------------
+     The radios are moved off-screen rather than display:none'd, so they keep
+     keyboard focus and arrow-key switching. */
+  .tabstate {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+  .tabs {
+    display: flex;
+    gap: 0.4rem;
+    border-bottom: 1px solid #2a2d38;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .tabs label {
+    padding: 0.6rem 1.1rem;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 9px 9px 0 0;
+    color: #9a95a8;
+    cursor: pointer;
+    font-size: 0.92rem;
+    margin-bottom: -1px;
+    white-space: nowrap;
+  }
+  .tabs label:hover { color: #eae7e0; background: #1a1d26; }
+
+  .tabpanel { display: none; }
+
+  #tab-start:checked  ~ .tabs label[for="tab-start"],
+  #tab-app:checked    ~ .tabs label[for="tab-app"],
+  #tab-todo:checked   ~ .tabs label[for="tab-todo"] {
+    color: #eae7e0;
+    background: #1c1f29;
+    border-color: #2a2d38;
+    border-bottom: 1px solid #1c1f29;
+  }
+  #tab-start:checked ~ #panel-start,
+  #tab-app:checked   ~ #panel-app,
+  #tab-todo:checked  ~ #panel-todo { display: block; }
+
+  /* Visible focus ring for keyboard users, since the input itself is hidden. */
+  #tab-start:focus-visible ~ .tabs label[for="tab-start"],
+  #tab-app:focus-visible   ~ .tabs label[for="tab-app"],
+  #tab-todo:focus-visible  ~ .tabs label[for="tab-todo"] {
+    outline: 2px solid #5b7fb5;
+    outline-offset: -2px;
+  }
+
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid #2a2d38;
+    color: #7f8aa3;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 620px) {
+    .index { columns: 1; }
+    .tabs label { padding: 0.55rem 0.7rem; font-size: 0.85rem; }
+  }
+
+  /* On paper there are no tabs, so show every section in order. */
+  @media print {
+    .tabs { display: none; }
+    .tabpanel { display: block !important; }
+    body { background: #fff; color: #000; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Weather &amp; Time <span class="sub">Help</span></h1>
+  <p class="lede">A local web app for running an atmospheric weather-and-time
+  display during tabletop RPG sessions. Your computer runs the server, players
+  watch a tablet showing the in-world time, date, season, and weather, and you
+  control all of it from a separate GM panel. This page is the whole manual.</p>
+</header>
+
+<!-- Tab state. These must stay siblings of .tabs and the panels for the
+     `:checked ~` selectors above to reach them. -->
+<input class="tabstate" type="radio" name="tab" id="tab-start" checked />
+<input class="tabstate" type="radio" name="tab" id="tab-app" />
+<input class="tabstate" type="radio" name="tab" id="tab-todo" />
+
+<nav class="tabs">
+  <label for="tab-start">Getting started</label>
+  <label for="tab-app">The app</label>
+  <label for="tab-todo">The backlog</label>
+</nav>
+
+<!-- ==================== TAB 1: Getting started ==================== -->
+<section class="tabpanel" id="panel-start">
+
+<h2>Starting it up</h2>
+
+<p>Your computer is the server. You need
+<a href="https://nodejs.org">Node.js</a> 18 or newer on it. From the project
+folder:</p>
+
+<pre><code>npm install
+npm start</code></pre>
+
+<p>It prints the addresses it serves:</p>
+
+<pre><code>GM control panel: http://localhost:3000/gm
+Tablet display:   http://localhost:3000/display
+Backlog editor:   http://localhost:3000/gm/todos.html</code></pre>
+
+<p>Open the <strong>GM control panel</strong> on the computer running the
+server. That's the page you drive the session from. Stop the server with
+<kbd>Ctrl+C</kbd> in the terminal; it saves on the way out.</p>
+
+<div class="note">
+  <strong>Working on the code?</strong> <code>npm run dev</code> runs the same
+  server under nodemon, restarting it whenever a file changes.
+  <code>npm test</code> runs the test suite.
+</div>
+
+<h2>Connecting the tablet</h2>
+
+<p>The tablet needs your computer's local network address, not
+<code>localhost</code> &mdash; on the tablet, <code>localhost</code> means the
+tablet itself.</p>
+
+<ol>
+  <li>Put the computer and the tablet on the same Wi-Fi network.</li>
+  <li>Find the computer's IP. On a Mac, in Terminal:
+    <pre><code>ipconfig getifaddr en0</code></pre>
+    If that prints nothing, try <code>en1</code>. You'll get something like
+    <code>192.168.1.42</code>. (Or: System Settings &rarr; Wi-Fi &rarr;
+    Details.)</li>
+  <li>On the tablet, open <code>http://192.168.1.42:3000/display</code>, using
+  your own address.</li>
+</ol>
+
+<p>The GM panel's <strong>Tablet Display</strong> tile shows this URL with a
+Copy button, already filled in with the address it thinks the tablet should
+use. Double-check the IP matches your network.</p>
+
+<p>Put the tablet's browser into full-screen mode so no browser chrome shows
+&mdash; in Safari, the address bar's &ldquo;&hellip;&rdquo; menu, or add the
+page to the home screen as a web app.</p>
+
+<div class="note warn">
+  <strong>The IP can change.</strong> Your computer gets a new local address
+  when it reconnects to Wi-Fi, and the tablet will stop connecting. Re-check
+  the IP, or reserve a static one for the computer in your router's settings if
+  you'll run this often.
+</div>
+
+<h2>Playing over the internet</h2>
+
+<p>Not needed for a same-room game, and not something to set up until you want
+it. If a remote player's screen should connect over the internet rather than
+local Wi-Fi, the two usual routes are port-forwarding on your router, or a
+tunnelling tool like Tailscale or ngrok that skips router configuration
+entirely. Neither needs any change to the app itself.</p>
+
+<h2>Running a session</h2>
+
+<p>Once both screens are up, everything happens on the GM panel and appears on
+the tablet within the second. The controls you'll reach for most:</p>
+
+<ul>
+  <li><strong>Pause</strong> and the speed field on Session Clock, to stop time
+  during a long conversation or run it fast while the party travels.</li>
+  <li><strong>Jump forward</strong> buttons, for resting and travel. The
+  weather, season, and moon all move with the jump.</li>
+  <li><strong>Quick presets</strong> on Weather, when you want a specific sky
+  right now instead of waiting for the engine to drift there.</li>
+  <li><strong>Start Battle</strong> on the Battle tile, which sorts everyone by
+  initiative and tracks whose turn it is.</li>
+  <li><strong>Show Treasure</strong>, the one moment you deliberately put
+  something in front of the players.</li>
+</ul>
+
+<p>Every tile is described in detail on the <strong>The app</strong> tab.</p>
+
+<h2>How state is saved</h2>
+
+<p>The server writes everything to <code>save-state.json</code> every 30
+seconds, and again when you stop it with <kbd>Ctrl+C</kbd>. Restarting picks up
+where you left off &mdash; same time, weather, party, and battle. Only an
+ungraceful crash loses anything, and at most the last 30 seconds.</p>
+
+<h2>Troubleshooting</h2>
+
+<div class="scroll">
+<table>
+  <tr><th>Symptom</th><th>Fix</th></tr>
+  <tr>
+    <td>Tablet won't connect</td>
+    <td>Both devices on the same Wi-Fi? Is the IP still correct? Is the server
+    still running? Use the IP, not <code>localhost</code>.</td>
+  </tr>
+  <tr>
+    <td>Worked yesterday, not today</td>
+    <td>The computer's local IP almost certainly changed. Re-run
+    <code>ipconfig getifaddr en0</code> and use the new one.</td>
+  </tr>
+  <tr>
+    <td>Header badge is red</td>
+    <td>The panel lost the server. Check the terminal is still running
+    <code>npm start</code>, then reload the page.</td>
+  </tr>
+  <tr>
+    <td><code>EADDRINUSE</code> on start</td>
+    <td>Something is already on port 3000 &mdash; probably an older copy of
+    this server. Stop it, or use another port with
+    <code>PORT=3001 npm start</code>.</td>
+  </tr>
+  <tr>
+    <td>Weather won't change on its own</td>
+    <td>An axis you set by hand stays put. Look for a <em>manually set</em>
+    badge and press the matching <em>change automatically again</em> button.</td>
+  </tr>
+  <tr>
+    <td>Clock isn't moving</td>
+    <td>Either paused, or the speed is set to 0 game minutes.</td>
+  </tr>
+  <tr>
+    <td>Backlog page won't save</td>
+    <td>It needs the server running, and a server started before the backlog
+    feature was added won't have the route &mdash; restart it.</td>
+  </tr>
+</table>
+</div>
+
+</section>
+
+<!-- ==================== TAB 2: The app ==================== -->
+<section class="tabpanel" id="panel-app">
+
+<h2>The idea</h2>
+
+<p>Your computer holds the live game state: an in-world clock, a season, a
+region and its weather, the party, an active battle. Two browser pages connect
+to it over a websocket and stay in sync instantly:</p>
+
+<ul>
+  <li><strong>The GM panel</strong> (<code>/gm</code>) on your computer &mdash;
+  every control, plus information the players shouldn't see.</li>
+  <li><strong>The player display</strong> (<code>/display</code>) on a tablet
+  in the middle of the table.</li>
+</ul>
+
+<p>The guiding rule for the display is that it should be <em>felt, not
+read</em>. Success is a player glancing up, noticing the light has gone orange,
+and saying "we should get moving" &mdash; not a player studying a readout.
+That's why so little text appears on it, why changes ease in instead of
+snapping, and why the few exceptions are deliberate and opt-in.</p>
+
+<h3>What the players see</h3>
+
+<p>An animated sky with the sun or moon tracking across it, clouds that thicken
+and thin, precipitation, wind, a seasonal tree on the horizon, and the in-world
+time and date. Two things appear only when you choose:</p>
+
+<ul>
+  <li><strong>The current battle turn</strong> &mdash; whose turn it is, plus a
+  Done button, if you've enabled player controls on the Battle tile.</li>
+  <li><strong>A treasure reveal</strong> &mdash; the item list, when you press
+  Show Treasure.</li>
+</ul>
+
+<p>The forecast hint ("change coming soon") is GM-only and never reaches the
+display.</p>
+
+<h2>The tiles</h2>
+
+<p>Each tile below is one section of the GM panel. They're independent modules,
+so the panel shows whichever ones are registered &mdash; if something here is
+missing on your screen, or vice versa, that's why.</p>
+
+<div class="panel">
+  <div class="index">
+    <a href="#t-clock">Session Clock</a><br />
+    <a href="#t-region">Region</a><br />
+    <a href="#t-weather">Weather</a><br />
+    <a href="#t-food">Food</a><br />
+    <a href="#t-encounters">Encounters</a><br />
+    <a href="#t-characters">Characters</a><br />
+    <a href="#t-battle">Battle</a><br />
+    <a href="#t-treasure">Treasure</a><br />
+    <a href="#t-sound">Sound</a><br />
+    <a href="#t-theme">Theme</a><br />
+    <a href="#t-display">Tablet Display</a>
+  </div>
+</div>
+
+<div class="panel" id="t-clock">
+  <h3>Session Clock</h3>
+  <p>The in-world time and date, in large type. The clock runs on its own once
+  the server is up.</p>
+  <ul>
+    <li><strong>Pause</strong> stops time advancing; press again to resume.</li>
+    <li><strong>1 real minute = N game minutes</strong> sets the speed. 30 is
+    the default. Set it to 0 to freeze time while leaving the clock running.</li>
+    <li><strong>Jump forward</strong>: +1 hr, +6 hrs, +12 hrs, +1 day, +10 days,
+    or a custom number of hours or days.</li>
+    <li><strong>Set exact time</strong> jumps to a specific date and time.</li>
+  </ul>
+  <p>Jumping carries the rest of the world with it &mdash; the weather, the
+  season, the moon phase, and any pending encounters all recompute &mdash; so a
+  ten-day jump lands you in plausibly different conditions rather than the same
+  afternoon.</p>
+</div>
+
+<div class="panel" id="t-region">
+  <h3>Region</h3>
+  <p>The region sets the climate the weather engine works within. Five are
+  built in: The Northern Reach, The Arid Highlands, The Coastal Reaches, The
+  Temperate Interior, and The Tropical Basin.</p>
+  <ul>
+    <li><strong>Region</strong> picks the active one. Switching changes what
+    weather is plausible from that moment on.</li>
+    <li><strong>Region settings</strong> opens the data behind it &mdash;
+    temperature ranges, how windy and cloudy it tends to be, which phenomena
+    can occur. <strong>Save region settings</strong> keeps your changes;
+    <strong>Reset to default</strong> restores the built-in values.</li>
+    <li><strong>Open region editor &rarr;</strong> opens the same data in a
+    full page of its own, which is easier for a long retuning session than the
+    tile.</li>
+  </ul>
+  <p>Editing the active region's numbers changes what the weather drifts toward
+  without resetting the weather you have right now.</p>
+</div>
+
+<div class="panel" id="t-weather">
+  <h3>Weather</h3>
+  <p>Weather isn't one setting but four independent axes that drift within the
+  region's limits, plus phenomena. The label at the top is the plain-English
+  summary of where they sit.</p>
+  <ul>
+    <li><strong>Quick presets</strong>: clear, partly cloudy, overcast, rain,
+    mixed, snow, storm, blizzard. One click moves several axes at once.</li>
+    <li><strong>Temperature</strong>, <strong>Cloud cover</strong>,
+    <strong>Wind</strong>, and <strong>Lightning</strong> can each be set by
+    hand. An axis you set shows a <em>manually set</em> badge and stops
+    drifting until you press its <em>Let &hellip; change automatically again</em>
+    button. The other axes keep drifting meanwhile.</li>
+    <li><strong>Precipitation</strong> and <strong>snow depth</strong> are
+    readouts, not controls &mdash; they follow from temperature, cloud, and
+    time.</li>
+    <li><strong>Phenomena</strong> (fog, sandstorms, and the like) can be frozen
+    on or released back to automatic.</li>
+  </ul>
+  <p>The <em>change coming soon</em> badge warns you the engine is about to roll
+  new weather, so you can narrate ahead of it. Players never see it.</p>
+</div>
+
+<div class="panel" id="t-food">
+  <h3>Food</h3>
+  <p>Tracks the party's rations between towns.</p>
+  <ul>
+    <li><strong>Supply</strong> shows units on hand and, as a badge, how many
+    days that lasts at the current rate.</li>
+    <li><strong>Add</strong> adds units bought or found.</li>
+    <li><strong>Forage</strong> rolls for food found in the wild; the result
+    appears beside the button. What you find depends on the region and the
+    weather &mdash; foraging a blizzard goes badly.</li>
+    <li><strong>Consumption per day</strong> is how much the party eats; set it
+    to match party size.</li>
+  </ul>
+</div>
+
+<div class="panel" id="t-encounters">
+  <h3>Encounters</h3>
+  <p>A queue of things waiting to happen, drawing on a table of thirty
+  encounter types.</p>
+  <ul>
+    <li><strong>Threat level</strong> (Low / Normal / High) colors what gets
+    generated.</li>
+    <li><strong>Add</strong> queues an encounter you've written yourself.</li>
+    <li>Each queued item has <strong>Activate</strong> to put it in play and
+    <strong>Resolve</strong> to close it out.</li>
+  </ul>
+  <p>Activating gives you either a combat encounter or a keyword card &mdash; a
+  short evocative prompt, like a container and its condition. Cards are for you
+  to read and improvise from; they don't go to the display.</p>
+</div>
+
+<div class="panel" id="t-characters">
+  <h3>Characters</h3>
+  <p>The party roster. <strong>Add</strong> creates a character, and each one
+  holds a D&amp;D 5e stat sheet you fill in by hand: ability scores, AC, HP,
+  initiative bonus, and proficiencies. Skill and save bonuses are computed from
+  the ability scores and proficiency rather than typed in.</p>
+  <p>Other tiles read this roster &mdash; Battle pulls initiative bonuses from
+  it &mdash; so it's worth filling in once per campaign.</p>
+</div>
+
+<div class="panel" id="t-battle">
+  <h3>Battle</h3>
+  <p>An initiative tracker for a single fight.</p>
+  <ul>
+    <li>Mark which roster characters are <strong>present</strong>; they become
+    combatants.</li>
+    <li><strong>Add monster</strong> adds an enemy by name.</li>
+    <li>Each combatant has an initiative value you can type or roll, and a
+    second-action checkbox for anything acting twice a round.</li>
+    <li><strong>Reroll all</strong> rerolls initiative for everyone.</li>
+    <li><strong>Start Battle</strong> sorts by initiative and begins;
+    <strong>Next Turn</strong> advances; <strong>Stop Battle</strong> ends
+    it.</li>
+    <li><strong>Environmental conditions</strong> is a checklist covering
+    darkness, dim light, difficult terrain, half / three-quarters / total cover,
+    underwater combat, falling, and prone. Some are guessed from the current
+    weather and time of day; all can be toggled by hand. Each carries its rule
+    text as a tooltip.</li>
+  </ul>
+  <p>With player controls enabled, the display shows whose turn it is and a Done
+  button &mdash; the one place the display is meant to be read rather than
+  felt.</p>
+</div>
+
+<div class="panel" id="t-treasure">
+  <h3>Treasure</h3>
+  <p>Puts a loot list on the players' screen as a reveal.</p>
+  <ul>
+    <li>Type or paste the items into the box, comma-separated.</li>
+    <li><strong>Show Treasure</strong> reveals them; <strong>Clear</strong>
+    takes it down.</li>
+    <li><strong>Share treasure when battle ends</strong> reveals it
+    automatically the moment you stop a battle, so you don't have to reach for
+    the panel mid-scene.</li>
+  </ul>
+</div>
+
+<div class="panel" id="t-sound">
+  <h3>Sound</h3>
+  <p>An ambient track chosen automatically from the time of day and the weather
+  &mdash; eight combinations, from <code>day-calm</code> to
+  <code>night-storm</code>.</p>
+  <ul>
+    <li>The dropdown plus <strong>Set</strong> forces a specific track for a
+    set-piece scene; <strong>Auto</strong> hands control back to the engine.</li>
+    <li><strong>Test thunderclap</strong> and <strong>Test howl</strong> fire
+    the one-shot stings immediately instead of waiting for a real trigger.</li>
+  </ul>
+</div>
+
+<div class="panel" id="t-theme">
+  <h3>Theme</h3>
+  <p>The display's visual palette and its tree: <code>northern-pine</code>,
+  <code>arid-highland</code>, <code>coastal-mediterranean</code>, or
+  <code>temperate-inland</code>.</p>
+  <p>By default the theme <strong>follows the region</strong>, so changing
+  region changes the look. Pick one and press <strong>Set</strong> to pin it;
+  <strong>Follow region</strong> returns it to automatic.</p>
+</div>
+
+<div class="panel" id="t-display">
+  <h3>Tablet Display</h3>
+  <p>The address to open on the tablet, with a <strong>Copy</strong> button. The
+  badge in the page header shows the connection state &mdash; green when the
+  panel is talking to the server, red when it isn't.</p>
+</div>
+
+<h2>Adding or editing regions</h2>
+
+<p>For retuning an existing region, use the Region tile or the region editor
+page &mdash; no code involved.</p>
+
+<p>To add a brand new region, copy an existing entry in
+<code>state/regions.js</code> and adjust it; nothing else needs to change. Each
+region names a theme, some wildlife and food, and the flavored labels used for
+its weather &mdash; and then keeps almost everything else inside a
+<code>seasonal</code> block, so a region behaves differently in summer than in
+winter.</p>
+
+<p>Per season it defines:</p>
+
+<ul>
+  <li><strong>temperature</strong>, <strong>cloud</strong>, and
+  <strong>wind</strong>, each a random walk with a <code>min</code>,
+  <code>max</code>, a <code>target</code> it's pulled toward, a
+  <code>maxStep</code>, and a <code>reversionStrength</code>. The target is set
+  explicitly rather than derived from the range, so a season can sit near the
+  top of its range while still occasionally plunging.</li>
+  <li><strong>precipitation</strong> and <strong>lightning</strong>, each a
+  <code>cloudThreshold</code> and a <code>propensity</code> &mdash; they're
+  derived from cloud cover rather than walked on their own.</li>
+  <li><strong>cadence</strong>, how many hours the weather tends to hold before
+  stepping again.</li>
+  <li><strong>phenomena</strong>, a list of what can occur that season (fog,
+  sandstorm), each with its own chance and its own wind or precipitation
+  gate. A phenomenon absent from a season's list simply can't happen then.</li>
+</ul>
+
+<p>The built-in numbers are illustrative starting values shaped to feel right,
+not researched climate data. Retune them freely.
+<code>Specification/regions-and-weather.md</code> is the full description of
+the model.</p>
+
+<h2>Where things live</h2>
+
+<div class="scroll">
+<table>
+  <tr><th>Path</th><th>What it is</th></tr>
+  <tr><td><code>help.html</code></td><td>This page</td></tr>
+  <tr><td><code>server.js</code></td><td>Web + websocket server; registers every module</td></tr>
+  <tr><td><code>engine/</code></td><td>The module engine and the save/restore code</td></tr>
+  <tr><td><code>modules/</code></td><td>Server-side game modules &mdash; clock, season, moon, region, weather, food, encounters, characters, battle, treasure, sound, theme</td></tr>
+  <tr><td><code>state/</code></td><td>Plain data: region templates, region defaults, encounter types</td></tr>
+  <tr><td><code>public/gm/</code></td><td>GM panel, one file per tile under <code>modules/</code></td></tr>
+  <tr><td><code>public/display/</code></td><td>The tablet display</td></tr>
+  <tr><td><code>public/shared/</code></td><td>Helpers used by both pages</td></tr>
+  <tr><td><code>todos/</code></td><td>The backlog &mdash; see the next tab</td></tr>
+  <tr><td><code>Specification/</code></td><td>The design this is being built toward</td></tr>
+  <tr><td><code>save-state.json</code></td><td>The last saved game state</td></tr>
+</table>
+</div>
+
+<p>Features are modules on both sides &mdash; a <code>GameModule</code> on the
+server, a <code>UIModule</code> on the client &mdash; so one can be added or
+torn out without touching the rest.
+<code>Specification/ARCHITECTURE.md</code> is the full explanation.</p>
+
+</section>
+
+<!-- ==================== TAB 3: The backlog ==================== -->
+<section class="tabpanel" id="panel-todo">
+
+<h2>What the backlog is</h2>
+
+<p>Nothing to do with running a game: <code>todos/</code> is the list of work
+on the app itself &mdash; bugs to fix, features to build, ideas to scope. One
+task per file, kept in the project so it travels with the code.</p>
+
+<p>It's separate from <code>DEPLOYMENT-TODO.md</code>, which is specifically
+about hosting this online one day.</p>
+
+<h2>The editor</h2>
+
+<p>With the server running, open
+<strong><code>http://localhost:3000/gm/todos.html</code></strong>. Unlike this
+help file, that page does need the server, because it writes to disk.</p>
+
+<ul>
+  <li>The left column lists open tasks in priority order, numbered.
+  <strong>Drag a row</strong> to reprioritize.</li>
+  <li>Click a task to read and edit its title and body on the right. The body
+  is markdown.</li>
+  <li><strong>New task</strong> asks for a title and adds it at the bottom, at
+  lowest priority.</li>
+  <li><strong>Save</strong>, or <kbd>&#8984;S</kbd>, writes everything to disk.
+  The badge tracks unsaved changes and the browser warns before you close with
+  edits pending.</li>
+</ul>
+
+<p>The page reloads whenever it regains focus, as long as nothing is unsaved,
+so a tab left open all day won't overwrite a change made elsewhere.</p>
+
+<h2>The files</h2>
+
+<div class="scroll">
+<table>
+  <tr><th>Path</th><th>What it is</th></tr>
+  <tr>
+    <td><code>todos/open/&lt;id&gt;.json</code></td>
+    <td>One open task: <code>id</code>, <code>title</code>, <code>created</code>,
+    <code>status</code>, and a markdown <code>body</code>. The id matches the
+    filename, in the form <code>YYYY-MM-DD-slug</code>.</td>
+  </tr>
+  <tr>
+    <td><code>todos/order.json</code></td>
+    <td>Priority, and only priority: a list of ids, highest first. The task
+    files carry no priority of their own, so reordering touches this file
+    alone.</td>
+  </tr>
+  <tr>
+    <td><code>todos/archive/</code></td>
+    <td>Finished tasks, one markdown file each, with a note on what actually
+    changed. Kept as the record; never deleted.</td>
+  </tr>
+  <tr>
+    <td><code>todos/README.md</code></td>
+    <td>The same layout, explained next to the files.</td>
+  </tr>
+</table>
+</div>
+
+<p>One task per file means reading or editing one task never involves loading
+the others. Editing them by hand in an editor is perfectly fine &mdash; the
+page is a convenience, not the only way in.</p>
+
+<div class="note">
+  <strong>Two things that must agree.</strong> Every id in
+  <code>order.json</code> needs a file in <code>open/</code>, and every file in
+  <code>open/</code> needs to appear in <code>order.json</code>. If they drift
+  apart, the editor shows a warning banner across the top rather than quietly
+  guessing, and still lists any task missing from the order so it can't
+  disappear.
+</div>
+
+<h2>Finishing a task</h2>
+
+<p>The editor has no delete or done button on purpose. Completing a task means
+writing it out to <code>todos/archive/</code> with a paragraph describing what
+changed &mdash; and that note is the whole point of the archive, so it's done
+deliberately rather than by pressing a button. That also means the editor never
+deletes a file, which is what stops a stale browser tab from wiping a task
+added since it loaded.</p>
+
+<p>To drop a task you've decided not to do, remove its entry by hand, or ask
+for it to be archived with a note saying why.</p>
+
+</section>
+
+<footer>
+  Weather &amp; Time &mdash; a local tool for tabletop sessions. This file is
+  the documentation for the project; there is no separate README. Deeper design
+  detail on any feature lives in <code>Specification/</code>.
+</footer>
+
+</div>
+</body>
+</html>

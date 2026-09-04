@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Backlog &mdash; Weather &amp; Time</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="todos.css" />
+</head>
+<body class="todos-page">
+  <header>
+    <h1>Weather &amp; Time <span class="sub">Backlog</span></h1>
+    <div class="header-actions">
+      <span id="save-state" class="badge">Loading&hellip;</span>
+      <button id="new-task" type="button" class="ghost">New task</button>
+      <button id="save" type="button" disabled>Save</button>
+    </div>
+  </header>
+
+  <div id="warnings" class="warnings" hidden></div>
+
+  <!--
+    Two columns: the ordered list on the left (drag a row to reprioritize),
+    the full body of whichever row is selected on the right. One task is
+    open at a time, so a long backlog stays scannable.
+  -->
+  <main>
+    <section class="panel list-panel">
+      <h2>Priority <span class="hint">drag to reorder</span></h2>
+      <ol id="list"></ol>
+    </section>
+
+    <section class="panel detail-panel">
+      <div id="empty" class="empty">Select a task on the left.</div>
+      <form id="detail" hidden>
+        <label class="field">
+          <span>Title</span>
+          <input id="f-title" type="text" autocomplete="off" />
+        </label>
+        <div class="meta">
+          <span id="f-id"></span>
+          <span id="f-created"></span>
+        </div>
+        <label class="field grow">
+          <span>Body <em>markdown</em></span>
+          <textarea id="f-body" spellcheck="false"></textarea>
+        </label>
+      </form>
+    </section>
+  </main>
+
+  <script src="todos.js"></script>
+</body>
+</html>

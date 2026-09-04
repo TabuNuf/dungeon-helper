@@ -1,0 +1,153 @@
+/* Backlog page. Reuses the GM panel's palette from style.css (#14161c
+   ground, #1c1f29 panels, #2a2d38 borders) but overrides its auto-fit grid:
+   this page wants a fixed list/detail split that fills the window height,
+   not equal-width cards. */
+
+/* An explicit `display` on an element beats the hidden attribute's default
+   `display: none`, so #detail below would stay visible when hidden. */
+.todos-page [hidden] { display: none !important; }
+
+.todos-page .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.todos-page button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #3a4050;
+  background: #2f6b45;
+  color: #eae7e0;
+  cursor: pointer;
+}
+.todos-page button:hover:not(:disabled) { background: #387d51; }
+.todos-page button:disabled { opacity: 0.4; cursor: default; }
+.todos-page button.ghost { background: #242833; }
+.todos-page button.ghost:hover { background: #2e3340; }
+
+.todos-page .badge.dirty { background: #4d3d1f; color: #f0d9b9; }
+.todos-page .badge.saved { background: #1f4d2e; color: #b9f0c8; }
+.todos-page .badge.error { background: #5a2020; color: #f5c6c6; }
+
+.warnings {
+  margin: 0 1.6rem;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  background: #4d3d1f;
+  color: #f0d9b9;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+/* Override style.css's `main` grid for this page only. */
+.todos-page main {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) 1fr;
+  align-items: stretch;
+  gap: 1.2rem;
+  padding: 1.2rem 1.6rem 1.6rem;
+  max-width: 1400px;
+  height: calc(100vh - 70px);
+}
+.todos-page .panel { display: flex; flex-direction: column; min-height: 0; }
+
+.todos-page h2 .hint {
+  font-weight: 400;
+  color: #9a95a8;
+  font-size: 0.75rem;
+  margin-left: 0.5rem;
+}
+
+#list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  counter-reset: rank;
+  flex: 1;
+}
+
+#list li {
+  counter-increment: rank;
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.6rem 0.7rem;
+  margin-bottom: 0.35rem;
+  border: 1px solid #2a2d38;
+  border-radius: 8px;
+  background: #232733;
+  cursor: grab;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+#list li::before {
+  content: counter(rank);
+  color: #7f8aa3;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.1em;
+  text-align: right;
+  flex: none;
+}
+#list li:hover { border-color: #3d4557; }
+#list li.selected { border-color: #5b7fb5; background: #263148; }
+/* The row being dragged: dimmed so the gap it leaves reads as the insertion
+   point. */
+#list li.dragging { opacity: 0.35; cursor: grabbing; }
+#list li .date { color: #7f8aa3; font-size: 0.75rem; flex: none; }
+
+.detail-panel { overflow: hidden; }
+.empty { color: #7f8aa3; margin: auto; font-size: 0.9rem; }
+
+#detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.field { display: flex; flex-direction: column; gap: 0.35rem; }
+.field.grow { flex: 1; min-height: 0; }
+.field > span {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9a95a8;
+}
+.field > span em { text-transform: none; letter-spacing: 0; font-style: normal; opacity: 0.6; }
+
+#f-title, #f-body {
+  font: inherit;
+  background: #14161c;
+  color: #eae7e0;
+  border: 1px solid #2a2d38;
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+}
+#f-title { font-size: 1rem; }
+#f-title:focus, #f-body:focus { outline: none; border-color: #5b7fb5; }
+#f-body {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.meta {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.75rem;
+  color: #7f8aa3;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (max-width: 760px) {
+  .todos-page main { grid-template-columns: 1fr; height: auto; }
+  #f-body { min-height: 50vh; }
+}

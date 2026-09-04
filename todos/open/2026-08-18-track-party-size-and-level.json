@@ -1,0 +1,7 @@
+{
+  "id": "2026-08-18-track-party-size-and-level",
+  "title": "Track party size and level, for scaling random encounter difficulty",
+  "created": "2026-08-18",
+  "status": "open",
+  "body": "Raised while scoping `done-2026-08-17-encounter-types.md`'s random\nencounter generator: the GM wants encounter difficulty to scale off two\nnumbers, party size and average/party level, but neither is tracked\nanywhere in the app today. Explicitly called out as a *future* task — the\nGM said tracking itself isn't a priority right now, so the encounter-types\npass that shipped does **not** do any difficulty scaling at all (no manual\ninputs, no derived values); it's all keyword flavor, not filtered by\nlevel or size. This task covers building that scaling once it's picked up.\n\nLikely overlaps with `[[2026-08-17-party-roster-character-sheets]]`, which\nalready covers a fuller party data model (name, equipment, stats) reused\nacross battle/treasure/food. Worth deciding, when this is picked up,\nwhether party size/level is just an early slice of that roster work or a\nseparate lightweight field pair — the roster task's own scope note flags it\nneeds an interview pass anyway.\n"
+}

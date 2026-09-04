@@ -16,6 +16,7 @@ const { BattleModule } = require('./modules/battleModule');
 const { TreasureModule } = require('./modules/treasureModule');
 const { SoundModule } = require('./modules/soundModule');
 const { GraphicsThemeModule } = require('./modules/graphicsThemeModule');
+const { mountTodosApi } = require('./tools/todosApi');
 
 const PORT = process.env.PORT || 3000;
 
@@ -46,6 +47,11 @@ app.use('/gm', express.static(path.join(__dirname, 'public/gm')));
 app.use('/display', express.static(path.join(__dirname, 'public/display')));
 app.use('/shared', express.static(path.join(__dirname, 'public/shared')));
 app.get('/', (req, res) => res.redirect('/gm'));
+
+// Backlog editor at /gm/todos.html -- a local dev tool over the files in
+// todos/, not part of the game engine or the module system. See
+// tools/todosApi.js.
+mountTodosApi(app);
 
 // The wire payload is now nested by module id (state.time, state.weather,
 // ...) instead of flat. serverNow isn't module state, so it rides
@@ -103,5 +109,6 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Weather and Time server running.`);
   console.log(`GM control panel: http://localhost:${PORT}/gm`);
   console.log(`Tablet display:   http://localhost:${PORT}/display`);
+  console.log(`Backlog editor:   http://localhost:${PORT}/gm/todos.html`);
   console.log(`On your local network, replace "localhost" with this computer's LAN IP.`);
 });

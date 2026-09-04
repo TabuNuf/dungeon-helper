@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "updated": "2026-09-04",
+  "order": [
+    "2026-09-04-gm-panel-sidebar-pages",
+    "2026-08-18-stronger-tree-sway-in-high-wind",
+    "2026-09-04-pixel-ground-graphics",
+    "2026-08-18-individual-leaves-falling-in-autumn",
+    "2026-08-17-battle-tile-redesign",
+    "2026-08-17-treasure-generator",
+    "2026-08-18-custom-environmental-conditions",
+    "2026-08-18-battle-conditions-content-pass",
+    "2026-08-18-track-party-size-and-level",
+    "2026-08-19-secret-stat-roll"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "2026-08-18-custom-environmental-conditions",
+  "title": "Let the GM add their own environmental combat conditions",
+  "created": "2026-08-18",
+  "status": "open",
+  "body": "Follow-up to `todos/done-2026-08-17-environmental-combat-conditions.md`,\nwhich shipped a fixed nine-item checklist of PHB environmental/combat\nconditions (darkness, dim light, difficult terrain, cover x3, underwater,\nfalling, prone) in the GM's battle panel, auto-guessed from weather/time\nwhere possible and otherwise toggled by hand.\n\nThe user asked for this fixed list \"to begin with,\" with the explicit\nintent to expand later: a way for the GM to add conditions of their own\nthat aren't on the PHB list (e.g. a homebrew hazard, a specific terrain\nfeature for one encounter) — not just toggle the fixed set. Needs its own\nscoping pass: does an added condition persist across battles (like the\nroster) or is it per-battle scratch state; does it get its own rule text\nfield or just a label; can custom conditions be removed/edited after\nadding.\n"
+}
