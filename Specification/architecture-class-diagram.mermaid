@@ -118,13 +118,21 @@ classDiagram
         +pools object
     }
 
+    class CharacterModule {
+        -list object[]
+        +addCharacter(name) void
+        +removeCharacter(id) void
+        +updateCharacterSheet(id, sheet) void
+    }
+
     class BattleModule {
-        -roster object[]
         -combatants object[]
+        -secondActionByCharacterId object
         -active boolean
         -round number
         -currentTurnId string
         -showPlayerControls boolean
+        +setCharacterPresent(id, present) void
         +startBattle() void
         +stopBattle() void
         +advanceTurn() void
@@ -174,6 +182,7 @@ classDiagram
     GameModule <|.. WeatherModule
     GameModule <|.. FoodModule
     GameModule <|.. EncounterModule
+    GameModule <|.. CharacterModule
     GameModule <|.. BattleModule
     GameModule <|.. TreasureModule
     GameModule <|.. SoundModule
@@ -198,3 +207,4 @@ classDiagram
     SoundModule ..> EncounterModule : reacts to encounter-added
     GraphicsThemeModule ..> SeasonModule : reacts to season-changed
     TreasureModule ..> BattleModule : reacts to battle-stopped
+    BattleModule ..> CharacterModule : reads name + sheet via ctx, reacts to character-added/-removed

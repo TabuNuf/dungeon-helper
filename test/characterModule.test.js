@@ -1,0 +1,142 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { GameEngine } = require('../engine/gameEngine');
+const { CharacterModule } = require('../modules/characterModule');
+
+function buildEngine() {
+  const engine = new GameEngine();
+  engine.registerModule(new CharacterModule());
+  return engine;
+}
+
+test('addCharacter gives every new character a fully-shaped default sheet', () => {
+  const engine = buildEngine();
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: '  Aria  ' });
+
+  assert.equal(characters.list.length, 1);
+  assert.equal(characters.list[0].name, 'Aria');
+  const sheet = characters.list[0].sheet;
+  assert.deepEqual(Object.keys(sheet.abilities).sort(), ['cha', 'con', 'dex', 'int', 'str', 'wis']);
+  assert.ok(Object.values(sheet.abilities).every((a) => a.score === 10));
+  assert.equal(sheet.proficiencyBonus, 2);
+  assert.equal(Object.keys(sheet.skills).length, 18);
+  assert.ok(Object.values(sheet.skills).every((s) => s.proficient === false));
+  assert.ok(Object.values(sheet.saves).every((s) => s.proficient === false));
+  assert.equal(sheet.initiativeBonus, 0);
+  assert.equal(sheet.armorClass, 10);
+  assert.deepEqual(sheet.hp, { current: 0, max: 0 });
+});
+
+test('addCharacter is a no-op for a blank name', () => {
+  const engine = buildEngine();
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: '   ' });
+  assert.equal(characters.list.length, 0);
+});
+
+test('removeCharacter drops exactly the matching character and no-ops on an unknown id', () => {
+  const engine = buildEngine();
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Boro' });
+  const [aria, boro] = characters.list;
+
+  engine.handleMessage({ type: 'characters.removeCharacter', id: 'nonsense' });
+  assert.equal(characters.list.length, 2, 'unknown id is a no-op');
+
+  engine.handleMessage({ type: 'characters.removeCharacter', id: aria.id });
+  assert.equal(characters.list.length, 1);
+  assert.equal(characters.list[0].id, boro.id);
+});
+
+test('updateCharacterSheet replaces a sheet with sanitized values and no-ops for an unknown id', () => {
+  const engine = buildEngine();
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const id = characters.list[0].id;
+
+  engine.handleMessage({
+    type: 'characters.updateCharacterSheet',
+    id,
+    sheet: {
+      abilities: { dex: { score: 16 } },
+      proficiencyBonus: 3,
+      skills: { perception: { proficient: true }, stealth: 'not-an-object' },
+      saves: { wis: { proficient: true } },
+      initiativeBonus: 3,
+      armorClass: 15,
+      hp: { current: 27, max: 27 }
+    }
+  });
+
+  const sheet = characters.list[0].sheet;
+  assert.deepEqual(sheet.abilities.dex, { score: 16 });
+  assert.deepEqual(sheet.abilities.str, { score: 10 }, 'untouched ability falls back to default');
+  assert.equal(sheet.proficiencyBonus, 3);
+  assert.equal(sheet.skills.perception.proficient, true);
+  assert.equal(sheet.skills.stealth.proficient, false, 'malformed input falls back to default');
+  assert.equal(sheet.saves.wis.proficient, true);
+  assert.equal(sheet.saves.str.proficient, false);
+  assert.equal(sheet.initiativeBonus, 3);
+  assert.equal(sheet.armorClass, 15);
+  assert.deepEqual(sheet.hp, { current: 27, max: 27 });
+
+  engine.handleMessage({ type: 'characters.updateCharacterSheet', id: 'nonsense', sheet: { armorClass: 99 } });
+  assert.equal(characters.list.length, 1, 'unknown id is a no-op');
+});
+
+test('deserialize backfills a missing or partial sheet on old-shaped data', () => {
+  const characters = new CharacterModule();
+  characters.deserialize({ list: [{ id: 'char-1', name: 'Aria' }] });
+
+  const sheet = characters.list[0].sheet;
+  assert.equal(sheet.proficiencyBonus, 2);
+  assert.equal(sheet.initiativeBonus, 0);
+  assert.equal(Object.keys(sheet.skills).length, 18);
+  assert.deepEqual(sheet.hp, { current: 0, max: 0 });
+});
+
+test('a fully-populated sheet round-trips intact through serialize/deserialize', () => {
+  const engine = buildEngine();
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const id = characters.list[0].id;
+  const sheet = {
+    abilities: {
+      str: { score: 14 }, dex: { score: 16 }, con: { score: 13 },
+      int: { score: 10 }, wis: { score: 12 }, cha: { score: 8 }
+    },
+    proficiencyBonus: 3,
+    skills: Object.fromEntries(Object.keys(characters.list[0].sheet.skills).map((k) => [k, { proficient: true }])),
+    saves: { str: { proficient: true }, dex: { proficient: false }, con: { proficient: true },
+      int: { proficient: false }, wis: { proficient: false }, cha: { proficient: false } },
+    initiativeBonus: 3,
+    armorClass: 15,
+    hp: { current: 27, max: 27 }
+  };
+  engine.handleMessage({ type: 'characters.updateCharacterSheet', id, sheet });
+
+  const restored = new CharacterModule();
+  restored.deserialize(engine.serialize().characters);
+
+  assert.deepEqual(restored.list[0].sheet, characters.list[0].sheet);
+});
+
+test('addCharacter emits character-added and removeCharacter emits character-removed', () => {
+  const engine = buildEngine();
+  const added = [];
+  const removed = [];
+  engine.events.on('character-added', (payload) => added.push(payload));
+  engine.events.on('character-removed', (payload) => removed.push(payload));
+
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const id = engine.getModule('characters').list[0].id;
+  assert.deepEqual(added, [{ id, name: 'Aria' }]);
+
+  engine.handleMessage({ type: 'characters.removeCharacter', id });
+  assert.deepEqual(removed, [{ id }]);
+
+  engine.handleMessage({ type: 'characters.removeCharacter', id: 'nonsense' });
+  assert.equal(removed.length, 1, 'removing an unknown id does not emit');
+});

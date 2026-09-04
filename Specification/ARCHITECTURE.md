@@ -149,13 +149,21 @@ classDiagram
         +pools object
     }
 
+    class CharacterModule {
+        -list object[]
+        +addCharacter(name) void
+        +removeCharacter(id) void
+        +updateCharacterSheet(id, sheet) void
+    }
+
     class BattleModule {
-        -roster object[]
         -combatants object[]
+        -secondActionByCharacterId object
         -active boolean
         -round number
         -currentTurnId string
         -showPlayerControls boolean
+        +setCharacterPresent(id, present) void
         +startBattle() void
         +stopBattle() void
         +advanceTurn() void
@@ -205,6 +213,7 @@ classDiagram
     GameModule <|.. WeatherModule
     GameModule <|.. FoodModule
     GameModule <|.. EncounterModule
+    GameModule <|.. CharacterModule
     GameModule <|.. BattleModule
     GameModule <|.. TreasureModule
     GameModule <|.. SoundModule
@@ -229,6 +238,7 @@ classDiagram
     SoundModule ..> EncounterModule : reacts to encounter-added
     GraphicsThemeModule ..> SeasonModule : reacts to season-changed
     TreasureModule ..> BattleModule : reacts to battle-stopped
+    BattleModule ..> CharacterModule : reads name + sheet via ctx, reacts to character-added/-removed
 ```
 
 (Same diagram as the standalone `architecture-class-diagram.mermaid` file, kept here so the explanation and the picture stay together.)
@@ -279,12 +289,27 @@ A module opts in by implementing `deserialize(data)` (see the contract above); o
 
 **Encounters.** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes, reused rather than reinvented. A roll picks a random entry from `state/encounterTypes.js`'s thirty types: the one `'combat'` type still rolls a creature off the region's `wildlife` list (so what shows up in a coastal region differs from what shows up in the north without any code knowing about either), while the other twenty-nine `'card'` types generate a short keyword line from their own static pools instead. Messages: `addEncounter`, `resolveEncounter`, `activateEncounter`, `setThreatLevel`. `encounters.md` has the full type table, the activation branching, and the replace-on-next-roll lifecycle.
 
-**Battle.** Holds `roster` (persistent PCs, added once and never cleared by
-`stopBattle`) and `combatants` (the current fight's present roster members
-plus any monsters added for it), plus `active`, `round`, `currentTurnId`,
-and `showPlayerControls`. No ticking and no cross-module reads — everything
-it needs is entered by the GM directly. Messages: `addRosterMember`,
-`removeRosterMember`, `setRosterPresent`, `addMonster`, `removeCombatant`,
+**Characters.** Holds `list`, the party roster — `{ id, name, sheet }` per
+character, added once via the GM panel's Characters tile. `sheet` is a
+manually-entered D&D 5e stat block (ability scores, a proficiency bonus,
+a proficiency flag per skill/save, initiative bonus, AC, current/max HP);
+ability modifiers and skill/save bonuses are computed from those fields at
+display time, never stored. No ticking and no reads of its own. Messages:
+`addCharacter`, `removeCharacter`, `updateCharacterSheet`. Emits
+`character-added`/`character-removed` so `BattleModule` can react (auto-
+present a new PC, drop a deleted one from combat) without either module
+reaching into the other's state. `characters.md` has the full shape and
+the reasoning behind each decision.
+
+**Battle.** Holds `combatants` (the current fight's present characters
+plus any monsters added for it), `secondActionByCharacterId` (see below),
+plus `active`, `round`, `currentTurnId`, and `showPlayerControls`. Reads a
+character's name and `sheet.initiativeBonus` via `ctx.getModule('characters')`
+rather than owning any character data itself — `ctx.getModule()` is
+read-only, so the one PC trait this module still needs to persist itself,
+`hasSecondAction`, lives in its own `secondActionByCharacterId` map keyed
+by characterId rather than being written back onto a character record. No
+ticking. Messages: `setCharacterPresent`, `addMonster`, `removeCombatant`,
 `setInitiative`, `rerollInitiative`, `setSecondAction`, `startBattle`,
 `stopBattle`, `advanceTurn`, `setShowPlayerControls`. `battle-tracker.md`
 has the full shape and the reasoning behind each decision.
@@ -355,6 +380,7 @@ classDiagram
     class RegionUI
     class FoodUI
     class EncounterUI
+    class CharacterUI
     class BattleGMUI
     class BattleDisplayUI
     class TreasureGMUI
@@ -374,6 +400,7 @@ classDiagram
     UIModule <|.. RegionUI
     UIModule <|.. FoodUI
     UIModule <|.. EncounterUI
+    UIModule <|.. CharacterUI
     UIModule <|.. BattleGMUI
     UIModule <|.. BattleDisplayUI
     UIModule <|.. TreasureGMUI

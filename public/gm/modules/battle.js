@@ -1,17 +1,21 @@
-// BattleUI — the GM's initiative tracker. Two lists in one panel: roster
-// (persistent PCs, add-once) and the current battle's combatants (present
-// roster members plus monsters added for this fight). The combatant list's
-// row elements are cached by id and only rebuilt when the set of ids
-// changes (add/remove), not on every render -- initiative inputs are
-// otherwise clobbered mid-edit every second, the same problem
+// BattleUI — the GM's initiative tracker. A "Present" checklist (every
+// character from CharacterModule, with an "In battle" checkbox) plus the
+// current battle's combatants (present characters plus monsters added for
+// this fight). Character data itself (name, stat sheet) lives in the
+// Characters tile (public/gm/modules/characters.js) -- this panel only
+// reads state.characters.list to build the checklist and reads a
+// combatant's own copied name/id, same client-side state composition every
+// other GM panel module already does (e.g. RegionUI reads state.region).
+// The combatant list's row elements are cached by id and only rebuilt when
+// the set of ids changes (add/remove), not on every render -- initiative
+// inputs are otherwise clobbered mid-edit every second, the same problem
 // FoodUI's `consumptionFocused` flag solves for its one persistent input,
 // just applied per-row here since this list is dynamic.
 (function () {
   const BattleUI = {
     id: 'battle',
     send: null,
-    rosterListEl: null,
-    rosterInput: null,
+    presenceListEl: null,
     combatantListEl: null,
     monsterInput: null,
     turnLabel: null,
@@ -21,7 +25,7 @@
     rerollAllBtn: null,
     showPlayerControlsCheckbox: null,
     conditionsListEl: null,
-    _rosterRows: new Map(),
+    _presenceRows: new Map(),
     _combatantRows: new Map(),
     _conditionRows: new Map(),
 
@@ -32,11 +36,9 @@
       section.innerHTML = `
         <h2>Battle</h2>
         <div class="row">
-          <span class="row-label">Roster:</span>
-          <input id="battle-roster-input" type="text" placeholder="PC name..." />
-          <button id="battle-roster-add-btn">Add</button>
+          <span class="row-label">Present:</span>
         </div>
-        <ul id="battle-roster-list" class="battle-list"></ul>
+        <ul id="battle-presence-list" class="battle-list"></ul>
         <hr class="section-divider" />
         <div class="row">
           <input id="battle-monster-input" type="text" placeholder="Monster name..." />
@@ -61,8 +63,7 @@
       `;
       container.appendChild(section);
 
-      this.rosterInput = section.querySelector('#battle-roster-input');
-      this.rosterListEl = section.querySelector('#battle-roster-list');
+      this.presenceListEl = section.querySelector('#battle-presence-list');
       this.monsterInput = section.querySelector('#battle-monster-input');
       this.combatantListEl = section.querySelector('#battle-combatant-list');
       this.turnLabel = section.querySelector('#battle-turn-label');
@@ -72,12 +73,6 @@
       this.rerollAllBtn = section.querySelector('#battle-reroll-all-btn');
       this.showPlayerControlsCheckbox = section.querySelector('#battle-show-player-controls');
       this.conditionsListEl = section.querySelector('#battle-conditions-list');
-
-      section.querySelector('#battle-roster-add-btn').addEventListener('click', () => {
-        if (!this.send || !this.rosterInput.value.trim()) return;
-        this.send({ type: 'battle.addRosterMember', name: this.rosterInput.value.trim() });
-        this.rosterInput.value = '';
-      });
 
       section.querySelector('#battle-monster-add-btn').addEventListener('click', () => {
         if (!this.send || !this.monsterInput.value.trim()) return;
@@ -126,7 +121,7 @@
         this.turnLabel.textContent = '';
       }
 
-      this._renderRoster(battle);
+      this._renderPresence(state.characters, battle);
       this._renderCombatants(battle);
       this._renderConditions(battle);
     },
@@ -176,15 +171,18 @@
       });
     },
 
-    _renderRoster(battle) {
-      const currentIds = battle.roster.map((p) => p.id);
-      const existingIds = Array.from(this._rosterRows.keys());
+    // One row per character (editing/removing a character happens in the
+    // Characters tile, not here) -- just a name and an "In battle"
+    // checkbox toggling battle.setCharacterPresent.
+    _renderPresence(characters, battle) {
+      const currentIds = characters.list.map((c) => c.id);
+      const existingIds = Array.from(this._presenceRows.keys());
       const changed = currentIds.length !== existingIds.length || currentIds.some((id, i) => id !== existingIds[i]);
 
       if (changed) {
-        this.rosterListEl.innerHTML = '';
-        this._rosterRows = new Map();
-        battle.roster.forEach((p) => {
+        this.presenceListEl.innerHTML = '';
+        this._presenceRows = new Map();
+        characters.list.forEach((c) => {
           const li = document.createElement('li');
           const nameSpan = document.createElement('span');
           nameSpan.className = 'name';
@@ -193,28 +191,22 @@
           const presentLabel = document.createElement('label');
           presentLabel.appendChild(presentCheckbox);
           presentLabel.appendChild(document.createTextNode(' In battle'));
-          const removeBtn = document.createElement('button');
-          removeBtn.textContent = 'Remove';
-          removeBtn.addEventListener('click', () => {
-            if (this.send) this.send({ type: 'battle.removeRosterMember', id: p.id });
-          });
           presentCheckbox.addEventListener('change', () => {
-            if (this.send) this.send({ type: 'battle.setRosterPresent', id: p.id, present: presentCheckbox.checked });
+            if (this.send) this.send({ type: 'battle.setCharacterPresent', id: c.id, present: presentCheckbox.checked });
           });
           li.appendChild(nameSpan);
           li.appendChild(presentLabel);
-          li.appendChild(removeBtn);
-          this.rosterListEl.appendChild(li);
-          this._rosterRows.set(p.id, { nameSpan, presentCheckbox });
+          this.presenceListEl.appendChild(li);
+          this._presenceRows.set(c.id, { nameSpan, presentCheckbox });
         });
       }
 
-      battle.roster.forEach((p) => {
-        const row = this._rosterRows.get(p.id);
+      characters.list.forEach((c) => {
+        const row = this._presenceRows.get(c.id);
         if (!row) return;
-        row.nameSpan.textContent = p.name;
+        row.nameSpan.textContent = c.name;
         if (document.activeElement !== row.presentCheckbox) {
-          row.presentCheckbox.checked = battle.combatants.some((c) => c.rosterId === p.id);
+          row.presentCheckbox.checked = battle.combatants.some((combatant) => combatant.characterId === c.id);
         }
       });
     },
@@ -288,12 +280,12 @@
 
     destroy() {
       if (this.root) this.root.remove();
-      this.root = this.rosterListEl = this.rosterInput = null;
+      this.root = this.presenceListEl = null;
       this.combatantListEl = this.monsterInput = null;
       this.turnLabel = this.startBtn = this.stopBtn = this.nextTurnBtn = null;
       this.rerollAllBtn = this.showPlayerControlsCheckbox = null;
       this.conditionsListEl = null;
-      this._rosterRows = new Map();
+      this._presenceRows = new Map();
       this._combatantRows = new Map();
       this._conditionRows = new Map();
       this.send = null;

@@ -9,17 +9,32 @@ serving it. The goal was a GM who can click Start Battle and have a sorted,
 correctly-ordered initiative list appear, with the numbers themselves — did
 that attack land — staying the GM's own job, not the tracker's.
 
-**Roster vs. combatants — the two lists `BattleModule` owns.** `roster` is
-the PCs, added once via the GM panel and never touched again by
-`stopBattle` — the whole point is that the GM doesn't re-enter the party
-every fight. `combatants` is the current battle's actual participant list:
-every present roster PC plus whatever monsters got added for this
-particular fight. Adding a roster member auto-marks them present (added to
-`combatants` immediately); `battle.setRosterPresent` benches or restores a
-PC without touching the roster itself, for the player who isn't at the
-table tonight. Monsters only ever live in `combatants` — there's no
-persistent monster roster, since `stopBattle` clears them out and the next
-fight's opposition is rarely the same anyway.
+**Combatants, and where characters come from.** `combatants` is the
+current battle's actual participant list: every present character (owned
+by `CharacterModule`, not this module — see `characters.md`) plus whatever
+monsters got added for this particular fight. `BattleModule` reads a
+character's name and stats via `ctx.getModule('characters')` (read-only,
+per `ARCHITECTURE.md`) rather than owning any character data itself —
+character sheets used to live here, but an interview scoping that work
+concluded they don't conceptually belong under Battle, so they moved to
+their own tile. `battle.setCharacterPresent` benches or restores a
+character without touching the character record itself, for the player
+who isn't at the table tonight; a newly-created character is auto-present
+(`BattleModule` reacts to `CharacterModule`'s `character-added` event), and
+a deleted one is auto-dropped from combat (`character-removed`) — same
+one-directional emit/listen pattern used everywhere else in this app.
+Monsters only ever live in `combatants` — there's no persistent monster
+roster, since `stopBattle` clears them out and the next fight's opposition
+is rarely the same anyway.
+
+**`hasSecondAction` is the one PC trait `BattleModule` still owns itself.**
+Since `ctx.getModule()` is read-only, this module can't write onto a
+character record even for a trait as battle-specific as "acts twice a
+round" — so it keeps its own small map, `secondActionByCharacterId`, keyed
+by the same characterId `combatants` already treats as an opaque foreign
+key. This is what lets the flag survive `stopBattle`/`startBattle` without
+re-flagging every fight, exactly like the old roster-mirrored version did,
+just without needing write access to another module's state.
 
 **Starting a battle.** `battle.startBattle` rolls a d20 for any combatant
 that doesn't already have an initiative value — manually entered ahead of
@@ -28,7 +43,10 @@ That's deliberate: a GM who prefers to have players call out their own
 rolls can enter them ahead of time and Start Battle won't overwrite them,
 while anyone else's is filled in automatically. `battle.rerollInitiative`
 re-rolls one combatant (with an `id`) or everyone (without one), any time,
-active battle or not.
+active battle or not. A combatant sourced from a character rolls
+`d20 + that character's sheet.initiativeBonus` (default 0 if unset);
+monsters, having no character link, always roll a flat d20, unaffected by
+this. See `characters.md` for what a character's sheet actually holds.
 
 **Turn order and second actions.** The order is every combatant sorted by
 initiative, highest first — standard D&D. A combatant flagged
@@ -36,9 +54,9 @@ initiative, highest first — standard D&D. A combatant flagged
 extra pass appended after the main order, in the same initiative-sorted
 position among the other second-actors, rather than interleaved into the
 main pass. `hasSecondAction` set via `battle.setSecondAction` is mirrored
-onto the roster entry when the combatant came from one, so a PC's
-"always acts twice" trait doesn't need re-flagging every fight the way a
-monster's would.
+into `secondActionByCharacterId` when the combatant came from a character,
+so a PC's "always acts twice" trait doesn't need re-flagging every fight
+the way a monster's would.
 
 Internally, whose turn it is is tracked as a numeric position in a queue
 recomputed fresh on every `advanceTurn` call, not by re-finding the current
@@ -49,10 +67,11 @@ Advancing past the end of the queue increments `round` and wraps to the
 top.
 
 **Stopping a battle.** `battle.stopBattle` drops every monster and resets
-initiative and second-action flags back to whatever the roster stored
-(so PCs go into their next prep phase clean), but the roster itself and
-which PCs are present both survive untouched. It's a plain reset, not an
-archive — nothing about who fought whom is kept once the tracker closes.
+initiative and second-action flags back to whatever
+`secondActionByCharacterId` stored (so PCs go into their next prep phase
+clean), but which characters are present survives untouched. It's a plain
+reset, not an archive — nothing about who fought whom is kept once the
+tracker closes.
 `stopBattle` also emits `battle-stopped`, which is how `TreasureModule`
 optionally times its reveal to this exact moment rather than needing a
 manual click — see `treasure-screen.md`. Same one-directional pattern as
@@ -152,8 +171,14 @@ what's still deferred (a way for the GM to add their own custom conditions
 beyond this fixed list).
 
 **What this deliberately leaves out.**
-- No per-combatant HP, damage tracking, or notes — this pass is roster +
-  initiative + turn order only, per the interview that scoped it.
+- No per-combatant damage tracking or notes during a fight — HP lives on
+  a character's sheet as GM-entered reference info only (see
+  `characters.md`), nothing decrements it automatically.
 - No battle history/log of who fought in past battles — mentioned in
   passing during scoping as a "we'll add something" idea, not a concrete
   requirement, so left out rather than guessed at.
+- No "secret roll" UI/message (e.g. rolling a PC's Perception behind the
+  screen and having it gate whether an encounter or treasure is noticed).
+  Character sheet data is the prerequisite for that, but the roll-and-
+  reveal flow itself is a separate, not-yet-built follow-up — see
+  `todos/2026-08-19-secret-stat-roll.md`.

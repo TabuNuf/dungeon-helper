@@ -1,63 +1,88 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
+const { CharacterModule } = require('../modules/characterModule');
 const { BattleModule } = require('../modules/battleModule');
 
 function buildEngine() {
   const engine = new GameEngine();
+  engine.registerModule(new CharacterModule());
   engine.registerModule(new BattleModule());
   return engine;
 }
 
-test('adding a roster member also enrolls them as a present combatant with no initiative yet', () => {
+test('adding a character also enrolls them as a present combatant with no initiative yet', () => {
   const engine = buildEngine();
   const battle = engine.getModule('battle');
-  engine.handleMessage({ type: 'battle.addRosterMember', name: '  Aria  ' });
+  engine.handleMessage({ type: 'characters.addCharacter', name: '  Aria  ' });
 
-  assert.equal(battle.roster.length, 1);
-  assert.equal(battle.roster[0].name, 'Aria');
   assert.equal(battle.combatants.length, 1);
+  assert.equal(battle.combatants[0].name, 'Aria');
   assert.equal(battle.combatants[0].source, 'pc');
   assert.equal(battle.combatants[0].initiative, null);
-
-  engine.handleMessage({ type: 'battle.addRosterMember', name: '   ' });
-  assert.equal(battle.roster.length, 1, 'blank name should be a no-op');
 });
 
-test('removing a roster member drops them from the roster and from the current combatant list', () => {
+test("rolled initiative adds a character's initiativeBonus but leaves monsters at a flat d20", (t) => {
+  t.mock.method(Math, 'random', () => 0); // floor(0*20)+1 == 1
   const engine = buildEngine();
   const battle = engine.getModule('battle');
-  engine.handleMessage({ type: 'battle.addRosterMember', name: 'Aria' });
-  const id = battle.roster[0].id;
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const characterId = engine.getModule('characters').list[0].id;
+  engine.handleMessage({
+    type: 'characters.updateCharacterSheet',
+    id: characterId,
+    sheet: { initiativeBonus: 4 }
+  });
+  engine.handleMessage({ type: 'battle.addMonster', name: 'Goblin' });
+  const [pc, monster] = battle.combatants;
 
-  engine.handleMessage({ type: 'battle.removeRosterMember', id });
-  assert.equal(battle.roster.length, 0);
-  assert.equal(battle.combatants.length, 0);
+  engine.handleMessage({ type: 'battle.startBattle' });
+
+  assert.equal(pc.initiative, 5, 'forced roll of 1 plus a stored bonus of 4');
+  assert.equal(monster.initiative, 1, 'monsters have no character link, so no bonus applies');
 });
 
-test('setRosterPresent toggles a roster PC in and out of the current combatant list without touching the roster', () => {
+test('_initiativeBonusFor is 0 with no characters module registered, an unknown characterId, or no characterId at all', () => {
+  const battle = new BattleModule();
+  const noCharacters = { getModule: () => undefined };
+  const unresolvedId = { getModule: (id) => (id === 'characters' ? { list: [] } : undefined) };
+
+  assert.equal(battle._initiativeBonusFor({ characterId: 'char-1' }, noCharacters), 0);
+  assert.equal(battle._initiativeBonusFor({ characterId: 'char-1' }, unresolvedId), 0);
+  assert.equal(battle._initiativeBonusFor({ characterId: null }, unresolvedId), 0);
+});
+
+test('setCharacterPresent toggles a character in and out of the combatant list without touching CharacterModule', () => {
   const engine = buildEngine();
   const battle = engine.getModule('battle');
-  engine.handleMessage({ type: 'battle.addRosterMember', name: 'Aria' });
-  const id = battle.roster[0].id;
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const id = characters.list[0].id;
 
-  engine.handleMessage({ type: 'battle.setRosterPresent', id, present: false });
-  assert.equal(battle.roster.length, 1);
+  engine.handleMessage({ type: 'battle.setCharacterPresent', id, present: false });
+  assert.equal(characters.list.length, 1);
   assert.equal(battle.combatants.length, 0);
 
-  engine.handleMessage({ type: 'battle.setRosterPresent', id, present: true });
+  engine.handleMessage({ type: 'battle.setCharacterPresent', id, present: true });
   assert.equal(battle.combatants.length, 1);
-  assert.equal(battle.combatants[0].rosterId, id);
+  assert.equal(battle.combatants[0].characterId, id);
 });
 
-test('addMonster appends a per-battle combatant with no roster link', () => {
+test('setCharacterPresent is a no-op for an unknown or deleted character id', () => {
+  const engine = buildEngine();
+  const battle = engine.getModule('battle');
+  engine.handleMessage({ type: 'battle.setCharacterPresent', id: 'nonsense', present: true });
+  assert.equal(battle.combatants.length, 0);
+});
+
+test('addMonster appends a per-battle combatant with no character link', () => {
   const engine = buildEngine();
   const battle = engine.getModule('battle');
   engine.handleMessage({ type: 'battle.addMonster', name: 'Goblin' });
 
   assert.equal(battle.combatants.length, 1);
   assert.equal(battle.combatants[0].source, 'monster');
-  assert.equal(battle.combatants[0].rosterId, null);
+  assert.equal(battle.combatants[0].characterId, null);
 
   engine.handleMessage({ type: 'battle.addMonster', name: '' });
   assert.equal(battle.combatants.length, 1, 'blank name should be a no-op');
@@ -78,7 +103,7 @@ test('removeCombatant removes exactly the matching combatant', () => {
 test('startBattle rolls initiative only for combatants that do not already have one', () => {
   const engine = buildEngine();
   const battle = engine.getModule('battle');
-  engine.handleMessage({ type: 'battle.addRosterMember', name: 'Aria' });
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
   engine.handleMessage({ type: 'battle.addMonster', name: 'Goblin' });
   const [pc, monster] = battle.combatants;
   engine.handleMessage({ type: 'battle.setInitiative', id: pc.id, initiative: 17 });
@@ -166,22 +191,23 @@ test('a combatant with a second action gets an extra pass appended after the mai
   assert.equal(battle.round, 2);
 });
 
-test('setSecondAction mirrors the flag onto the roster entry so it survives stopBattle/startBattle', () => {
+test('setSecondAction mirrors the flag into secondActionByCharacterId so it survives stopBattle/startBattle', () => {
   const engine = buildEngine();
   const battle = engine.getModule('battle');
-  engine.handleMessage({ type: 'battle.addRosterMember', name: 'Aria' });
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const characterId = engine.getModule('characters').list[0].id;
   const pc = battle.combatants[0];
   engine.handleMessage({ type: 'battle.setSecondAction', id: pc.id, hasSecondAction: true });
-  assert.equal(battle.roster[0].hasSecondAction, true);
+  assert.equal(battle.secondActionByCharacterId[characterId], true);
 
   engine.handleMessage({ type: 'battle.stopBattle' });
-  assert.equal(battle.combatants[0].hasSecondAction, true, 'restored from the roster on stopBattle');
+  assert.equal(battle.combatants[0].hasSecondAction, true, 'restored from secondActionByCharacterId on stopBattle');
 });
 
-test('stopBattle drops monsters and clears initiative, but keeps the roster and present PCs', () => {
+test('stopBattle drops monsters and clears initiative, but keeps present characters', () => {
   const engine = buildEngine();
   const battle = engine.getModule('battle');
-  engine.handleMessage({ type: 'battle.addRosterMember', name: 'Aria' });
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
   engine.handleMessage({ type: 'battle.addMonster', name: 'Goblin' });
   engine.handleMessage({ type: 'battle.startBattle' });
 
@@ -190,10 +216,24 @@ test('stopBattle drops monsters and clears initiative, but keeps the roster and 
   assert.equal(battle.active, false);
   assert.equal(battle.round, 1);
   assert.equal(battle.currentTurnId, null);
-  assert.equal(battle.roster.length, 1, 'roster survives stopBattle');
   assert.equal(battle.combatants.length, 1, 'only the PC survives, the monster is dropped');
   assert.equal(battle.combatants[0].source, 'pc');
   assert.equal(battle.combatants[0].initiative, null, 'initiative resets for next prep');
+});
+
+test('battle reacts to character-removed by dropping the matching combatant and forgetting its second-action flag', () => {
+  const engine = buildEngine();
+  const battle = engine.getModule('battle');
+  const characters = engine.getModule('characters');
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  const id = characters.list[0].id;
+  const pc = battle.combatants[0];
+  engine.handleMessage({ type: 'battle.setSecondAction', id: pc.id, hasSecondAction: true });
+
+  engine.handleMessage({ type: 'characters.removeCharacter', id });
+
+  assert.equal(battle.combatants.length, 0);
+  assert.equal(battle.secondActionByCharacterId[id], undefined);
 });
 
 test('setShowPlayerControls toggles the display-facing flag', () => {

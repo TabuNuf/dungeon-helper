@@ -22,10 +22,14 @@ That's also why the forecast is staged the way it is (see `forecast.md`), and wh
 
 `forecast.md` covers the two-stage forecast plan.
 
-`battle-tracker.md` covers the GM's initiative tracker: the persistent PC
-roster vs. per-battle combatants, initiative rolling and turn order
-(including second actions), and the one deliberate player-display
-exception to this file's own "felt, not read" stance.
+`characters.md` covers the party roster and each PC's manually-entered
+D&D 5e stat sheet — ability scores, proficiency-based skills and saves,
+initiative bonus, AC, and HP.
+
+`battle-tracker.md` covers the GM's initiative tracker: present characters
+vs. per-battle combatants, initiative rolling and turn order (including
+second actions), and the one deliberate player-display exception to this
+file's own "felt, not read" stance.
 
 `treasure-screen.md` covers the GM-triggered treasure reveal: the paste-box
 item list, the manual Show button vs. the optional auto-reveal on battle

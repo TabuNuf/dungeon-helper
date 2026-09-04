@@ -355,3 +355,144 @@ details .details-body {
   background: #3a2d1f;
   border-radius: 6px;
 }
+
+/* Characters tile (public/gm/modules/characters.js + the shared form in
+   public/shared/characterSheetForm.js). Each character is its own card,
+   a shade lighter than the panel it sits in so it reads as a distinct
+   sheet; stat tiles and ability boxes go a shade *darker* than the page
+   itself, an inset "well" look -- the common way character-sheet UIs set
+   the numbers that matter apart from everything else on the card. */
+.character-card {
+  background: #20232e;
+  border: 1px solid #2a2d38;
+  border-radius: 10px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.character-card:last-child { margin-bottom: 0; }
+.character-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+.character-card-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* Top stat strip: Initiative / AC / HP / Proficiency Bonus -- always
+   visible above the collapsed "Full sheet" accordion, since these are the
+   numbers a GM actually glances at mid-session. */
+.stat-tile-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.stat-tile {
+  background: #14161c;
+  border: 1px solid #2a2d38;
+  border-top: 3px solid transparent;
+  border-radius: 10px;
+  padding: 0.6rem 0.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.stat-tile-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9a95a8;
+}
+.stat-tile input[type="number"] {
+  width: 100%;
+  text-align: center;
+  font-size: 1.3rem;
+  font-weight: 700;
+  background: transparent;
+  border: none;
+  color: #eae7e0;
+  padding: 0;
+}
+.stat-tile--initiative { border-top-color: #4a4560; }
+.stat-tile--ac { border-top-color: #2f4a5a; }
+.stat-tile--hp { border-top-color: #5a2a2a; }
+.stat-tile--prof { border-top-color: #5a4529; }
+.stat-tile-hp-inputs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+.stat-tile-hp-inputs input[type="number"] { font-size: 1.1rem; }
+
+/* Ability scores: 6-box grid, editable score + a computed, read-only
+   modifier pill (public/shared/characterSheetForm.js keeps it in sync). */
+.ability-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.ability-box {
+  background: #14161c;
+  border: 1px solid #2a2d38;
+  border-radius: 10px;
+  padding: 0.55rem 0.4rem;
+  text-align: center;
+}
+.ability-box-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #9a95a8;
+}
+.ability-box input[type="number"] {
+  width: 3.2rem;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-top: 0.2rem;
+}
+.ability-mod-pill {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: #2a2d38;
+  color: #c9c4d6;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Skills / Saving Throws: a compact two-column checklist -- checkbox +
+   name + governing ability + a computed, read-only bonus pill. */
+.sheet-check-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.1rem 1.2rem;
+  margin-bottom: 1rem;
+}
+.sheet-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0;
+  border-bottom: 1px solid #23252f;
+}
+.sheet-check-row .skill-name { flex: 1; font-size: 0.85rem; }
+.sheet-check-row .skill-ability-tag { color: #7d7890; font-size: 0.72rem; margin-left: 0.3rem; }
+.bonus-pill {
+  margin-left: auto;
+  min-width: 2.2rem;
+  text-align: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #2a2d38;
+  color: #c9c4d6;
+  font-size: 0.8rem;
+  font-weight: 600;
+}

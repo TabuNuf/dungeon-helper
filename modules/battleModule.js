@@ -1,15 +1,22 @@
-// BattleModule — the initiative tracker. Two lists: `roster`, the PCs the
-// GM adds once and who stay put across every future battle (added via
-// `addRosterMember`, never cleared by `stopBattle`), and `combatants`, the
-// current battle's actual participants -- present roster members plus
-// whatever monsters got added for this fight. `startBattle` only rolls
-// initiative for whoever doesn't already have a value (manually entered or
-// left over from a previous roll), so re-fighting the same ambush a minute
-// later doesn't force a fresh set of rolls on everyone. `stopBattle` clears
-// monsters and initiative back out but keeps the roster (and each PC's
-// hasSecondAction flag, mirrored onto the roster entry -- see
-// setSecondAction) so the next battle starts from the same "just click
-// Start Battle" convenience.
+// BattleModule — the initiative tracker. `combatants` is the current
+// battle's actual participants: present characters (from CharacterModule)
+// plus whatever monsters got added for this fight. `startBattle` only
+// rolls initiative for whoever doesn't already have a value (manually
+// entered or left over from a previous roll), so re-fighting the same
+// ambush a minute later doesn't force a fresh set of rolls on everyone.
+// `stopBattle` clears monsters and initiative back out but keeps present
+// characters (and their hasSecondAction flags) so the next battle starts
+// from the same "just click Start Battle" convenience.
+//
+// Character data itself (name, stat sheet) lives in CharacterModule, read
+// here via ctx.getModule('characters') -- read-only, per ARCHITECTURE.md.
+// `hasSecondAction` is the one PC-ish trait this module still owns itself,
+// keyed by characterId in `secondActionByCharacterId`: since ctx.getModule
+// is read-only, this module can't write that flag onto a character record,
+// so it keeps its own small map instead, exactly the way `combatants`
+// already treats characterId as an opaque foreign key it never mutates
+// through. See Specification/battle-tracker.md and characters.md.
+//
 // Static definitions for the environmental/combat conditions checklist --
 // content drawn from the D&D 5e PHB (obscurement, cover, terrain,
 // underwater combat, falling, prone). Only darkness and difficultTerrain
@@ -52,37 +59,36 @@ class BattleModule {
   id = 'battle';
 
   constructor() {
-    this.roster = []; // { id, name, hasSecondAction } -- persists forever
-    this.combatants = []; // { id, name, source: 'pc'|'monster', rosterId, initiative, hasSecondAction }
+    this.combatants = []; // { id, name, source: 'pc'|'monster', characterId, initiative, hasSecondAction }
+    this.secondActionByCharacterId = {}; // characterId -> boolean, survives stopBattle
     this.conditions = CONDITION_DEFS.map((c) => ({ ...c, checked: false }));
     this.active = false;
     this.round = 1;
     this.currentTurnId = null;
     this.showPlayerControls = false;
     this._turnIndex = 0; // position in _turnQueue(); see advanceTurn
-    this._nextRosterId = 1;
     this._nextCombatantId = 1;
   }
 
   // Reacts to EncounterModule's 'encounter-activated' event rather than
-  // EncounterModule calling back into this module directly -- ctx.getModule()
-  // is read-only (see ARCHITECTURE.md), so the mutation happens here, the
-  // module that owns the state being mutated. See battle-tracker.md.
+  // EncounterModule calling back into this module directly, and to
+  // CharacterModule's 'character-added'/'character-removed' the same
+  // way -- ctx.getModule() is read-only (see ARCHITECTURE.md), so each
+  // module only ever mutates its own state, in reaction to an event.
   init(ctx) {
     ctx.on('encounter-activated', (payload) => this._activateFromEncounter(payload, ctx));
+    ctx.on('character-added', ({ id }) => this.setCharacterPresent(id, true, ctx));
+    ctx.on('character-removed', ({ id }) => {
+      this.combatants = this.combatants.filter((c) => c.characterId !== id);
+      delete this.secondActionByCharacterId[id];
+    });
   }
   tick(ctx) {}
 
   handleMessage(action, payload, ctx) {
     switch (action) {
-      case 'addRosterMember':
-        this.addRosterMember(payload.name);
-        return true;
-      case 'removeRosterMember':
-        this.removeRosterMember(payload.id);
-        return true;
-      case 'setRosterPresent':
-        this.setRosterPresent(payload.id, payload.present);
+      case 'setCharacterPresent':
+        this.setCharacterPresent(payload.id, payload.present, ctx);
         return true;
       case 'addMonster':
         this.addMonster(payload.name);
@@ -94,7 +100,7 @@ class BattleModule {
         this.setInitiative(payload.id, payload.initiative);
         return true;
       case 'rerollInitiative':
-        this.rerollInitiative(payload.id);
+        this.rerollInitiative(payload.id, ctx);
         return true;
       case 'setSecondAction':
         this.setSecondAction(payload.id, payload.hasSecondAction);
@@ -119,30 +125,21 @@ class BattleModule {
     }
   }
 
-  addRosterMember(name) {
-    const text = String(name || '').trim();
-    if (!text) return;
-    const id = `pc-${this._nextRosterId++}`;
-    this.roster.push({ id, name: text, hasSecondAction: false });
-    this.combatants.push(this._freshCombatant(text, 'pc', id, false));
-  }
-
-  removeRosterMember(id) {
-    this.roster = this.roster.filter((p) => p.id !== id);
-    this.combatants = this.combatants.filter((c) => c.rosterId !== id);
-  }
-
-  // Toggles whether a roster PC is part of the current battle's combatant
+  // Toggles whether a character is part of the current battle's combatant
   // list, e.g. a player who isn't at the table tonight -- without touching
-  // the roster itself.
-  setRosterPresent(id, present) {
-    const p = this.roster.find((p) => p.id === id);
-    if (!p) return;
-    const already = this.combatants.some((c) => c.rosterId === id);
+  // the character record itself. Also how a newly-added character gets
+  // auto-presented (see init()'s 'character-added' listener).
+  setCharacterPresent(characterId, present, ctx) {
+    const already = this.combatants.some((c) => c.characterId === characterId);
     if (present && !already) {
-      this.combatants.push(this._freshCombatant(p.name, 'pc', id, p.hasSecondAction));
+      const characterModule = ctx ? ctx.getModule('characters') : null;
+      const character = characterModule ? characterModule.list.find((c) => c.id === characterId) : null;
+      if (!character) return; // unknown/deleted character -- nothing to add
+      this.combatants.push(
+        this._freshCombatant(character.name, 'pc', characterId, !!this.secondActionByCharacterId[characterId])
+      );
     } else if (!present && already) {
-      this.combatants = this.combatants.filter((c) => c.rosterId !== id);
+      this.combatants = this.combatants.filter((c) => c.characterId !== characterId);
     }
   }
 
@@ -164,28 +161,25 @@ class BattleModule {
   }
 
   // No id: reroll everyone currently in the fight.
-  rerollInitiative(id) {
+  rerollInitiative(id, ctx) {
     if (id) {
       const c = this.combatants.find((c) => c.id === id);
-      if (c) c.initiative = this._rollInitiative();
+      if (c) c.initiative = this._rollInitiative(c, ctx);
     } else {
       this.combatants.forEach((c) => {
-        c.initiative = this._rollInitiative();
+        c.initiative = this._rollInitiative(c, ctx);
       });
     }
   }
 
-  // Mirrored onto the roster entry (when this combatant came from one) so
-  // a PC's "fast, gets a second action" trait doesn't need re-entering
-  // every fight -- see the module comment.
+  // Mirrored into secondActionByCharacterId (when this combatant came from
+  // a character) so a PC's "fast, gets a second action" trait doesn't need
+  // re-entering every fight -- see the module comment.
   setSecondAction(id, hasSecondAction) {
     const c = this.combatants.find((c) => c.id === id);
     if (!c) return;
     c.hasSecondAction = !!hasSecondAction;
-    if (c.rosterId) {
-      const p = this.roster.find((p) => p.id === c.rosterId);
-      if (p) p.hasSecondAction = !!hasSecondAction;
-    }
+    if (c.characterId) this.secondActionByCharacterId[c.characterId] = !!hasSecondAction;
   }
 
   // One encounter becomes one combatant (D&D-style: "2 wolves" is a single
@@ -199,7 +193,7 @@ class BattleModule {
     this.addMonster(label);
     if (this.active) {
       const added = this.combatants[this.combatants.length - 1];
-      this.rerollInitiative(added.id);
+      this.rerollInitiative(added.id, ctx);
     } else {
       this.startBattle(ctx);
     }
@@ -208,7 +202,7 @@ class BattleModule {
   startBattle(ctx) {
     if (this.combatants.length === 0) return;
     this.combatants.forEach((c) => {
-      if (c.initiative === null || c.initiative === undefined) c.initiative = this._rollInitiative();
+      if (c.initiative === null || c.initiative === undefined) c.initiative = this._rollInitiative(c, ctx);
     });
     this.active = true;
     this.round = 1;
@@ -242,12 +236,13 @@ class BattleModule {
   }
 
   // Closes the tracker and goes back to normal: monsters are dropped,
-  // initiative is cleared so the next prep starts fresh, but the roster
-  // (and each PC's hasSecondAction, restored from the roster) survives.
-  // Emits 'battle-stopped' for TreasureModule to react to (see
-  // battle-tracker.md and treasure-screen.md) -- this module never reaches
-  // into TreasureModule itself, same one-directional pattern as
-  // EncounterModule's 'encounter-activated'.
+  // initiative is cleared so the next prep starts fresh, but present
+  // characters (and their hasSecondAction, restored from
+  // secondActionByCharacterId) survive. Emits 'battle-stopped' for
+  // TreasureModule to react to (see battle-tracker.md and
+  // treasure-screen.md) -- this module never reaches into TreasureModule
+  // itself, same one-directional pattern as EncounterModule's
+  // 'encounter-activated'.
   stopBattle(ctx) {
     this.active = false;
     this.round = 1;
@@ -255,10 +250,11 @@ class BattleModule {
     this._turnIndex = 0;
     this.combatants = this.combatants
       .filter((c) => c.source === 'pc')
-      .map((c) => {
-        const p = this.roster.find((p) => p.id === c.rosterId);
-        return { ...c, initiative: null, hasSecondAction: p ? p.hasSecondAction : false };
-      });
+      .map((c) => ({
+        ...c,
+        initiative: null,
+        hasSecondAction: c.characterId ? !!this.secondActionByCharacterId[c.characterId] : false
+      }));
     if (ctx) ctx.emit('battle-stopped');
   }
 
@@ -293,19 +289,30 @@ class BattleModule {
     this.showPlayerControls = !!showPlayerControls;
   }
 
-  _freshCombatant(name, source, rosterId, hasSecondAction) {
+  _freshCombatant(name, source, characterId, hasSecondAction) {
     return {
       id: `bc-${this._nextCombatantId++}`,
       name,
       source,
-      rosterId,
+      characterId,
       initiative: null,
       hasSecondAction: !!hasSecondAction
     };
   }
 
-  _rollInitiative() {
-    return Math.floor(Math.random() * 20) + 1;
+  // Monsters (no characterId) and characters without a sheet's
+  // initiativeBonus set both fall back to 0 -- identical to a flat-d20.
+  _initiativeBonusFor(combatant, ctx) {
+    if (!combatant || !combatant.characterId) return 0;
+    const characterModule = ctx ? ctx.getModule('characters') : null;
+    const character = characterModule ? characterModule.list.find((c) => c.id === combatant.characterId) : null;
+    return character && character.sheet && Number.isFinite(character.sheet.initiativeBonus)
+      ? character.sheet.initiativeBonus
+      : 0;
+  }
+
+  _rollInitiative(combatant, ctx) {
+    return Math.floor(Math.random() * 20) + 1 + this._initiativeBonusFor(combatant, ctx);
   }
 
   // A full pass through every combatant by initiative (highest first),
@@ -322,14 +329,15 @@ class BattleModule {
     return main.concat(second);
   }
 
-  // _nextRosterId/_nextCombatantId are recomputed from the restored lists
-  // rather than saved directly, same reasoning as EncounterModule's
-  // _nextLocalId: a freshly-added entry after a restart can't reuse an id
-  // already in use.
+  // _nextCombatantId is recomputed from the restored list rather than
+  // saved directly, same reasoning as EncounterModule's _nextLocalId: a
+  // freshly-added entry after a restart can't reuse an id already in use.
   deserialize(data) {
     if (!data) return;
-    if (Array.isArray(data.roster)) this.roster = data.roster;
     if (Array.isArray(data.combatants)) this.combatants = data.combatants;
+    if (data.secondActionByCharacterId && typeof data.secondActionByCharacterId === 'object') {
+      this.secondActionByCharacterId = data.secondActionByCharacterId;
+    }
     if (Array.isArray(data.conditions)) this.conditions = data.conditions;
     if (typeof data.active === 'boolean') this.active = data.active;
     if (Number.isFinite(data.round)) this.round = data.round;
@@ -342,14 +350,13 @@ class BattleModule {
         const n = parseInt(String(item.id).replace(prefix, ''), 10);
         return Number.isFinite(n) && n > max ? n : max;
       }, 0);
-    this._nextRosterId = maxId(this.roster, 'pc-') + 1;
     this._nextCombatantId = maxId(this.combatants, 'bc-') + 1;
   }
 
   serialize() {
     return {
-      roster: this.roster,
       combatants: this.combatants,
+      secondActionByCharacterId: this.secondActionByCharacterId,
       conditions: this.conditions,
       active: this.active,
       round: this.round,

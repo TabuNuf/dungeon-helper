@@ -35,3 +35,37 @@ treasure both read from, or does each feature keep its own bolt-on fields?
 What "stats" actually means here (just flavor/reference, or anything the
 app computes with)? Does equipment assignment happen through the same
 "treasure found" flow, or is it a separate always-available roster screen?
+
+**Fix:** Ran the interview this note called for, which substantially
+narrowed the scope. The real driver turned out to be the GM wanting to roll
+a PC's stat (Perception, a save, etc.) secretly, behind the screen, plus
+not hand-rolling flat initiative for PCs with a real bonus — not equipment
+tracking. Equipment, money, and food-per-PC were explicitly ruled out:
+players already track their own inventory on paper, and the app's guiding
+principle is cutting cognitive load, not duplicating bookkeeping that
+already has a home. So `[[2026-08-16-treasure-found-screen]]`'s per-PC
+assignment and the "who has what" overview are **not being built** — this
+stays out of scope by decision, not by oversight.
+
+What shipped: each roster PC in `modules/battleModule.js` now carries a
+`sheet` sub-object (all six 5e ability scores + modifiers, all 18 skills,
+all six saves, an initiative bonus, AC, current/max HP), entered manually
+by the GM through a "Sheet" accordion on that PC's roster row in the GM
+panel (`public/gm/modules/battle.js` + the new
+`public/shared/rosterSheetForm.js`, saved as a whole via
+`battle.updateRosterSheet`). Every number is the GM's own final printed
+bonus, never proficiency/level-derived math. `startBattle`/
+`rerollInitiative` now roll `d20 + sheet.initiativeBonus` for roster-sourced
+combatants (monsters unaffected, still a flat d20). Stayed inside
+`BattleModule` rather than a new `PartyModule` — the only real consumer
+today is initiative, and a future cross-module reader would just read
+`ctx.getModule('battle').roster`, the same one-directional pattern
+`EncounterModule` already uses against `RegionModule`. See
+`Specification/battle-tracker.md` and the "Battle." section of
+`ARCHITECTURE.md` for the full shape and reasoning.
+
+Deliberately not built in this pass: the actual "secret roll" UI/message
+(rolling a stat behind the screen and having it gate whether an encounter
+or treasure is noticed) — the sheet data this pass adds is the
+prerequisite, but the roll-and-reveal flow is its own follow-up; see
+`todos/2026-08-19-secret-stat-roll.md`.
