@@ -7,6 +7,7 @@
 (function () {
   const TreasureUI = {
     id: 'treasure',
+    name: 'Treasure',
     send: null,
     itemsInput: null,
     itemsFocused: false,

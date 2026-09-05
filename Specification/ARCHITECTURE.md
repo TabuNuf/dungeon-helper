@@ -287,7 +287,7 @@ A module opts in by implementing `deserialize(data)` (see the contract above); o
 
 **Food.** Holds `foodUnits` and `consumptionPerGameDay`. `tick()` listens for a `clock:dayChanged` event (new — `ClockModule` would need to emit this when `gameTime` crosses a day boundary) and decrements `foodUnits` accordingly. How easy it is to top that back up by foraging comes from the region's food profile and the current season, so berries in a northern winter are near-impossible and a Mediterranean autumn is generous. Messages: `addFood`, `setConsumptionRate`.
 
-**Encounters.** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes, reused rather than reinvented. A roll picks a random entry from `state/encounterTypes.js`'s thirty types: the one `'combat'` type still rolls a creature off the region's `wildlife` list (so what shows up in a coastal region differs from what shows up in the north without any code knowing about either), while the other twenty-nine `'card'` types generate a short keyword line from their own static pools instead. Messages: `addEncounter`, `resolveEncounter`, `activateEncounter`, `setThreatLevel`. `encounters.md` has the full type table, the activation branching, and the replace-on-next-roll lifecycle.
+**Encounters.** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes. Note that it is the same *pattern*, not the same code: `encounterModule.js:84-92` and `weatherModule.js:377-388` are independent implementations of identical logic, and each separately repairs its own deadline on `clock-timeJumped` and on restore. That duplication is known and deliberate for now — see the "engine is too thin" hypothesis in `todos/open/2026-09-05-architecture-review-for-lower-coupling.json`, which weighs lifting it into an engine primitive. A roll picks a random entry from `state/encounterTypes.js`'s thirty types: the one `'combat'` type still rolls a creature off the region's `wildlife` list (so what shows up in a coastal region differs from what shows up in the north without any code knowing about either), while the other twenty-nine `'card'` types generate a short keyword line from their own static pools instead. Messages: `addEncounter`, `resolveEncounter`, `activateEncounter`, `setThreatLevel`. `encounters.md` has the full type table, the activation branching, and the replace-on-next-roll lifecycle.
 
 **Characters.** Holds `list`, the party roster — `{ id, name, sheet }` per
 character, added once via the GM panel's Characters tile. `sheet` is a
@@ -324,6 +324,8 @@ has the full shape and the reasoning behind each decision.
 
 The client contract adds two members the server one doesn't need: `mount(container)`, which builds whatever DOM the module owns and hands back its own root node, and `destroy()`, which removes it and cancels its timers. Those two are what make the display genuinely disposable. Every visual piece has exactly one parent node it created and one method that takes it away again, so replacing the whole look of the display is deleting a folder of UI modules and writing new ones, with nothing on the server or in the other modules to touch.
 
+It also carries `name` alongside `id`: a human-readable label, because the GM panel now lists its modules to a person and `id` is a slug. That's the one thing `GMPages` needs from a module beyond its DOM. `GMPages` (`public/gm/pages.js`) is a shell concern, not a module — it owns the left sidebar, the saved pages, and which tiles are visible and in what order, and it deliberately does *not* touch module lifecycle: every module mounts once and keeps receiving `renderGM` for the whole session whether or not it's on the active page, because world state doesn't stop when the GM looks away. See `gm-pages.md`, including the one documented exception to "a module owns exactly one root node".
+
 The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `NightTintUI` owns a single translucent overlay across the whole scene, dimming and blueing everything painted before it (horizon, tree, ground snow) so it reads as night the same way `SkyUI`'s own gradient already does, covered in `display-shell.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`. There is no display-side forecast module any more — the forecast is GM-facing only, a badge inside the GM's `WeatherUI` panel, covered in `forecast.md`. `BattleDisplayUI` is the one display module that both reads state *and* sends messages back (`battle.advanceTurn`, when the player taps Done) — the display shell gained a `send` function for exactly this, alongside the read-only `state`/`info` every other display module already got. It's also the one display module gated on another module's own visibility flag (`state.battle.showPlayerControls`) rather than always rendering something, covered in `battle-tracker.md`. `TreasureDisplayUI` is the other deliberate exception to "felt, not read": a big, centered, GM-triggered reveal panel, gated on `state.treasure.visible`, read-only (no `send` back), covered in `treasure-screen.md`.
 
 ```mermaid
@@ -331,6 +333,7 @@ classDiagram
     class UIModule {
         <<interface>>
         +id string
+        +name string
         +mount(container) HTMLElement
         +renderGM(container, state, send) void
         +renderDisplay(container, state, send) void
@@ -340,6 +343,14 @@ classDiagram
     class GMPanel {
         -modules UIModule[]
         +mount() void
+    }
+
+    class GMPages {
+        -pages Page[]
+        -activePageId string
+        +init(container, modules) void
+        +applyLayout() void
+        +setEditing(on) void
     }
 
     class DisplayShell {
@@ -409,6 +420,8 @@ classDiagram
     UIModule <|.. ThemeUI
 
     GMPanel o-- UIModule
+    GMPanel *-- GMPages
+    GMPages ..> UIModule : reads id and name, toggles visibility only
     DisplayShell o-- UIModule
 
     SeasonalTreeUI ..> WeatherFxUI : shares wind and snow values only via state
@@ -423,11 +436,13 @@ Note what the display diagram does *not* contain: any arrow pointing back at the
 1. Create `modules/foodModule.js` exporting a class that implements the five-method contract above.
 2. If it needs tunable data (ration sizes, per-species consumption, whatever), give it a sibling data file the way `regions.js` sits next to the weather and encounter logic — don't hardcode tables inside the class. If the data is place-dependent, it belongs as a field on the region instead of as its own file.
 3. Register it once, in `server.js`: `engine.registerModule(new FoodModule())`.
-4. Add the matching client pieces, `public/gm/modules/food.js` and `public/display/modules/food.js`, implementing `mount`/`renderGM`/`renderDisplay`/`destroy`, and register them in the same loop `gm.js`/`display.js` already run.
+4. Add the matching client pieces, `public/gm/modules/food.js` and `public/display/modules/food.js`, implementing `mount`/`renderGM`/`renderDisplay`/`destroy`, and register them in the same loop `gm.js`/`display.js` already run. Give the GM one both an `id` and a `name`; it will be hidden on every existing page until the GM adds it to one from edit mode, which is intended (see `gm-pages.md`).
 5. Nothing else changes. No other file needs to know `FoodModule` exists.
 6. Add or update the matching file in `Specification/` as part of the same change — see the root `CLAUDE.md` for when this is required.
 
 Removing one is the same list backwards, and it has to stay that cheap. If deleting a module ever requires editing another module, the boundary has leaked and the fix belongs in the boundary, not in the caller.
+
+That test is necessary but not sufficient — it says nothing about the shells (`server.js`, `gm.js`, `display.js`, `pages.js`) or the shared stylesheets, which are exactly where the boundary leaks in practice. `module-boundaries.md` widens it to cover the whole surface a module owns, sorts the existing modules into the three tiers the dependency arrows above actually produce, and lists the leaks currently known to exist. Read it alongside this section.
 
 ## Scope, honestly
 

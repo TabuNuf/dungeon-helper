@@ -6,8 +6,9 @@
 <title>GM Control &mdash; Weather &amp; Time</title>
 <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="gm-panel">
   <header>
+    <button type="button" id="gm-sidebar-toggle" title="Show or hide the page sidebar">&#9776;</button>
     <h1>Weather &amp; Time <span class="sub">GM Control</span></h1>
     <div id="header-badge-slot"></div>
   </header>
@@ -15,9 +16,14 @@
   <!--
     #gm-panels is the only fixed content container. Each UI module
     appends its own <section class="panel"> into it at load time, in
-    script order, which is also grid layout order.
+    script order, which is the fallback layout order.
+
+    pages.js inserts the #gm-sidebar before it and takes over visibility
+    and order from there — see Specification/gm-pages.md.
   -->
-  <main id="gm-panels"></main>
+  <div id="gm-layout">
+    <main id="gm-panels"></main>
+  </div>
 
   <script src="/shared/format.js"></script>
   <script src="/shared/regionForm.js"></script>
@@ -33,6 +39,7 @@
   <script src="modules/sound.js"></script>
   <script src="modules/theme.js"></script>
   <script src="modules/connection.js"></script>
+  <script src="pages.js"></script>
   <script src="gm.js"></script>
 </body>
 </html>

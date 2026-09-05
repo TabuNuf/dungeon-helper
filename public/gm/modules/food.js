@@ -5,6 +5,7 @@
 (function () {
   const FoodUI = {
     id: 'food',
+    name: 'Food',
     send: null,
     foodUnitsLabel: null,
     daysRemainingLabel: null,

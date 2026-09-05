@@ -10,6 +10,7 @@
 
   const SoundUI = {
     id: 'sound',
+    name: 'Sound',
     send: null,
     ambientLabel: null,
     overrideSelect: null,

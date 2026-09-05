@@ -47,6 +47,7 @@ const WEATHER_PRESETS = [
 (function () {
   const WeatherUI = {
     id: 'weather',
+    name: 'Weather',
     send: null,
     currentWeatherLabel: null,
     forecastBadge: null,

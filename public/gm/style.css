@@ -8,6 +8,17 @@ body {
   min-height: 100vh;
 }
 
+/* The GM panel shell is a fixed-height column: header, then sidebar +
+   panels filling the rest. The panel grid scrolls inside itself so the
+   page sidebar stays fully visible at any scroll depth. Scoped to
+   .gm-panel because todos.html shares this stylesheet. */
+body.gm-panel {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 header {
   display: flex;
   align-items: center;
@@ -39,6 +50,12 @@ h1 .sub {
 .badge.locked { background: #4d3d1f; color: #f0d9b9; }
 .badge.forecast { background: #1f3a4d; color: #b9dcf0; }
 
+#gm-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 main {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -47,6 +64,149 @@ main {
   max-width: 1100px;
   margin: 0 auto;
 }
+
+body.gm-panel main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  align-content: start;
+}
+
+/* ---- page sidebar ---- */
+
+#gm-sidebar-toggle {
+  background: #2a2d38;
+  color: #c9c4d6;
+  border: 1px solid #3a3d4a;
+  border-radius: 8px;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.45rem 0.6rem;
+  cursor: pointer;
+  margin-right: 0.9rem;
+}
+#gm-sidebar-toggle:hover { background: #343846; }
+
+header #header-badge-slot { margin-left: auto; }
+
+#gm-sidebar {
+  flex: 0 0 190px;
+  height: 100%;
+  overflow-y: auto;
+  padding: 1.6rem 0.9rem;
+  border-right: 1px solid #2a2d38;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+body.sidebar-collapsed #gm-sidebar { display: none; }
+
+.gm-sidebar-head {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9a95a8;
+}
+
+.gm-page-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.gm-page-item {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 8px;
+}
+.gm-page-item.active { background: #2a2d38; }
+
+.gm-page-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  color: #c9c4d6;
+  font-size: 0.9rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.gm-page-item.active .gm-page-name { color: #eae7e0; font-weight: 600; }
+.gm-page-name:hover { color: #eae7e0; }
+
+.gm-page-action {
+  background: none;
+  border: none;
+  color: #9a95a8;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 0.3rem;
+}
+.gm-page-action:hover { color: #eae7e0; }
+
+.gm-sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: auto;
+}
+.gm-sidebar-actions button {
+  background: #22252f;
+  border: 1px solid #2a2d38;
+  color: #c9c4d6;
+  border-radius: 8px;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.gm-sidebar-actions button:hover { background: #2a2d38; }
+.gm-sidebar-actions button:disabled { opacity: 0.4; cursor: default; }
+.gm-edit-toggle.active {
+  background: #4d3d1f;
+  border-color: #6b5628;
+  color: #f0d9b9;
+}
+
+/* ---- per-page tile visibility and edit mode ---- */
+
+#gm-panels > .gm-tile-hidden { display: none; }
+
+body.gm-editing #gm-panels > .panel {
+  position: relative;
+  padding-top: 3.2rem;
+}
+#gm-panels > .gm-tile-off { opacity: 0.45; }
+#gm-panels > .gm-tile-dragging { outline: 2px dashed #6b5628; }
+
+.gm-tile-edit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.8rem;
+  background: #22252f;
+  border-bottom: 1px solid #2a2d38;
+  border-radius: 12px 12px 0 0;
+  font-size: 0.8rem;
+  color: #c9c4d6;
+}
+.gm-tile-edit label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+.gm-tile-grip { cursor: grab; color: #9a95a8; }
 
 .panel {
   background: #1c1f29;

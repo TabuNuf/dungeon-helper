@@ -14,6 +14,7 @@
 (function () {
   const BattleUI = {
     id: 'battle',
+    name: 'Battle',
     send: null,
     presenceListEl: null,
     combatantListEl: null,

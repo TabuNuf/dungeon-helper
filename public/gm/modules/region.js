@@ -8,6 +8,7 @@
 (function () {
   const RegionUI = {
     id: 'region',
+    name: 'Region',
     send: null,
     root: null,
     regionSelect: null,

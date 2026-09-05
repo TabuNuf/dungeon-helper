@@ -14,6 +14,10 @@ That's also why the forecast is staged the way it is (see `forecast.md`), and wh
 
 `architecture-class-diagram.mermaid` is the server-side class diagram as a standalone file, same content as embedded in `ARCHITECTURE.md`, kept separate so it can be opened directly in a mermaid viewer.
 
+`engine-and-modules.md` is a **proposal**, not a description of the code, and it contradicts `ARCHITECTURE.md` deliberately: it moves state out of the modules and into the engine, defines the four kinds of state and where each lives, replaces `serialize`/`deserialize` and `ctx.getModule()` with a document store and a namespaced world state, and lays out a four-phase migration. Read `ARCHITECTURE.md` for what exists and this for what's being argued for. `engine-and-modules-class-diagram.mermaid` is its class diagram as a standalone file. Nothing here is built; the decision is gated on the review task in `todos/open/`.
+
+`module-boundaries.md` is the enforcement half of `ARCHITECTURE.md`: the exact test a module has to pass to count as removable, the three tiers modules actually fall into (core, hub, leaf) and which one a new module belongs in, the guard convention for `ctx.getModule()` and for client-side reads of another module's state slice, and the four boundary leaks currently known to exist. Read it before adding or deleting a module.
+
 `regions-and-weather.md` covers the Region data shape, the five starter region templates, and how temperature, cloud cover, wind, and lightning combine as independent mean-reverting axes into a weather state.
 
 `seasonal-tree.md` covers the seasonal tree's behavior across the year and how it gets built.
@@ -40,6 +44,11 @@ end, and the other deliberate player-display exception to this file's
 `'combat'`/`'card'` activation flows, how a roll generates either a wildlife
 label or a keyword line, and the replace-on-next-roll lifecycle that
 replaced the old real-time auto-resolve timeout.
+
+`gm-pages.md` covers the GM panel's left sidebar and saved pages: what a page
+controls (tile visibility and order, never a module's lifecycle), why layout
+lives in the GM laptop's `localStorage` rather than on the wire, and how edit
+mode works.
 
 `open-questions.md` collects every open question from every file in one place, so there's a single spot to check before assuming something's settled, and a single spot to update when one gets answered.
 

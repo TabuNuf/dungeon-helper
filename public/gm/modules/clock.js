@@ -10,6 +10,7 @@
 
   const ClockUI = {
     id: 'clock',
+    name: 'Session Clock',
     send: null,
     bigTime: null,
     bigDate: null,

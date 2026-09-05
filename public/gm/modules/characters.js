@@ -12,6 +12,7 @@
 (function () {
   const CharacterUI = {
     id: 'characters',
+    name: 'Characters',
     send: null,
     nameInput: null,
     listEl: null,

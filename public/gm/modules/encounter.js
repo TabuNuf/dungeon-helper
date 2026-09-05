@@ -4,6 +4,7 @@
 (function () {
   const EncounterUI = {
     id: 'encounter',
+    name: 'Encounters',
     send: null,
     threatSelect: null,
     listEl: null,

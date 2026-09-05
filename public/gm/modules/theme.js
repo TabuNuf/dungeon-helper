@@ -6,6 +6,7 @@
 
   const ThemeUI = {
     id: 'theme',
+    name: 'Theme',
     send: null,
     activeLabel: null,
     followBadge: null,

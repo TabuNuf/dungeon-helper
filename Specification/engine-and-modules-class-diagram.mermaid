@@ -1,0 +1,115 @@
+classDiagram
+    class GameEngine {
+        -modules Map
+        -DocumentStore documents
+        -WorldState world
+        -Scheduler scheduler
+        -EventBus events
+        +registerModule(module) void
+        +tick() void
+        +handleMessage(msg) void
+        +snapshot() object
+    }
+
+    class DocumentStore {
+        -kinds Map
+        -documents Map
+        +registerKind(kind, normalize, seedDir) void
+        +list(kind) DocumentIndex[]
+        +get(kind, id) object
+        +save(kind, id, record) void
+        +delete(kind, id) void
+    }
+
+    class WorldState {
+        -values Map
+        -owners Map
+        -readers Map
+        -constraints Map
+        +own(path, initial, opts) void
+        +reads(...paths) void
+        +get(path) any
+        +set(path, value) void
+        +add(path, delta) void
+        +verifyDeclarations() void
+        +dependencyGraph() object
+    }
+
+    class Scheduler {
+        +in(minHours, maxHours, fn) handle
+        +at(gameTime, fn) handle
+        +cancel(handle) void
+    }
+
+    class Random {
+        -seed number
+        +call() number
+        +int(min, max) number
+        +pick(weightedEntries) object
+    }
+
+    class EventBus {
+        +on(event, handler) void
+        +emit(event, payload) void
+    }
+
+    class EngineContext {
+        +gameTime number
+        +documents DocumentStore
+        +world WorldState
+        +schedule Scheduler
+        +random Random
+        +emit(event, payload) void
+        +on(event, handler) void
+    }
+
+    class GameModule {
+        <<interface>>
+        +id string
+        +init(ctx) void
+        +tick(ctx) void
+        +handleMessage(action, payload, ctx) void
+    }
+
+    class RegionDocument {
+        <<document>>
+        +id string
+        +name string
+        +schemaVersion number
+        +temperature object
+        +weatherStates object[]
+        +wildlife object[]
+        +food object
+        +themeId string
+    }
+
+    class CharacterDocument {
+        <<document>>
+        +id string
+        +name string
+        +schemaVersion number
+        +abilities object
+        +proficiencies object
+        +armorClass number
+        +hpMax number
+    }
+
+    GameEngine *-- DocumentStore
+    GameEngine *-- WorldState
+    GameEngine *-- Scheduler
+    GameEngine *-- Random
+    GameEngine *-- EventBus
+    GameEngine "1" o-- "many" GameModule
+    GameEngine ..> EngineContext : builds per tick and message
+
+    EngineContext --> DocumentStore : exposes
+    EngineContext --> WorldState : exposes
+    EngineContext --> Scheduler : exposes
+    EngineContext --> Random : exposes
+
+    DocumentStore --> RegionDocument : holds
+    DocumentStore --> CharacterDocument : holds
+
+    GameModule ..> WorldState : owns some paths, reads any
+    GameModule ..> DocumentStore : registers a kind, reads and writes documents
+    GameModule ..> GameModule : never

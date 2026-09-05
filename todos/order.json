@@ -1,8 +1,11 @@
 {
   "version": 1,
-  "updated": "2026-09-04",
+  "updated": "2026-09-05",
   "order": [
-    "2026-09-04-gm-panel-sidebar-pages",
+    "2026-09-05-validate-engine-redesign",
+    "2026-09-05-display-shell-hardcodes-module-ids",
+    "2026-09-05-per-module-css-files",
+    "2026-09-05-guard-cross-module-state-reads",
     "2026-08-18-stronger-tree-sway-in-high-wind",
     "2026-09-04-pixel-ground-graphics",
     "2026-08-18-individual-leaves-falling-in-autumn",

@@ -11,6 +11,7 @@
 (function () {
   const ConnectionUI = {
     id: 'connection',
+    name: 'Tablet Display',
     badge: null,
 
     mount(container) {
