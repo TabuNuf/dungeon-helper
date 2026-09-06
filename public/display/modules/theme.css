@@ -1,0 +1,12 @@
+/* ThemeUI — the per-region color grade over the whole scene
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+/* The filter itself lives on #scene, the shell's own container, but only
+   ThemeUI ever sets data-theme on it -- so the transition and the four
+   grades are this module's, and go when it goes. */
+#scene { transition: filter 2s ease; }
+#scene[data-theme="arid-highland"] { filter: sepia(0.25) saturate(1.15) hue-rotate(-8deg) brightness(1.03); }
+#scene[data-theme="northern-pine"] { filter: saturate(0.85) hue-rotate(6deg) brightness(0.96) contrast(1.04); }
+#scene[data-theme="coastal-mediterranean"] { filter: saturate(1.12) hue-rotate(-4deg) brightness(1.02); }
+#scene[data-theme="temperate-inland"] { filter: none; }

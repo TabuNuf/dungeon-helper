@@ -1,7 +1,0 @@
-{
-  "id": "2026-08-18-stronger-tree-sway-in-high-wind",
-  "title": "Trees don't move enough in high wind",
-  "created": "2026-08-18",
-  "status": "open",
-  "body": "Per the user: when wind is very aggressive, the trees are barely moving —\nthe sway reads as slow/subtle even at high wind, when it should look\ndramatic.\n\nRelevant code: `public/display/modules/seasonalTree.js` (branch generation,\n`WIND_BASE_DEG = 6`) and `public/display/style.css` — the sway is driven by\nthe `--wind` CSS custom property (0 to 1, `state.weather.windPct`), applied\nper branch generation via `--depth-mult`:\n\n```css\n@keyframes tree-branch-sway {\n  from { transform: rotate(calc(-1 * var(--depth-mult, 0) * var(--wind, 0.12) * 6deg)); }\n  to   { transform: rotate(calc(var(--depth-mult, 0) * var(--wind, 0.12) * 6deg)); }\n}\n```\n\nLeaf rustle (`tree-leaf-rustle` keyframes, same file) is driven the same\nway with its own base degrees/duration.\n\nLikely needs both a bigger rotation amplitude at high `--wind` (the 6deg\nbase may need to scale non-linearly with wind, not just linearly) and a\nfaster sway animation duration at high wind so it doesn't just rotate\nfurther but also more urgently. Check whether animation-duration is fixed\nor wind-scaled for branch sway (leaf rustle already varies duration via\n`calc(1.8s - var(--wind, 0.12) * 1.1s)` on `.leaf-cluster`).\n"
-}

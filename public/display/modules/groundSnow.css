@@ -1,0 +1,40 @@
+/* GroundSnowUI — the accumulated snow along the bottom edge
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+/* GroundSnowUI. Full-width, unlike the tree's local pieces, since
+   snowAccumulation is scene-wide state, not something that should only
+   show up wherever the tree happens to be standing. Mounted right after
+   SeasonalTreeUI (see index.html) and sharing its z-index, so it paints
+   over the tree's base and the leaf litter the same way the old
+   tree-scoped pile used to -- "layered over whatever leaves already fell
+   there" per seasonal-tree.md -- just along the whole bottom edge now.
+   Still below the weather-effects layer (3) so falling snow visibly
+   passes in front of what's already on the ground. */
+#ground-snow-layer {
+  position: absolute;
+  left: -1vmin;
+  right: -1vmin;
+  bottom: 0;
+  height: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(to bottom, #fbfdff, #e9eef3);
+  box-shadow: 0 -0.4vmin 1.2vmin rgba(255, 255, 255, 0.45);
+  transition: height 3s ease;
+}
+/* A row of shallow scalloped mounds along the top edge instead of a flat
+   line, so the layer still reads as a snowdrift rather than a solid bar
+   once it's stretched across the whole width of the screen. */
+#ground-snow-layer::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1.6vmin;
+  height: 3.2vmin;
+  background-image: radial-gradient(circle at 50% 100%, #fbfdff 62%, transparent 64%);
+  background-size: 7vmin 3.2vmin;
+  background-repeat: repeat-x;
+  background-position: bottom;
+}

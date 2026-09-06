@@ -1,0 +1,25 @@
+/* WeatherUI — the current-weather label, the preset grid and its badge
+   Split out of style.css; loaded by the <link> next to this module's
+   <script> in index.html. Rules shared with other modules (.panel, .row,
+   button, .badge, .danger-btn, .hidden) stay in style.css. */
+
+#current-weather-label {
+  font-weight: 600;
+}
+
+.weather-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.6rem;
+}
+.weather-grid button {
+  text-align: left;
+}
+.weather-grid button.active {
+  background: #3a2d1f;
+  border-color: #b98a3e;
+}
+
+/* The forecast badge is WeatherUI's alone; .badge itself and the
+   locked variant are shared, and stay in style.css. */
+.badge.forecast { background: #1f3a4d; color: #b9dcf0; }

@@ -494,6 +494,11 @@ missing on your screen, or vice versa, that's why.</p>
     hand. An axis you set shows a <em>manually set</em> badge and stops
     drifting until you press its <em>Let &hellip; change automatically again</em>
     button. The other axes keep drifting meanwhile.</li>
+    <li>The wind box is a <em>percentage</em>, not a speed. The
+    <em>Players see</em> line under it shows what that percentage is worth
+    in the wind speed the display is showing your table &mdash; 50% is a
+    near gale at 16.5 m/s, 100% is a hurricane at 33 m/s. It updates as you
+    type, before you press <em>Set</em>.</li>
     <li><strong>Precipitation</strong> and <strong>snow depth</strong> are
     readouts, not controls &mdash; they follow from temperature, cloud, and
     time.</li>
@@ -660,7 +665,7 @@ the model.</p>
   <tr><td><code>content/</code></td><td>The regions the app ships with, one JSON file each</td></tr>
   <tr><td><code>user-content/</code></td><td>Characters and regions <em>you</em> wrote, one JSON file each</td></tr>
   <tr><td><code>state/</code></td><td>Plain data the app never asks you to edit: encounter types</td></tr>
-  <tr><td><code>public/gm/</code></td><td>GM panel, one file per tile under <code>modules/</code></td></tr>
+  <tr><td><code>public/gm/</code></td><td>GM panel, one script per tile under <code>modules/</code>, plus a matching <code>.css</code> for the tiles that need one</td></tr>
   <tr><td><code>public/display/</code></td><td>The tablet display</td></tr>
   <tr><td><code>public/shared/</code></td><td>Helpers used by both pages</td></tr>
   <tr><td><code>todos/</code></td><td>The backlog &mdash; see the next tab</td></tr>

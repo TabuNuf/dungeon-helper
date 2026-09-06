@@ -1,0 +1,14 @@
+/* ConnectionUI — the display URL field and the online/offline badge
+   Split out of style.css; loaded by the <link> next to this module's
+   <script> in index.html. Rules shared with other modules (.panel, .row,
+   button, .badge, .danger-btn, .hidden) stay in style.css. */
+
+#display-url {
+  flex: 1;
+  min-width: 200px;
+}
+
+/* The two connection states of the shared .badge; .badge itself stays
+   in style.css, where todos.html and the other modules reach it. */
+.badge.offline { background: #5a2020; color: #f5c6c6; }
+.badge.online { background: #1f4d2e; color: #b9f0c8; }

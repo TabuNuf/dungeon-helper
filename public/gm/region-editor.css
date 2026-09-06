@@ -86,3 +86,21 @@
 @media (max-width: 800px) {
   #editor-root { grid-template-columns: 1fr; }
 }
+
+/* The <fieldset> wrappers this page's own markup uses (region-editor.js);
+   nothing else in the app builds them. Moved out of gm/style.css, which
+   no page-specific rules belong in -- regionForm.js's own nested
+   accordions are in /shared/regionForm.css, which this page also loads. */
+.region-form-fieldset {
+  border: 1px solid #2a2d38;
+  border-radius: 8px;
+  padding: 0.8rem 0.9rem;
+  margin: 0 0 0.9rem;
+}
+.region-form-fieldset legend {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+  color: #c9c4d6;
+}
+.region-form-fieldset input[type="number"] { width: 4.5rem; }
+.region-form-fieldset input[type="text"] { width: 12rem; }

@@ -1,0 +1,56 @@
+/* CelestialUI — the sun and moon discs and the moon phase shadow
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+/* CelestialUI mounts the sun and moon as two independent discs (see
+   TODO.md item 3) inside this plain, unpositioned wrapper -- each one
+   absolutely positions itself against #scene same as before, the wrapper
+   just gives the module one root node to mount/destroy per the UIModule
+   contract. */
+.celestial-body {
+  position: absolute;
+  width: 8vmin;
+  height: 8vmin;
+  border-radius: 50%;
+  overflow: hidden; /* clips .moon's phase-shadow circle, see below */
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: left 1.2s linear, top 1.2s linear, opacity 1s linear;
+  z-index: 2;
+}
+.celestial-body.sun {
+  background: radial-gradient(circle at 35% 35%, #fff7d6, #ffd257 55%, #ffb23e 100%);
+  box-shadow: 0 0 8vmin 2vmin rgba(255, 200, 90, 0.35);
+  opacity: 0;
+}
+.celestial-body.moon {
+  background: radial-gradient(circle at 35% 35%, #ffffff, #dfe6f0 55%, #b9c3d6 100%);
+  box-shadow: 0 0 5vmin 1.5vmin rgba(200, 210, 230, 0.25);
+  opacity: 0;
+}
+/* Phase shading: a same-size circle over the moon's own gradient, shifted
+   by --moon-shadow-offset (a fraction of the disc's width, set per frame
+   by celestial.js from MoonModule's phase). At 0 it exactly covers the
+   disc (new moon); at +/-1 it's shifted completely clear of it (full
+   moon). .celestial-body's overflow: hidden clips the shifted circle back
+   to a circle, so the uncovered sliver reads as a true crescent/gibbous,
+   not a straight-edged cutoff.
+
+   Its color isn't a fixed dark grey: at night the unlit limb is genuinely
+   black, but in daylight it picks up the sky's own blue rather than
+   reading as a hole punched in the disc -- .is-daytime (toggled by
+   celestial.js off info.isDaytime) swaps it to the same blue as
+   .sky-day's top stop. */
+.celestial-body.moon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #08090d;
+  transform: translateX(calc(var(--moon-shadow-offset, 0) * 100%));
+  transition: transform 3s linear, background-color 2s linear;
+}
+.celestial-body.moon.is-daytime::after {
+  background: #3f72ab;
+}

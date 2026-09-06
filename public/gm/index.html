@@ -20,24 +20,40 @@
 
     pages.js inserts the #gm-sidebar before it and takes over visibility
     and order from there — see Specification/gm-pages.md.
+
+    Each module's stylesheet sits directly above its <script>, in the same
+    order, so a module is two adjacent lines to add or remove and the
+    cascade order matches the script order. A stylesheet in <body> blocks
+    the scripts after it, so every module's rules are parsed before gm.js
+    mounts anything. Modules with no rules of their own (region, food,
+    encounter, sound, theme, treasure) have no <link>; they are built
+    entirely from the shared vocabulary in style.css.
   -->
   <div id="gm-layout">
     <main id="gm-panels"></main>
   </div>
 
   <script src="/shared/format.js"></script>
+  <script src="/shared/wind.js"></script>
+  <link rel="stylesheet" href="/shared/regionForm.css" />
   <script src="/shared/regionForm.js"></script>
+  <link rel="stylesheet" href="/shared/characterSheetForm.css" />
   <script src="/shared/characterSheetForm.js"></script>
+  <link rel="stylesheet" href="modules/clock.css" />
   <script src="modules/clock.js"></script>
   <script src="modules/region.js"></script>
+  <link rel="stylesheet" href="modules/weather.css" />
   <script src="modules/weather.js"></script>
   <script src="modules/food.js"></script>
   <script src="modules/encounter.js"></script>
+  <link rel="stylesheet" href="modules/characters.css" />
   <script src="modules/characters.js"></script>
+  <link rel="stylesheet" href="modules/battle.css" />
   <script src="modules/battle.js"></script>
   <script src="modules/treasure.js"></script>
   <script src="modules/sound.js"></script>
   <script src="modules/theme.js"></script>
+  <link rel="stylesheet" href="modules/connection.css" />
   <script src="modules/connection.js"></script>
   <script src="pages.js"></script>
   <script src="gm.js"></script>

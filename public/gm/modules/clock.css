@@ -1,0 +1,31 @@
+/* ClockUI — the big time/date readout, speed control and jump rows
+   Split out of style.css; loaded by the <link> next to this module's
+   <script> in index.html. Rules shared with other modules (.panel, .row,
+   button, .badge, .danger-btn, .hidden) stay in style.css. */
+
+.readout {
+  text-align: center;
+  margin-bottom: 1.2rem;
+}
+#big-time {
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+}
+#big-date {
+  margin-top: 0.3rem;
+  color: #9a95a8;
+  font-size: 1rem;
+}
+
+.speed-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #c9c4d6;
+}
+
+.jump-row button, .custom-jump-row button {
+  white-space: nowrap;
+}

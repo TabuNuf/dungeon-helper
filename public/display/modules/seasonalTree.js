@@ -44,15 +44,47 @@
   const MAX_DEPTH = 4; // 0 trunk, 1 limb, 2 branch, 3 sub-branch, 4 twig (terminal)
   const CHILD_COUNTS = [3, 3, 3, 2]; // indexed by parent depth (0..MAX_DEPTH-1)
   const STROKE_WIDTH = [3.4, 2.2, 1.4, 0.8, 0.45]; // indexed by depth
-  const SWAY_MULT = [0.05, 0.3, 0.65, 1.0, 1.4]; // how much this depth's own rotation contributes; compounds down the chain
-  const SWAY_DURATION = [5.5, 4.2, 3.0, 2.1, 1.4]; // seconds, indexed by depth
+  const SWAY_MULT = [0.35, 0.55, 0.8, 1.05, 1.3]; // how much this depth's own rotation contributes; compounds down the chain
+  const SWAY_DURATION = [5.5, 4.2, 3.0, 2.1, 1.4]; // seconds at dead calm, indexed by depth; scaled down by --wind-rush
   const MIN_LENGTH = 2.5;
   const EARLY_STOP_DEPTH = 3;
   const EARLY_STOP_CHANCE = 0.12;
 
   const LEAVES_PER_ANCHOR = 2; // overlapping cluster-blobs per twig tip, so neighboring anchors merge into one dense mass instead of leaving gaps
 
-  const WIND_BASE_DEG = 6; // depth-mult * windPct * this = a branch generation's own max rotation
+  // How wind turns into motion here. The two curves themselves --
+  // WT.windGust (amplitude) and WT.windRush (duration) -- are shared with
+  // the sky in public/shared/wind.js, so a hurricane feels equally urgent
+  // in the clouds and in the branches. What stays local is how far a tree
+  // in particular swings: the per-generation multipliers and the base
+  // degree they scale.
+  //
+  // Exaggerating the top of the scale is the point of the whole
+  // arrangement (todos/archive/done-2026-08-18-stronger-tree-sway-in-high-wind.md).
+  // Amplitude was originally plain linear in windPct, which meant a
+  // hurricane was only twice a fresh breeze and the trees read as barely
+  // moving at the top of the scale; branch sway had no wind term in its
+  // duration at all, so high wind swung further over exactly the same five
+  // seconds and looked heavy rather than urgent. Both are published to CSS
+  // as custom properties on each tree root (see _applyWind), along with
+  // WIND_BASE_DEG as --sway-base, so the numbers live here rather than
+  // half here and half as literals inside keyframes -- WIND_BASE_DEG used
+  // to be declared in this file *and* separately hard-coded as `6deg` in
+  // the stylesheet, which is exactly the drift this avoids.
+  const WIND_BASE_DEG = 12; // depth-mult * gust factor * this = a branch generation's own max rotation
+
+  // The canopy and branch-snow layers are HTML overlays positioned by
+  // percentage, not children of the SVG branch groups, so they don't
+  // inherit a twig's compounded rotation the way a leaf on a real branch
+  // would. At the old amplitudes that didn't show; at these it would look
+  // broken -- the trunk whipping out from under a motionless green mass.
+  // So both layers get one rotation of their own about the trunk's base,
+  // as a single mass. It's deliberately far smaller than the branch chain
+  // sums to, because this rotates about the foot of the tree while the
+  // branches each rotate about their own start point: a few degrees here
+  // moves the canopy as far as tens of degrees does out at a twig.
+  const CANOPY_SWAY_MULT = 0.6;
+  const CANOPY_SWAY_DURATION = SWAY_DURATION[1]; // moves as a slow mass, on the limbs' timing, while twigs whip inside it
 
   const LEAF_COLOR = {
     Spring: '#7cb64a',
@@ -138,7 +170,10 @@
       const g = svgEl('g', { class: 'tree-branch-group' });
       g.style.transformOrigin = `${n.x}px ${n.y}px`;
       g.style.setProperty('--depth-mult', String(SWAY_MULT[n.depth] ?? 0));
-      g.style.animationDuration = `${(SWAY_DURATION[n.depth] ?? 2) - (n.id % 5) * 0.07}s`;
+      // A property rather than animation-duration directly: the stylesheet
+      // multiplies it by --wind-rush, so raising the wind speeds every
+      // branch up without this having to be recomputed per node.
+      g.style.setProperty('--sway-dur', `${(SWAY_DURATION[n.depth] ?? 2) - (n.id % 5) * 0.07}s`);
       g.style.animationDelay = `-${(n.id % 17) * 0.13}s`;
 
       const path = svgEl('path', {
@@ -174,6 +209,16 @@
     return { leftPct: (anchor.x / VB_W) * 100, topPct: (anchor.y / VB_H) * 100 };
   }
 
+  // The two anchor-positioned overlays (canopy, branch snow) pivot about
+  // the foot of the trunk, derived from the same viewBox constants the
+  // branches are drawn from so the pivot can't drift away from where the
+  // tree actually meets the ground. The animation itself is in the
+  // stylesheet; this only says where the hinge is and how fast.
+  function setAnchorLayerSway(layer) {
+    layer.style.transformOrigin = `${(TRUNK_X / VB_W) * 100}% ${(TRUNK_Y / VB_H) * 100}%`;
+    layer.style.setProperty('--sway-dur', `${CANOPY_SWAY_DURATION}s`);
+  }
+
   const SeasonalTreeUI = {
     id: 'seasonalTree',
     instances: [],
@@ -190,7 +235,8 @@
     _mountOne(container, side) {
       const root = document.createElement('div');
       root.className = `seasonal-tree seasonal-tree--${side}`;
-      root.style.setProperty('--wind', '0.12');
+      root.style.setProperty('--sway-base', `${WIND_BASE_DEG}deg`);
+      root.style.setProperty('--canopy-mult', String(CANOPY_SWAY_MULT));
 
       const litterLayer = document.createElement('div');
       litterLayer.className = 'tree-litter';
@@ -201,6 +247,7 @@
 
       const branchSnowLayer = document.createElement('div');
       branchSnowLayer.className = 'tree-branch-snow';
+      setAnchorLayerSway(branchSnowLayer);
       const anchors = BRANCH_DATA.anchors.map((a) => ({ ...a }));
       anchors.forEach((a) => {
         const { leftPct, topPct } = anchorPct(a);
@@ -215,9 +262,11 @@
 
       const canopyLayer = document.createElement('div');
       canopyLayer.className = 'tree-canopy';
+      setAnchorLayerSway(canopyLayer);
       root.appendChild(canopyLayer);
 
       container.appendChild(root);
+      this._applyWind(root, 0.12);
 
       return {
         side,
@@ -231,6 +280,17 @@
         lastSeason: null,
         lastWindPct: null
       };
+    },
+
+    // Everything wind-driven in the stylesheet reads one of these three,
+    // never windPct directly: --wind for anything that wants the raw axis,
+    // --wind-sway for amplitudes, --wind-rush for durations. Set on the
+    // root so every branch group, leaf cluster and overlay below inherits
+    // it — one write per tree per wind change, not one per node.
+    _applyWind(root, windPct) {
+      root.style.setProperty('--wind', String(windPct));
+      root.style.setProperty('--wind-sway', window.WT.windGust(windPct).toFixed(3));
+      root.style.setProperty('--wind-rush', window.WT.windRush(windPct).toFixed(3));
     },
 
     _buildFullCanopy(inst, season) {
@@ -359,7 +419,7 @@
 
         if (windPct !== inst.lastWindPct) {
           inst.lastWindPct = windPct;
-          inst.root.style.setProperty('--wind', String(windPct));
+          this._applyWind(inst.root, windPct);
         }
 
         this._updateSnow(inst, snowAccumulation);

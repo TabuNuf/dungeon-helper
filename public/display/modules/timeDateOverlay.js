@@ -15,14 +15,11 @@
 // "off") -- players can already feel wind indirectly via cloud drift, rain
 // angle, and leaf sway, but nothing before this gave it a readout of its
 // own. There's no direction axis in the engine yet, so this is speed/name
-// only, shown in player-facing terms rather than the engine's own
-// internal ones: `windPct` (0-1) is a made-up scalar, not a real speed, so
-// it's scaled to m/s (WIND_SPEED_MAX_MS at windPct 1) and named off the
-// real-world Beaufort scale (https://en.wikipedia.org/wiki/Beaufort_scale)
-// rather than the engine's internal calm/breezy/strong/gale bands (still
-// what the GM panel shows, unchanged) -- the max was chosen so windPct 1
-// lands at 20 m/s, solidly inside Beaufort force 8 ("Gale"), which is
-// also what the engine's own top internal band happens to be named.
+// only, shown in player-facing terms (m/s and a Beaufort force name)
+// rather than the engine's own internal `windPct`/`windLevel`. The scale
+// itself lives in `public/shared/wind.js` because the GM panel echoes the
+// same figure back next to its percentage control; see that file for why
+// windPct 1 is worth what it is.
 (function () {
   const ICONS = {
     sun: '☀️',
@@ -35,34 +32,6 @@
     sandstorm: '💨',
     blizzard: '❄️'
   };
-
-  const WIND_SPEED_MAX_MS = 20;
-
-  // Upper bound (m/s) for each Beaufort force, in ascending order, plus
-  // its probable open-sea wave height in meters -- named/valued for
-  // player-facing display, not the engine's own internal bands. Wave
-  // height is the scale's own "probable wave height" figures (Wikipedia's
-  // Beaufort scale table), included on the theory that a party might go
-  // sailing and want a feel for sea state, not just wind on land.
-  const BEAUFORT_SCALE = [
-    { maxMs: 0.5, name: 'Calm', waveM: 0 },
-    { maxMs: 1.5, name: 'Light air', waveM: 0.1 },
-    { maxMs: 3.3, name: 'Light breeze', waveM: 0.2 },
-    { maxMs: 5.5, name: 'Gentle breeze', waveM: 0.6 },
-    { maxMs: 7.9, name: 'Moderate breeze', waveM: 1 },
-    { maxMs: 10.7, name: 'Fresh breeze', waveM: 2 },
-    { maxMs: 13.8, name: 'Strong breeze', waveM: 3 },
-    { maxMs: 17.1, name: 'Near gale', waveM: 4 },
-    { maxMs: 20.7, name: 'Gale', waveM: 5.5 },
-    { maxMs: 24.4, name: 'Strong gale', waveM: 7 },
-    { maxMs: 28.4, name: 'Storm', waveM: 9 },
-    { maxMs: 32.6, name: 'Violent storm', waveM: 11.5 },
-    { maxMs: Infinity, name: 'Hurricane', waveM: 14 }
-  ];
-
-  function beaufort(windMs) {
-    return BEAUFORT_SCALE.find((b) => windMs <= b.maxMs);
-  }
 
   const TimeDateOverlayUI = {
     id: 'timeDateOverlay',
@@ -147,9 +116,8 @@
       this.weatherText.textContent = weather.currentWeather.label;
       this.weatherTemp.textContent = `${Math.round(weather.temperatureC)}°C`;
 
-      const windMs = weather.windPct * WIND_SPEED_MAX_MS;
-      const band = beaufort(windMs);
-      this.windText.textContent = `${band.name} ${windMs.toFixed(1)} m/s · waves ~${band.waveM}m`;
+      const wind = window.WT.describeWind(weather.windPct);
+      this.windText.textContent = `${wind.name} ${wind.ms.toFixed(1)} m/s · waves ~${wind.waveM}m`;
 
       const accumulation = weather.snowAccumulation ?? 0;
       if (accumulation > 0.05) {

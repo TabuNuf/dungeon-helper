@@ -44,7 +44,8 @@ Start with `npm start`, open `http://localhost:3000/gm` on the computer, and `ht
 
 From step 3 onward, when the display is built out of registered UI modules:
 
-- [ ] Commenting out one display module's registration leaves the page working, just missing that piece, with no console errors from any other module.
+- [ ] Commenting out one display module's registration — its `<script>` and the `<link>` above it — leaves the page working, just missing that piece, with no console errors from any other module.
+- [ ] With that module gone, no rule anywhere still targets it: its stylesheet went with it, and `public/display/style.css` (or `public/gm/style.css`) has nothing left mentioning it.
 
 This is the check the whole architecture exists to pass. If it fails, fix the boundary before building the next thing on top of it.
 

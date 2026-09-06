@@ -814,8 +814,16 @@ Note what the display diagram does *not* contain: any arrow pointing back at the
    same loop `gm.js`/`display.js` already run. Give the GM one both an `id`
    and a `name`; it will be hidden on every existing page until the GM adds
    it to one from edit mode, which is intended (see `gm-pages.md`).
-6. Nothing else changes. No other file needs to know it exists.
-7. Add or update the matching file in `Specification/` as part of the same
+6. If either client piece needs styles, put them in
+   `public/gm/modules/<name>.css` / `public/display/modules/<name>.css` and
+   load each with a `<link rel="stylesheet">` directly above that module's
+   `<script>` tag, in the same order. Nothing goes into the shared
+   `style.css` — reach for what is already there (`.panel`, `.row`,
+   `button`, `.badge`, `.hidden` and the rest) instead, and skip the file
+   and the `<link>` entirely if that covers it. See
+   `module-boundaries.md`, "A module owns its CSS".
+7. Nothing else changes. No other file needs to know it exists.
+8. Add or update the matching file in `Specification/` as part of the same
    change — see the root `CLAUDE.md` for when this is required.
 
 A new module should land in the **leaf** tier: it reads world state, listens
@@ -828,8 +836,10 @@ deleting a module ever requires editing another module, the boundary has
 leaked and the fix belongs in the boundary, not in the caller.
 
 That test is necessary but not sufficient — it says nothing about the shells
-(`server.js`, `gm.js`, `display.js`, `pages.js`) or the shared stylesheets,
-which are exactly where the boundary leaks in practice.
+(`server.js`, `gm.js`, `display.js`, `pages.js`), which are where the
+boundary still leaks in practice. The shared stylesheets used to be the
+other such place; they no longer are, now that a module's rules live in its
+own file (step 6).
 `module-boundaries.md` widens it to cover the whole surface a module owns,
 sorts the existing modules into the three tiers the dependency arrows above
 actually produce, and lists the leaks currently known to exist. Read it
@@ -847,15 +857,18 @@ the measured record of what it actually cost — including the parts that came
 out worse than predicted. Read it when you want to know *why* something is
 shaped this way; read this file for what the shape is.
 
-Three things it leaves open, none of them blocking:
+One thing it leaves open, and two it no longer does:
 
-- The display shell still reads three module ids by name, which is what
-  creates the core tier. The world-state migration renamed those paths and
-  changed nothing else about the coupling. See `module-boundaries.md`.
-- Per-module CSS is still two shared stylesheets.
 - The design's own final test — "delete one module, and add one module, and
   have both be trivial" — has not been run. Nothing else substitutes for it,
   and it is the only remaining evidence worth gathering.
+- ~~The display shell reads three module ids by name.~~ Fixed: the
+  per-frame `info` computation moved into `TimeInfoUI`, and `display.js`
+  now knows no module id, which emptied the core tier. See
+  `module-boundaries.md`.
+- ~~Per-module CSS is still two shared stylesheets.~~ Fixed: each module's
+  rules live in `modules/<name>.css`, loaded by a `<link>` next to its
+  `<script>`. See `module-boundaries.md`, "A module owns its CSS".
 
 The rest of the `Specification/` folder picks up from here with the concrete
 data shapes, the rendering approaches, and the handful of questions that

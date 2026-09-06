@@ -12,28 +12,47 @@
     UI module that mounts its own DOM into it at load time; script order
     here decides both registration order and DOM stacking order (see
     Specification/build-plan.md step 3).
+
+    Each module's <link> sits directly above its <script>, in the same
+    order, so the stylesheet cascade matches the DOM stacking order and a
+    module is two adjacent lines to add or remove. A stylesheet in <body>
+    blocks the scripts after it, so every module's rules are parsed before
+    display.js mounts anything.
   -->
   <div id="scene"></div>
 
   <script src="/shared/format.js"></script>
+  <script src="/shared/wind.js"></script>
   <!--
     timeInfo.js first, deliberately: it draws nothing, but it publishes the
     per-frame `info` object the shell hands to every module after it. See
     its file comment.
   -->
   <script src="modules/timeInfo.js"></script>
+  <link rel="stylesheet" href="modules/theme.css" />
   <script src="modules/theme.js"></script>
+  <link rel="stylesheet" href="modules/sky.css" />
   <script src="modules/sky.js"></script>
+  <link rel="stylesheet" href="modules/celestial.css" />
   <script src="modules/celestial.js"></script>
+  <link rel="stylesheet" href="modules/horizon.css" />
   <script src="modules/horizon.js"></script>
+  <link rel="stylesheet" href="modules/seasonalTree.css" />
   <script src="modules/seasonalTree.js"></script>
+  <link rel="stylesheet" href="modules/groundSnow.css" />
   <script src="modules/groundSnow.js"></script>
+  <link rel="stylesheet" href="modules/nightTint.css" />
   <script src="modules/nightTint.js"></script>
+  <link rel="stylesheet" href="modules/weatherFx.css" />
   <script src="modules/weatherFx.js"></script>
+  <link rel="stylesheet" href="modules/timeDateOverlay.css" />
   <script src="modules/timeDateOverlay.js"></script>
+  <link rel="stylesheet" href="modules/battle.css" />
   <script src="modules/battle.js"></script>
+  <link rel="stylesheet" href="modules/treasure.css" />
   <script src="modules/treasure.js"></script>
   <script src="modules/sound.js"></script>
+  <link rel="stylesheet" href="modules/connectionStatus.css" />
   <script src="modules/connectionStatus.js"></script>
   <script src="display.js"></script>
 </body>

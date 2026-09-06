@@ -1,0 +1,36 @@
+/* BattleUI (GM side) — the roster and combatant lists
+   Split out of style.css; loaded by the <link> next to this module's
+   <script> in index.html. Rules shared with other modules (.panel, .row,
+   button, .badge, .danger-btn, .hidden) stay in style.css. */
+
+/* BattleUI's roster/combatant lists -- plain <ul>, no bullets, each <li> a
+   flex row so the name/badge/inputs/buttons line up regardless of how many
+   of them a given row has (monster rows get an extra Remove button, PC
+   rows don't). */
+#battle-panel ul.battle-list {
+  list-style: none;
+  margin: 0 0 0.9rem;
+  padding: 0;
+}
+#battle-panel ul.battle-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #2a2d38;
+}
+#battle-panel ul.battle-list li:last-child {
+  border-bottom: none;
+}
+#battle-panel .name {
+  flex: 1;
+  min-width: 80px;
+}
+#battle-panel input[type="number"] {
+  width: 4rem;
+}
+#battle-panel li.current-turn {
+  background: #3a2d1f;
+  border-radius: 6px;
+}

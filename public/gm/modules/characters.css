@@ -1,0 +1,33 @@
+/* CharactersUI — the per-character card wrapper
+   Split out of style.css; loaded by the <link> next to this module's
+   <script> in index.html. Rules shared with other modules (.panel, .row,
+   button, .badge, .danger-btn, .hidden) stay in style.css. */
+
+/* Characters tile (public/gm/modules/characters.js + the shared form in
+   public/shared/characterSheetForm.js). Each character is its own card,
+   a shade lighter than the panel it sits in so it reads as a distinct
+   sheet; stat tiles and ability boxes go a shade *darker* than the page
+   itself, an inset "well" look -- the common way character-sheet UIs set
+   the numbers that matter apart from everything else on the card. */
+.character-card {
+  background: #20232e;
+  border: 1px solid #2a2d38;
+  border-radius: 10px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.character-card:last-child { margin-bottom: 0; }
+.character-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+.character-card-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* Everything inside the card -- stat tiles, ability boxes, skill and
+   save rows -- belongs to the shared sheet form, and lives in
+   /shared/characterSheetForm.css. */

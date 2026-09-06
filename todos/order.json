@@ -2,8 +2,6 @@
   "version": 1,
   "updated": "2026-09-06",
   "order": [
-    "2026-09-05-per-module-css-files",
-    "2026-08-18-stronger-tree-sway-in-high-wind",
     "2026-09-04-pixel-ground-graphics",
     "2026-08-18-individual-leaves-falling-in-autumn",
     "2026-08-17-battle-tile-redesign",
@@ -12,6 +10,7 @@
     "2026-08-18-battle-conditions-content-pass",
     "2026-08-18-track-party-size-and-level",
     "2026-08-19-secret-stat-roll",
-    "2026-09-06-seed-regions-and-fix-region-save"
+    "2026-09-06-seed-regions-and-fix-region-save",
+    "2026-09-06-clouds-behind-trees"
   ]
 }

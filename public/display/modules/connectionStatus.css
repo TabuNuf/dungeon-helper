@@ -1,0 +1,15 @@
+/* ConnectionStatusUI — the top-right reconnecting notice
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+#connection-status {
+  position: absolute;
+  top: max(3vmin, env(safe-area-inset-top));
+  right: max(4vmin, env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+  font-size: clamp(0.75rem, 2.2vmin, 1.8rem);
+  background: rgba(120, 20, 20, 0.7);
+  padding: 0.8vmin 2vmin;
+  border-radius: 1vmin;
+}

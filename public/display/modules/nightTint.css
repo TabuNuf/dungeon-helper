@@ -1,0 +1,21 @@
+/* NightTintUI — the flat night overlay
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+/* NightTintUI. A flat overlay rather than a filter -- see the module's
+   own comment for why composing with ThemeUI's #scene filter isn't
+   viable. Shares z-index 2 with Horizon/SeasonalTree/GroundSnow but is
+   mounted last of that group (index.html), so DOM order puts it on top
+   of all three -- the same "shared z-index, DOM order breaks the tie"
+   convention #horizon-line already uses. Sits below Clouds/Precipitation
+   (z-index 3) on purpose: weather effects keep their own established
+   coloring regardless of time of day. */
+#night-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgba(15, 25, 55, 0.45);
+  opacity: 0;
+  transition: opacity 2s linear;
+}

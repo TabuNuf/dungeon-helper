@@ -84,6 +84,84 @@
     return referenceVw * Math.tan((angleDeg * Math.PI) / 180);
   }
 
+  // A cloud's lap time across the screen. Clouds get their own curve rather
+  // than the shared WT.windRush the trees use, because their range is far
+  // wider than anything a branch does: dead calm should look like the sky
+  // has stopped, and a hurricane should tear it across in about a second,
+  // which is a ratio of some 500 to 1. windRush only spans 3 to 1.
+  //
+  // The shape matters as much as the endpoints. Interpolating linearly
+  // between "still" and "racing" would have the sky already moving briskly
+  // at a light breeze, since the calm end dominates the average. Scaling
+  // the *rate* by a high power of windPct instead keeps clouds nearly
+  // parked until wind is well up, then accelerates hard: a lap takes
+  // 400-700s at windPct 0 (still, to the eye), still 320-560s at 0.15,
+  // 12-22s at 0.5, and 0.8-1.4s at 1.
+  const CLOUD_CALM_S = [400, 700];
+  const CLOUD_RATE_MAX = 500; // how many times its dead-calm rate a cloud drifts at full wind
+  const CLOUD_RATE_EXP = 4; // how late the acceleration arrives; higher keeps low wind stiller
+
+  function cloudDuration(roll, windPct) {
+    const w = Math.max(0, Math.min(1, Number(windPct) || 0));
+    const rate = 1 + (CLOUD_RATE_MAX - 1) * Math.pow(w, CLOUD_RATE_EXP);
+    return (CLOUD_CALM_S[0] + roll * (CLOUD_CALM_S[1] - CLOUD_CALM_S[0])) / rate;
+  }
+
+  // Wind changed but the weather category didn't, so the clouds already in
+  // the sky need the new speed without being torn down and rebuilt (which
+  // would visibly restart the whole layer for what is meant to be a
+  // gradual change). Retiming a running animation naively makes it jump,
+  // because the elapsed time stays put while the duration under it moves;
+  // so each one's progress through its lap is measured first and restored
+  // afterwards, and the bookkeeping retireClouds relies on is rewritten to
+  // match. Clouds already retiring are left alone -- they're mid-exit.
+  function retimeClouds(container, windPct) {
+    Array.from(container.children).forEach((wrapper) => {
+      if (wrapper.dataset.retiring) return;
+      const roll = parseFloat(wrapper.dataset.roll);
+      if (!Number.isFinite(roll)) return;
+      const next = cloudDuration(roll, windPct);
+
+      // Measure first, then change the timing through the stylesheet (so the
+      // inline style stays the truth about this cloud), then put each
+      // animation back to the fraction of its lap it had already covered.
+      //
+      // The delay is zeroed rather than carried, and that matters. Clouds
+      // are seeded mid-drift with a large negative animation-delay, so
+      // `currentTime` runs well behind the lap the cloud is visibly on.
+      // Restoring the phase as `progress * duration + delay` gives an
+      // arithmetically correct local time and a *negative* currentTime,
+      // which parks the animation in its delay phase: no transform applies
+      // at all and the cloud sits frozen until currentTime climbs back to
+      // zero -- tens of seconds, then a restart from the beginning. With
+      // the delay zeroed on both the element and the effect, local time is
+      // simply currentTime and the seek lands where it should.
+      const running = wrapper.getAnimations().map((anim) => {
+        const timing = anim.effect.getTiming();
+        const dur = Number(timing.duration);
+        const delay = Number(timing.delay) || 0;
+        if (!Number.isFinite(dur) || dur <= 0) return null;
+        const local = Number(anim.currentTime || 0) - delay;
+        return { anim, progress: (((local % dur) + dur) % dur) / dur };
+      });
+
+      wrapper.style.animationDuration = `${next}s`;
+      wrapper.style.animationDelay = '0s';
+
+      let offset = 0;
+      running.forEach((r) => {
+        if (!r) return;
+        r.anim.effect.updateTiming({ delay: 0 });
+        r.anim.currentTime = r.progress * next * 1000;
+        offset = r.progress * next;
+      });
+
+      wrapper.dataset.spawnedAt = String(Date.now());
+      wrapper.dataset.duration = String(next);
+      wrapper.dataset.offset = String(offset);
+    });
+  }
+
   // On the very first population of the layer, clouds are seeded mid-drift
   // (negative random delay) so the sky isn't empty on load. On every
   // subsequent call -- i.e. a real weather-category change -- `startOffscreen`
@@ -98,11 +176,18 @@
       wrapper.style.position = 'absolute';
       wrapper.style.top = `${5 + Math.random() * 35}%`;
       wrapper.style.left = '0';
-      const duration = windLerp(45, 85, 10, 22, windPct);
+      // The roll is kept rather than the resulting duration: it's this
+      // cloud's fixed place inside the speed range, so a later wind change
+      // can recompute its lap time (retimeClouds) without shuffling it
+      // relative to its neighbours, and without the layer having to be
+      // rebuilt to pick the new wind up.
+      const roll = Math.random();
+      const duration = cloudDuration(roll, windPct);
       const offset = startOffscreen ? 0 : Math.random() * duration;
       wrapper.style.animationDuration = `${duration}s`;
       wrapper.style.animationDelay = `-${offset}s`;
       wrapper.dataset.spawnedAt = String(Date.now());
+      wrapper.dataset.roll = String(roll);
       wrapper.dataset.duration = String(duration);
       wrapper.dataset.offset = String(offset);
 
@@ -213,6 +298,7 @@
     flash: null,
     lastRenderedKey: null,
     lastWeatherId: null,
+    lastCloudWindPct: null,
     lightningActive: false,
     flashTimer: null,
 
@@ -260,6 +346,14 @@
     // ticking over) shouldn't wipe and rebuild the cloud layer, only an
     // actual category change should -- and even then, existing clouds
     // retire in place (see `retireClouds`) rather than vanishing instantly.
+    //
+    // That used to mean wind changes didn't reach the clouds at all: drift
+    // speed was baked into each cloud when it was built, so winding the GM
+    // panel from a breeze to a hurricane left the whole sky sliding along
+    // at its original pace until the weather category happened to change
+    // (todos/archive/done-2026-09-06-clouds-ignore-wind-changes.md). The
+    // rebuild is still category-only; a wind change now re-times the
+    // clouds already up there in place instead.
     applyWeatherEffects(weatherId, precipitation, windPct) {
       const key = `${weatherId}:${Math.round(precipitation.rainFraction * 20)}:${Math.round(precipitation.snowFraction * 20)}:${Math.round(precipitation.intensity * 20)}:${Math.round(windPct * 20)}`;
       if (key === this.lastRenderedKey) return;
@@ -273,7 +367,10 @@
         if (CLOUD_PLANS[weatherId]) {
           buildClouds(this.clouds, { ...CLOUD_PLANS[weatherId], windPct, startOffscreen: !isInitial });
         }
+      } else if (windPct !== this.lastCloudWindPct) {
+        retimeClouds(this.clouds, windPct);
       }
+      this.lastCloudWindPct = windPct;
 
       clearLayer(this.precip);
       this.fog.className = '';
@@ -310,6 +407,7 @@
       this.root = this.clouds = this.precip = this.fog = this.flash = null;
       this.lastRenderedKey = null;
       this.lastWeatherId = null;
+      this.lastCloudWindPct = null;
       this.lightningActive = false;
     }
   };

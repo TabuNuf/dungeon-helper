@@ -1,0 +1,80 @@
+/* TimeDateOverlayUI — the bottom-left HUD readout
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+/* Fixed rather than absolute, and pinned to the bottom-left corner
+   rather than spanning full width: this is the room's ambient readout,
+   not a full-width status bar, and fixed positioning means it can't be
+   pushed around by anything else's layout. env(safe-area-inset-*) keeps
+   it clear of notches and home indicators; max() falls back to the
+   normal padding on devices that don't report a safe area. */
+#hud {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 5;
+  padding: 3vmin 4vmin;
+  padding-left: max(4vmin, env(safe-area-inset-left));
+  padding-bottom: max(3vmin, env(safe-area-inset-bottom));
+  color: #fdf6e3;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.65);
+  /* Shrunk to a corner glow behind the block instead of a full-width
+     gradient, since the readout itself is no longer full width. */
+  background: radial-gradient(ellipse 60vmin 40vmin at bottom left, rgba(0,0,0,0.5), rgba(0,0,0,0) 70%);
+}
+
+#clock {
+  font-size: clamp(2.5rem, 9vmin, 7.5rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+#date-row {
+  margin-top: 1vmin;
+  font-size: clamp(0.95rem, 3vmin, 2.4rem);
+  display: flex;
+  gap: 2vmin;
+  opacity: 0.92;
+}
+#season-str::before { content: '· '; }
+
+#weather-row {
+  margin-top: 1.5vmin;
+  display: flex;
+  align-items: center;
+  gap: 1.5vmin;
+  font-size: clamp(1.05rem, 3.4vmin, 2.7rem);
+}
+
+.icon {
+  width: 5vmin;
+  height: 5vmin;
+  display: inline-block;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.15);
+  position: relative;
+}
+
+#weather-temp {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+/* Wind readout -- #wind-icon reuses .icon as-is (same circle badge as
+   #weather-icon), #wind-text gets the same quiet small-and-dim treatment
+   as #weather-temp. Always shown, unlike #snow-accum -- wind has no "off"
+   state to hide behind. */
+#wind-text {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+/* GroundSnowUI's readout, tucked into the weather row rather than given
+   its own prominence -- kept quiet and slightly smaller/dimmer than the
+   weather label, in keeping with the rest of the HUD. Hidden entirely
+   whenever there's nothing on the ground (see .hidden). */
+#snow-accum {
+  font-size: 0.8em;
+  opacity: 0.75;
+}

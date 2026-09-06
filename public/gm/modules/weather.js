@@ -8,6 +8,16 @@
 // current-weather label below is always the live synthesis of whatever
 // the four axes currently are.
 //
+// Three scales meet at the wind control, which is why it has two labels
+// under it rather than one. The input is a percentage of the engine's
+// `windPct`; the parenthesized band is the engine's own internal
+// `windLevel` (calm/breezy/strong/gale), which is what gates phenomena and
+// weather synthesis; and "Players see" is the m/s + Beaufort figure the
+// tablet display shows the table, via the shared scale in
+// `public/shared/wind.js`. Before that last one existed, typing 50 here
+// and reading "10.0 m/s" off the display looked like the two screens
+// disagreed rather than like a percentage doing its job.
+//
 // Quick presets (TODO.md item 7's last bullet, restored): unlike the old
 // weatherStates grid, a preset here isn't a discrete state id to roll --
 // it's a canned combination of axis values, sent as the same
@@ -65,6 +75,7 @@ const WEATHER_PRESETS = [
     windInput: null,
     windSetBtn: null,
     windBandLabel: null,
+    windSpeedLabel: null,
     windLockBadge: null,
     windAutoBtn: null,
 
@@ -135,6 +146,10 @@ const WEATHER_PRESETS = [
           <span id="wind-lock-badge" class="badge locked hidden">manually set</span>
         </div>
         <div class="row">
+          <span class="row-label">Players see:</span>
+          <span id="wind-speed-label">-</span>
+        </div>
+        <div class="row">
           <button id="wind-auto-btn" class="hidden">Let wind change automatically again</button>
         </div>
 
@@ -180,6 +195,7 @@ const WEATHER_PRESETS = [
       this.windInput = section.querySelector('#wind-input');
       this.windSetBtn = section.querySelector('#wind-set-btn');
       this.windBandLabel = section.querySelector('#wind-band-label');
+      this.windSpeedLabel = section.querySelector('#wind-speed-label');
       this.windLockBadge = section.querySelector('#wind-lock-badge');
       this.windAutoBtn = section.querySelector('#wind-auto-btn');
 
@@ -223,6 +239,7 @@ const WEATHER_PRESETS = [
         this.send({ type: 'weather.releaseCloudLock' });
       });
 
+      this.windInput.addEventListener('input', () => this._renderWindSpeed());
       this.windSetBtn.addEventListener('click', () => {
         if (!this.send || this.windInput.value === '') return;
         this.send({ type: 'weather.setWind', windPct: Number(this.windInput.value) });
@@ -252,6 +269,20 @@ const WEATHER_PRESETS = [
 
       this.root = section;
       return section;
+    },
+
+    // Reads the wind box rather than world state so it answers the
+    // question the GM is actually asking while typing -- "what is 50
+    // worth?" -- before they've pressed Set. renderGM already keeps the
+    // box in sync with the server whenever it isn't focused, so outside of
+    // a mid-edit this is the live value either way.
+    _renderWindSpeed() {
+      if (this.windInput.value === '') {
+        this.windSpeedLabel.textContent = '-';
+        return;
+      }
+      const wind = window.WT.describeWind(Number(this.windInput.value) / 100);
+      this.windSpeedLabel.textContent = `${wind.name} ${wind.ms.toFixed(1)} m/s`;
     },
 
     // Sends the same per-axis messages the individual controls above use,
@@ -305,6 +336,7 @@ const WEATHER_PRESETS = [
         this.windInput.value = Math.round(weather.windPct * 100);
       }
       this.windBandLabel.textContent = weather.windLevel;
+      this._renderWindSpeed();
       this.windLockBadge.classList.toggle('hidden', !weather.manualWindLock);
       this.windAutoBtn.classList.toggle('hidden', !weather.manualWindLock);
 

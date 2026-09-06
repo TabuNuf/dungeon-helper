@@ -1,0 +1,76 @@
+/* BattleUI (display side) — the turn control and the conditions readout
+   Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
+   loaded by the <link> next to this module's <script> in index.html. */
+
+/* BattleUI (display side). Bottom-center rather than a corner -- the one
+   time this app deliberately asks for a tap, it should read as a distinct
+   control, not blend in with the ambient corner readouts. Hidden by
+   default (see .hidden); shown only while battle.active and
+   battle.showPlayerControls are both true. */
+#battle-turn {
+  position: fixed;
+  left: 50%;
+  bottom: max(3vmin, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2vmin;
+  padding: 1.5vmin 3vmin;
+  border-radius: 2vmin;
+  background: rgba(20, 22, 28, 0.75);
+  color: #fdf6e3;
+  font-size: clamp(1rem, 3vmin, 2rem);
+}
+#battle-turn-done {
+  font-size: 1em;
+  padding: 0.5em 1.2em;
+  border-radius: 1em;
+  border: 1px solid rgba(253, 246, 227, 0.4);
+  background: rgba(253, 246, 227, 0.15);
+  color: inherit;
+  cursor: pointer;
+}
+/* .hidden alone can't win here: an ID selector's display always beats a
+   plain class selector's regardless of source order, so #battle-turn's own
+   `display: flex` would otherwise override `.hidden`'s `display: none` even
+   while the hidden class is applied. Matching on both selectors together
+   raises this rule's specificity above the bare ID rule. */
+#battle-turn.hidden {
+  display: none;
+}
+#battle-turn-done:active {
+  background: rgba(253, 246, 227, 0.3);
+}
+
+/* Conditions readout (display side) -- top-left, mirroring
+   #connection-status's top-right corner rather than crowding the
+   bottom-left #hud or the bottom-center #battle-turn. Quiet like the rest
+   of the ambient corner readouts, not a bordered attention-grabber like
+   #battle-turn or #treasure-reveal -- these are meant to be glanced at,
+   not announced. Hidden whenever there's no active battle or nothing
+   checked (see .hidden). */
+#battle-conditions {
+  position: fixed;
+  top: max(3vmin, env(safe-area-inset-top));
+  left: max(4vmin, env(safe-area-inset-left));
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6vmin;
+  max-width: 55vmin;
+  padding: 1.2vmin 2vmin;
+  border-radius: 1.2vmin;
+  background: rgba(20, 22, 28, 0.6);
+  color: #fdf6e3;
+  font-size: clamp(0.7rem, 1.8vmin, 1.15rem);
+  line-height: 1.35;
+}
+.battle-condition strong {
+  font-weight: 700;
+}
+/* Same specificity fix as #battle-turn.hidden -- an ID selector's display
+   always wins over a plain class one regardless of source order. */
+#battle-conditions.hidden {
+  display: none;
+}

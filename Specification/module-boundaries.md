@@ -15,9 +15,10 @@ module.
 
 The problem is that the sentence doesn't cover everything a module owns.
 A module is not just its class on the server — it is also its GM tile, its
-display piece, its `<script>` tag, and its CSS. Three of those live in
-files shared with every other module, and the shells (`server.js`,
-`gm.js`, `display.js`, `pages.js`) sit outside the test entirely. That is
+display piece, its `<script>` tag, and its CSS. Its registration lines
+live in files shared with every other module, and the shells
+(`server.js`, `gm.js`, `display.js`, `pages.js`) sit outside the test
+entirely. That is
 where the boundary actually leaks today, and it is invisible to the rule
 as written.
 
@@ -35,8 +36,9 @@ shared stylesheet**. The only permitted edits are:
    their tests, and — if it registered a document kind — its seed directory
    under `content/`).
 2. Deleting its one registration line in `server.js`.
-3. Deleting its one `<script>` tag in `public/gm/index.html` and/or
-   `public/display/index.html`.
+3. Deleting its one `<script>` tag — and, if it has any styles of its own,
+   the one `<link rel="stylesheet">` tag directly above it — in
+   `public/gm/index.html` and/or `public/display/index.html`.
 4. Deleting its own spec file and its `Specification/README.md` index line.
 
 Anything else — a guard to add, a shell line to fix, an orphaned CSS block
@@ -142,15 +144,51 @@ every read of something it doesn't own is declared.
 
 ## A module owns its CSS
 
-A module's styles belong in a CSS file loaded next to its script, not in
-the shared `public/gm/style.css` / `public/display/style.css`. Shared
-stylesheets are the one part of a module that nothing forces you to delete
-along with it, so they silently accumulate rules for modules that no longer
-exist.
+A module's styles live in `modules/<x>.css` next to its script, loaded by a
+`<link rel="stylesheet">` sitting directly above that `<script>` in the
+shell's HTML. There is no build step, so that one tag is the whole
+mechanism. Keep the `<link>` order identical to the `<script>` order: on
+the display side script order already decides DOM stacking, and link order
+now decides which rule wins a same-specificity tie.
 
-Shell-owned chrome — the scene container, the vignette, the GM panel's grid
-and sidebar, the shared design tokens — stays in the shared stylesheet,
-because the shell owns it.
+Why not one shared stylesheet: it is the one part of a module that nothing
+forces you to delete along with it, so it silently accumulates rules for
+modules that no longer exist.
+
+Shell-owned chrome stays in the shared stylesheet, because the shell owns
+it — on the display side `#scene` and `#vignette` (both created by
+`display.js`), on the GM side the page frame and the sidebar and tile-edit
+rules `pages.js` creates.
+
+So does the vocabulary a tile is *built from*, as opposed to the rules that
+make it that tile: `.panel`, `.row`, `.row-label`, `button`, the input and
+`details` element styling, `.badge`, `.toggle-btn`, `.danger-btn`,
+`.info-icon`, `.section-divider`, `.section-heading`, `.hidden`. These are
+shared by three or more tiles and by `todos.html` and
+`region-editor.html`, which load `public/gm/style.css` and no module
+stylesheet at all. Duplicating them per module would be worse than sharing
+them. A single-variant rule is not shared vocabulary, though — `.badge`
+stays in the shell while `.badge.forecast` lives in `modules/weather.css`
+and `.badge.online` / `.badge.offline` in `modules/connection.css`.
+
+Two consequences worth knowing:
+
+- A module with no styles of its own gets no file and no `<link>`. Six GM
+  tiles (region, food, encounter, sound, theme, treasure) are built
+  entirely from the shared vocabulary.
+- `public/shared/regionForm.js` and `public/shared/characterSheetForm.js`
+  are shared components, not modules, so their styles sit next to *them*
+  (`public/shared/<name>.css`) and are linked by every page that loads the
+  script. `public/shared/wind.js` is shared the same way but draws
+  nothing — it is one scale (`windPct` to m/s and a Beaufort name) that two
+  modules on two different pages must agree on, so it has no stylesheet. `regionForm.css` is loaded by both `gm/index.html` and
+  `gm/region-editor.html`; page-specific markup stays with the page, which
+  is why the region editor's own `<fieldset>` layout is in
+  `gm/region-editor.css`.
+
+The mechanical check that this still holds: every class and id a module
+stylesheet selects on should be produced by that module's own script and
+by nothing else, with the shared vocabulary above as the only exception.
 
 ## Known leaks
 
@@ -180,9 +218,15 @@ true versus what is intended. Each has an entry in `todos/open/`.
    guarding them.
    (`todos/open/2026-09-05-guard-cross-module-state-reads.json`)
 
-4. **CSS has no module boundary.** Two ~650-line stylesheets hold every
-   module's rules.
-   (`todos/open/2026-09-05-per-module-css-files.json`)
+4. ~~**CSS has no module boundary.**~~ **Fixed.** The two ~650-line
+   stylesheets were split into one file per module, loaded by a `<link>`
+   next to that module's `<script>`; what remains in
+   `public/gm/style.css` and `public/display/style.css` is shell chrome
+   and the shared vocabulary described above. Two rules that matched
+   nothing (`.custom-tag`, `.region-form-fieldset--season`) were deleted
+   rather than moved — exactly the silent accumulation the split exists
+   to prevent.
+   (`todos/archive/done-2026-09-05-per-module-css-files.md`)
 
 ## Two things that are not leaks
 
