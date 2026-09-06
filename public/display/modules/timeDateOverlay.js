@@ -133,8 +133,13 @@
     },
 
     renderDisplay(state, info) {
-      this.clockTime.textContent = info.timeStr;
-      this.dateStr.textContent = info.dateStr;
+      // The clock and date are the only two lines here that need info;
+      // the season/weather row below reads state directly and still
+      // renders without TimeInfoUI.
+      if (info) {
+        this.clockTime.textContent = info.timeStr;
+        this.dateStr.textContent = info.dateStr;
+      }
       const { season, weather } = state.world.environment;
 
       this.seasonStr.textContent = season.season;

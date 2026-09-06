@@ -16,6 +16,50 @@ The second is to stack two identical sky layers and cross-fade them on opacity: 
 
 Either way the phase decision itself stays where it is, derived from `dayProgress` in `format.js`, and the transition duration wants to be long — several seconds of real time — since the whole point is that nobody catches it happening.
 
+## The shell owns no state, and `TimeInfoUI` owns the frame
+
+`describeGameTime()` has to run once per frame rather than once per module —
+thirteen modules recomputing the same sun and moon positions sixty times a
+second is the kind of waste worth avoiding. For a long time that meant
+`display.js` did it, which meant the shell reached into three specific
+modules' state slices by name (`environment.time`,
+`environment.season.daylightWindow`, `environment.moon.window`) and threw a
+`TypeError` on the first frame if any of them were missing. The optimization
+was right; the owner was wrong.
+
+`TimeInfoUI` (`public/display/modules/timeInfo.js`) is that owner now. It is
+the one display module that draws nothing: `mount()` creates no element, and
+its whole job is to read those three slices, interpolate the current game
+time, and publish the resulting `info` object on `window.WT.timeInfo`. The
+shell's render loop passes `window.WT.timeInfo` to each module as it goes —
+read fresh per module rather than hoisted out of the loop, because
+`TimeInfoUI` sets it during its own `renderDisplay` and registers first, so
+everything after it sees this frame's value.
+
+Registration order is the contract, and it is `index.html`'s script order, as
+it already is for DOM stacking. `modules/timeInfo.js` is the first module tag
+in the file, with a comment saying why.
+
+Two consequences worth stating:
+
+- **The shell reads no module's state and knows no module's id.** It owns the
+  WebSocket, the `requestAnimationFrame` loop, the module loop, fullscreen,
+  and the vignette — nothing else. This is what emptied the core tier in
+  `module-boundaries.md`.
+- **`info` can be null, and modules must survive that.** Tear `TimeInfoUI`
+  out and `window.WT.timeInfo` stays null forever; the modules that need it
+  skip their frame. Being genuinely removable is the point, so a module that
+  dereferences `info` without guarding is a bug.
+
+The shell also grew a second optional module hook alongside `setConnected`:
+`onState(state)`, called once per state message rather than once per frame,
+for modules that need to know *when* a state arrived and not just what it
+says. `TimeInfoUI` is the only user — it timestamps its interpolation base at
+the instant of receipt, which is what keeps the clock exact rather than one
+frame behind. The shell calls it the same way it calls `setConnected`, by
+feature detection over the whole module list, so it introduces no new
+knowledge of any particular module.
+
 ## Fullscreen and responsive layout
 
 Three separate problems currently tangled together.

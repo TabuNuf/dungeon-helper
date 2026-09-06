@@ -99,6 +99,10 @@
     },
 
     renderDisplay(state, info) {
+      // No TimeInfoUI registered, no clock to render from: skip the frame
+      // rather than throw (Specification/module-boundaries.md, client rule).
+      if (!info) return;
+
       const obscured = OBSCURED.includes(state.world.environment.weather.currentWeather.id);
       const dimFactor = obscured ? 0.2 : 1;
 

@@ -56,6 +56,10 @@
     },
 
     renderDisplay(state, info) {
+      // No TimeInfoUI registered, no clock to render from: skip the frame
+      // rather than throw (Specification/module-boundaries.md, client rule).
+      if (!info) return;
+
       let phase = 'sky-night';
       if (info.isDaytime) {
         if (info.dayProgress < 0.12) phase = 'sky-dawn';

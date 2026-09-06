@@ -53,24 +53,36 @@ Modules are not equally removable, and pretending otherwise is what lets
 leaks accumulate. Every module sits in exactly one tier, and the tier is
 decided by *who reads it*, not by what it does.
 
-**Core — a shell reads it by name.** `time`, `season`, `moon`.
-`public/display/display.js` builds the per-frame `info` object from
+**Core — a shell reads it by name.** *Empty, and meant to stay that way.*
+
+It used to hold `time`, `season` and `moon`, because
+`public/display/display.js` built the per-frame `info` object from
 `state.world.environment.time.gameTime`,
 `state.world.environment.season.daylightWindow` and
-`state.world.environment.moon.window` directly, so removing any of the three
-takes the display shell down with it. Note that the world-state migration
-did *not* fix this — it renamed the paths, which is the same coupling with
-longer strings. See leak 1. This is a deliberate optimization —
-`describeGameTime()` is computed once per frame for all thirteen display
-modules rather than thirteen times — but the cost is that these three are
-not removable and the shell is not feature-agnostic. If a fourth module
-ever ends up in this tier, that is a signal the optimization needs a
-different home, not that the tier should grow.
+`state.world.environment.moon.window` directly, so removing any of the
+three took the display shell down with it. The optimization behind that was
+right — `describeGameTime()` should run once per frame rather than once per
+module — but the shell was the wrong place for it. It now lives in
+`TimeInfoUI` (`public/display/modules/timeInfo.js`), a display module that
+draws nothing, registers first, and publishes `info` on `window.WT.timeInfo`
+for the rest of the frame. The shell forwards whatever is there and reads no
+state slice of its own; `public/gm/gm.js` never read one at all.
 
-**Hub — other modules read it.** `region`, `weather`. Four modules depend on
-the region, each by reading `environment.region.regionId` and then pulling
-the record out of `ctx.documents`; several display modules read
-`state.world.environment.weather`.
+The tier stays named because it is still the coupling to check a change
+against. Anything that lands here is a module a shell cannot start without,
+and the fix is always the same one applied above: move the computation
+behind a module and let the shell forward its result.
+
+**Hub — other modules read it.** `region`, `weather`, `time`, `season`,
+`moon`. Four modules depend on the region, each by reading
+`environment.region.regionId` and then pulling the record out of
+`ctx.documents`; several display modules read
+`state.world.environment.weather`. `time`, `season` and `moon` arrived here
+from core: `TimeInfoUI` reads all three, and on the server `modules/moon`
+and `modules/season` both recompute from `environment.time.gameTime`.
+Removing any of them is now a module-level breakage rather than a dead
+shell — tear out `TimeInfoUI` and every display module gets a null `info`
+and skips its frame.
 
 Note what "hub" means now. Nothing reads the *module* — it reads paths and
 documents the module happens to own. Removing `modules/region` would still
@@ -118,7 +130,11 @@ declared made the test honest, and longer.
 
 **The client side keeps a degrading rule**, because a client module cannot
 declare anything: guard before touching a slice you don't own, the same way
-`state.documents.character && …` would.
+`state.documents.character && …` would. The per-frame `info` object is the
+same rule one level up: `SkyUI`, `CelestialUI` and `NightTintUI` open
+`renderDisplay` with `if (!info) return;` and `TimeDateOverlayUI` guards just
+its clock and date lines, so an absent `TimeInfoUI` costs those modules a
+frame instead of throwing.
 
 This is not defensive programming for its own sake. It is the mechanism that
 makes the tier list above true: a leaf module stays a leaf only as long as
@@ -141,13 +157,13 @@ because the shell owns it.
 Recorded here so the tier list above is honest about what is currently
 true versus what is intended. Each has an entry in `todos/open/`.
 
-1. **`display.js` hardcodes three module ids.**
-   `state.world.environment.time.gameTime`,
-   `state.world.environment.season.daylightWindow` and
-   `state.world.environment.moon.window` are read by the shell, which is
-   what creates the core tier. The world-state migration renamed these and
-   changed nothing else about the coupling.
-   (`todos/open/2026-09-05-display-shell-hardcodes-module-ids.json`)
+1. ~~**`display.js` hardcodes three module ids.**~~ **Fixed.** The
+   per-frame `info` computation moved out of the shell into `TimeInfoUI`
+   (`public/display/modules/timeInfo.js`), which owns both the game-time
+   interpolation and the `describeGameTime()` call and publishes the result
+   on `window.WT.timeInfo`. `display.js` now reads no state slice and knows
+   no module id, which is what emptied the core tier above.
+   (`todos/archive/done-2026-09-05-display-shell-hardcodes-module-ids.md`)
 
 2. ~~**`region` is read unguarded by four modules.**~~ **Resolved**, not
    fixed: `ctx.getModule()` no longer exists, so there is nothing left to

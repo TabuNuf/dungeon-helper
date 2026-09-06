@@ -672,7 +672,7 @@ The client contract adds two members the server one doesn't need: `mount(contain
 
 It also carries `name` alongside `id`: a human-readable label, because the GM panel now lists its modules to a person and `id` is a slug. That's the one thing `GMPages` needs from a module beyond its DOM. `GMPages` (`public/gm/pages.js`) is a shell concern, not a module — it owns the left sidebar, the saved pages, and which tiles are visible and in what order, and it deliberately does *not* touch module lifecycle: every module mounts once and keeps receiving `renderGM` for the whole session whether or not it's on the active page, because world state doesn't stop when the GM looks away. See `gm-pages.md`, including the one documented exception to "a module owns exactly one root node".
 
-The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `NightTintUI` owns a single translucent overlay across the whole scene, dimming and blueing everything painted before it (horizon, tree, ground snow) so it reads as night the same way `SkyUI`'s own gradient already does, covered in `display-shell.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`. There is no display-side forecast module any more — the forecast is GM-facing only, a badge inside the GM's `WeatherUI` panel, covered in `forecast.md`. `BattleDisplayUI` is the one display module that both reads state *and* sends messages back (`battle.advanceTurn`, when the player taps Done) — the display shell gained a `send` function for exactly this, alongside the read-only `state`/`info` every other display module already got. It's also the one display module gated on another module's own visibility flag (`state.battle.showPlayerControls`) rather than always rendering something, covered in `battle-tracker.md`. `TreasureDisplayUI` is the other deliberate exception to "felt, not read": a big, centered, GM-triggered reveal panel, gated on `state.treasure.visible`, read-only (no `send` back), covered in `treasure-screen.md`.
+The display side of the diagram is where the four rendering asks from the interview live, and none of them are server modules, because none of them are world state. `DisplayShell` owns the viewport itself, the fullscreen toggle on double-click and the responsive sizing, covered in `display-shell.md`. It owns no module's state: `TimeInfoUI` is the display module that draws nothing and instead owns the per-frame `info` object — the game-time interpolation between server updates plus the `describeGameTime()` call over it — publishing it on `window.WT.timeInfo` for the shell to forward to every module registered after it. That used to be the shell's job, and it was the one place a shell read three specific modules' state slices by name; also in `display-shell.md`. `setConnected` and `onState` are the two optional hooks on the `UIModule` contract, feature-detected across the whole module list rather than called on anyone in particular — `onState` fires once per state message instead of once per frame, which is how `TimeInfoUI` timestamps its interpolation base at the instant of receipt. `SkyUI` owns the day/night crossfade, also in `display-shell.md`. `CelestialUI` owns the sun and moon, two independent discs each on its own arc; `HorizonUI` is a static, stateless sibling mounted right after it purely so either body has something to visibly set behind at each end, also covered in `display-shell.md`. `SeasonalTreeUI` owns the tree, reading season, weather and wind and rendering leaves, leaf-fall and branch snow, covered in `seasonal-tree.md`. `GroundSnowUI` owns the full-width snow pile along the bottom of the screen, reading only `snowAccumulation`; it used to be part of `SeasonalTreeUI` but moved out to its own module once the pile needed to span the whole screen rather than just the tree's own box, also covered in `seasonal-tree.md`. `NightTintUI` owns a single translucent overlay across the whole scene, dimming and blueing everything painted before it (horizon, tree, ground snow) so it reads as night the same way `SkyUI`'s own gradient already does, covered in `display-shell.md`. `TimeDateOverlayUI` is the pinned clock and date readout, deliberately its own module and deliberately fixed-position rather than part of the scene's flow, also in `display-shell.md`. There is no display-side forecast module any more — the forecast is GM-facing only, a badge inside the GM's `WeatherUI` panel, covered in `forecast.md`. `BattleDisplayUI` is the one display module that both reads state *and* sends messages back (`battle.advanceTurn`, when the player taps Done) — the display shell gained a `send` function for exactly this, alongside the read-only `state`/`info` every other display module already got. It's also the one display module gated on another module's own visibility flag (`state.battle.showPlayerControls`) rather than always rendering something, covered in `battle-tracker.md`. `TreasureDisplayUI` is the other deliberate exception to "felt, not read": a big, centered, GM-triggered reveal panel, gated on `state.treasure.visible`, read-only (no `send` back), covered in `treasure-screen.md`.
 
 ```mermaid
 classDiagram
@@ -684,6 +684,11 @@ classDiagram
         +renderGM(container, state, send) void
         +renderDisplay(container, state, send) void
         +destroy() void
+    }
+    class UIModuleOptional {
+        <<interface>>
+        +setConnected(connected) void
+        +onState(state) void
     }
 
     class GMPanel {
@@ -709,6 +714,11 @@ classDiagram
     }
 
     class ClockUI
+    class TimeInfoUI {
+        -baseGameTime number
+        -baseReceivedAt number
+        +onState(state) void
+    }
     class TimeDateOverlayUI {
         -pinnedCorner string
     }
@@ -746,6 +756,7 @@ classDiagram
     class ThemeUI
 
     UIModule <|.. ClockUI
+    UIModule <|.. TimeInfoUI
     UIModule <|.. TimeDateOverlayUI
     UIModule <|.. SkyUI
     UIModule <|.. CelestialUI
@@ -768,7 +779,10 @@ classDiagram
     GMPanel o-- UIModule
     GMPanel *-- GMPages
     GMPages ..> UIModule : reads id and name, toggles visibility only
+    UIModuleOptional <|.. TimeInfoUI
     DisplayShell o-- UIModule
+    DisplayShell ..> UIModuleOptional : feature-detects, never by id
+    TimeInfoUI ..> DisplayShell : publishes per-frame info on window.WT.timeInfo
 
     SeasonalTreeUI ..> WeatherFxUI : shares wind and snow values only via state
     GroundSnowUI ..> WeatherFxUI : shares snow accumulation only via state

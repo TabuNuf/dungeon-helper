@@ -36,6 +36,10 @@
     },
 
     renderDisplay(state, info) {
+      // No TimeInfoUI registered, no clock to render from: skip the frame
+      // rather than throw (Specification/module-boundaries.md, client rule).
+      if (!info) return;
+
       this.el.style.opacity = String(nightTintOpacity(info.isDaytime, info.dayProgress));
     },
 

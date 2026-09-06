@@ -16,6 +16,12 @@
   <div id="scene"></div>
 
   <script src="/shared/format.js"></script>
+  <!--
+    timeInfo.js first, deliberately: it draws nothing, but it publishes the
+    per-frame `info` object the shell hands to every module after it. See
+    its file comment.
+  -->
+  <script src="modules/timeInfo.js"></script>
   <script src="modules/theme.js"></script>
   <script src="modules/sky.js"></script>
   <script src="modules/celestial.js"></script>

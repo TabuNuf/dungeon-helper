@@ -1,11 +1,14 @@
 // The tablet display shell. Owns only what genuinely can't belong to one
-// visual piece: the WebSocket connection, the game-time interpolation
-// between server updates, the requestAnimationFrame loop, and the loop
-// over registered UI modules (see public/display/modules/*.js and
-// Specification/ARCHITECTURE.md's UIModule contract).
+// visual piece: the WebSocket connection, the requestAnimationFrame loop,
+// and the loop over registered UI modules (see public/display/modules/*.js
+// and Specification/ARCHITECTURE.md's UIModule contract).
 //
-// describeGameTime() is computed once per frame here, not per module, and
-// passed into renderDisplay(state, info) so modules don't each redo it.
+// It reads no module's state slice and knows no module's id. The per-frame
+// `info` object every module renders from — the interpolated game time and
+// the describeGameTime() values derived from it — belongs to TimeInfoUI,
+// which registers first and publishes it on window.WT.timeInfo. The shell
+// just forwards whatever is there, so a frame that runs without TimeInfoUI
+// hands every module a null `info` instead of throwing.
 (function () {
   const scene = document.getElementById('scene');
 
@@ -37,8 +40,6 @@
 
   let ws = null;
   let latestState = null;
-  let baseGameTime = 0;
-  let baseReceivedAt = 0;
 
   // The one exception to "the display is read-only": BattleUI's optional
   // on-screen "Done" button, gated by battle.showPlayerControls, sends
@@ -53,6 +54,17 @@
     });
   }
 
+  // The other optional module hook, alongside setConnected: fired once per
+  // state message rather than once per frame, for the modules that need to
+  // know when a state arrived and not just what it says. TimeInfoUI uses it
+  // to timestamp the interpolation base at the instant of receipt.
+  function setState(state) {
+    latestState = state;
+    modules.forEach((mod) => {
+      if (typeof mod.onState === 'function') mod.onState(state);
+    });
+  }
+
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}`);
@@ -61,11 +73,7 @@
 
     ws.addEventListener('message', (event) => {
       const msg = JSON.parse(event.data);
-      if (msg.type === 'state') {
-        latestState = msg.data;
-        baseGameTime = msg.data.world.environment.time.gameTime;
-        baseReceivedAt = performance.now();
-      }
+      if (msg.type === 'state') setState(msg.data);
     });
 
     ws.addEventListener('close', () => {
@@ -76,25 +84,16 @@
     ws.addEventListener('error', () => ws.close());
   }
 
-  function currentGameTime() {
-    if (!latestState) return Date.now();
-    if (!latestState.world.environment.time.running || latestState.world.environment.time.speedMultiplier === 0) return baseGameTime;
-    const elapsedReal = performance.now() - baseReceivedAt;
-    return baseGameTime + elapsedReal * latestState.world.environment.time.speedMultiplier;
-  }
-
   function render() {
     if (!latestState) {
       requestAnimationFrame(render);
       return;
     }
 
-    const gameTime = currentGameTime();
-    const info = window.WT.describeGameTime(
-      gameTime, latestState.world.environment.season.daylightWindow, latestState.world.environment.time, latestState.world.environment.moon.window
-    );
-
-    modules.forEach((mod) => mod.renderDisplay(latestState, info, send));
+    // window.WT.timeInfo is read fresh per module, not hoisted out of the
+    // loop, because TimeInfoUI sets it during its own renderDisplay and is
+    // registered first — so every module after it sees this frame's value.
+    modules.forEach((mod) => mod.renderDisplay(latestState, window.WT.timeInfo, send));
 
     requestAnimationFrame(render);
   }
