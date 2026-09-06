@@ -1,0 +1,268 @@
+{
+  "id": "temperate-inland",
+  "name": "The Temperate Interior",
+  "themeId": "temperate-inland",
+  "cadence": {
+    "seasonal": {
+      "Winter": {
+        "minDurationHours": 3,
+        "maxDurationHours": 18
+      },
+      "Spring": {
+        "minDurationHours": 3,
+        "maxDurationHours": 18
+      },
+      "Summer": {
+        "minDurationHours": 3,
+        "maxDurationHours": 18
+      },
+      "Autumn": {
+        "minDurationHours": 3,
+        "maxDurationHours": 18
+      }
+    }
+  },
+  "temperature": {
+    "seasonal": {
+      "Winter": {
+        "min": -1,
+        "max": 8,
+        "target": 3.5,
+        "maxStepC": 2,
+        "reversionStrength": 0.15
+      },
+      "Spring": {
+        "min": 6,
+        "max": 16,
+        "target": 11,
+        "maxStepC": 2,
+        "reversionStrength": 0.15
+      },
+      "Summer": {
+        "min": 14,
+        "max": 28,
+        "target": 21,
+        "maxStepC": 2,
+        "reversionStrength": 0.15
+      },
+      "Autumn": {
+        "min": 5,
+        "max": 15,
+        "target": 10,
+        "maxStepC": 2,
+        "reversionStrength": 0.15
+      }
+    }
+  },
+  "cloud": {
+    "seasonal": {
+      "Winter": {
+        "min": 0.28,
+        "max": 0.52,
+        "target": 0.4,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      },
+      "Spring": {
+        "min": 0.28,
+        "max": 0.52,
+        "target": 0.4,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      },
+      "Summer": {
+        "min": 0.28,
+        "max": 0.52,
+        "target": 0.4,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      },
+      "Autumn": {
+        "min": 0.28,
+        "max": 0.52,
+        "target": 0.4,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      }
+    }
+  },
+  "precipitation": {
+    "seasonal": {
+      "Winter": {
+        "cloudThreshold": 0.35,
+        "propensity": 1
+      },
+      "Spring": {
+        "cloudThreshold": 0.35,
+        "propensity": 1
+      },
+      "Summer": {
+        "cloudThreshold": 0.35,
+        "propensity": 1
+      },
+      "Autumn": {
+        "cloudThreshold": 0.35,
+        "propensity": 1
+      }
+    }
+  },
+  "wind": {
+    "seasonal": {
+      "Winter": {
+        "min": 0.27,
+        "max": 0.57,
+        "target": 0.42,
+        "maxStep": 0.15,
+        "reversionStrength": 0.15
+      },
+      "Spring": {
+        "min": 0.27,
+        "max": 0.57,
+        "target": 0.42,
+        "maxStep": 0.15,
+        "reversionStrength": 0.15
+      },
+      "Summer": {
+        "min": 0.27,
+        "max": 0.57,
+        "target": 0.42,
+        "maxStep": 0.15,
+        "reversionStrength": 0.15
+      },
+      "Autumn": {
+        "min": 0.27,
+        "max": 0.57,
+        "target": 0.42,
+        "maxStep": 0.15,
+        "reversionStrength": 0.15
+      }
+    }
+  },
+  "lightning": {
+    "seasonal": {
+      "Winter": {
+        "cloudThreshold": 0.75,
+        "propensity": 0.4
+      },
+      "Spring": {
+        "cloudThreshold": 0.75,
+        "propensity": 0.4
+      },
+      "Summer": {
+        "cloudThreshold": 0.75,
+        "propensity": 0.4
+      },
+      "Autumn": {
+        "cloudThreshold": 0.75,
+        "propensity": 0.4
+      }
+    }
+  },
+  "phenomena": {
+    "seasonal": {
+      "Winter": [
+        {
+          "id": "fog",
+          "label": "Fog",
+          "icon": "fog",
+          "chancePerCycle": 0.07,
+          "requires": {
+            "maxPrecipIntensity": 0.2
+          }
+        }
+      ],
+      "Spring": [
+        {
+          "id": "fog",
+          "label": "Fog",
+          "icon": "fog",
+          "chancePerCycle": 0.06,
+          "requires": {
+            "maxPrecipIntensity": 0.2
+          }
+        }
+      ],
+      "Summer": [
+        {
+          "id": "fog",
+          "label": "Fog",
+          "icon": "fog",
+          "chancePerCycle": 0.05,
+          "requires": {
+            "maxPrecipIntensity": 0.2
+          }
+        }
+      ],
+      "Autumn": [
+        {
+          "id": "fog",
+          "label": "Fog",
+          "icon": "fog",
+          "chancePerCycle": 0.06,
+          "requires": {
+            "maxPrecipIntensity": 0.2
+          }
+        }
+      ]
+    }
+  },
+  "labels": {
+    "clear": "Clear skies",
+    "partly-cloudy": "Partly cloudy",
+    "overcast": "Overcast",
+    "rain": "Rain",
+    "snow": "Snow",
+    "mixed": "Sleet",
+    "storm": "Thunderstorm",
+    "blizzard": "Blizzard"
+  },
+  "wildlife": [
+    {
+      "id": "deer",
+      "label": "Deer",
+      "weight": 8,
+      "seasons": [
+        "Spring",
+        "Summer",
+        "Autumn",
+        "Winter"
+      ],
+      "timeOfDay": "any"
+    },
+    {
+      "id": "foxes",
+      "label": "Fox",
+      "weight": 5,
+      "seasons": [
+        "Autumn",
+        "Winter"
+      ],
+      "timeOfDay": "night"
+    },
+    {
+      "id": "wild-boar",
+      "label": "Wild boar",
+      "weight": 4,
+      "seasons": [
+        "Spring",
+        "Summer",
+        "Autumn"
+      ],
+      "timeOfDay": "night"
+    }
+  ],
+  "food": {
+    "forageDifficulty": 1,
+    "staples": [
+      "grain",
+      "vegetables",
+      "game"
+    ],
+    "seasonalAbundance": {
+      "Winter": 0.4,
+      "Spring": 0.9,
+      "Summer": 1,
+      "Autumn": 0.9
+    }
+  }
+}

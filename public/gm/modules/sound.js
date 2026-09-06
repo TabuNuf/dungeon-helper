@@ -64,7 +64,7 @@
 
     renderGM(state, send) {
       this.send = send;
-      this.ambientLabel.textContent = state.sound.ambientTrackId || '-';
+      this.ambientLabel.textContent = state.world.presentation.sound.ambientTrackId || '-';
     },
 
     destroy() {

@@ -70,7 +70,7 @@
 
     renderGM(state, send) {
       this.send = send;
-      const food = state.food;
+      const food = state.world.party;
 
       this.foodUnitsLabel.textContent = `${food.foodUnits} units`;
       this.daysRemainingLabel.textContent =

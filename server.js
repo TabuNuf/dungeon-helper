@@ -4,18 +4,18 @@ const { WebSocketServer } = require('ws');
 const path = require('path');
 const { GameEngine } = require('./engine/gameEngine');
 const { loadSnapshot, saveSnapshot } = require('./engine/persistence');
-const { ClockModule } = require('./modules/clockModule');
-const { SeasonModule } = require('./modules/seasonModule');
-const { MoonModule } = require('./modules/moonModule');
-const { RegionModule } = require('./modules/regionModule');
-const { WeatherModule } = require('./modules/weatherModule');
-const { FoodModule } = require('./modules/foodModule');
-const { EncounterModule } = require('./modules/encounterModule');
-const { CharacterModule } = require('./modules/characterModule');
-const { BattleModule } = require('./modules/battleModule');
-const { TreasureModule } = require('./modules/treasureModule');
-const { SoundModule } = require('./modules/soundModule');
-const { GraphicsThemeModule } = require('./modules/graphicsThemeModule');
+const { ClockModule } = require('./modules/time');
+const { SeasonModule } = require('./modules/season');
+const { MoonModule } = require('./modules/moon');
+const { RegionModule } = require('./modules/region');
+const { WeatherModule } = require('./modules/weather');
+const { FoodModule } = require('./modules/food');
+const { EncounterModule } = require('./modules/encounter');
+const { CharacterModule } = require('./modules/characters');
+const { BattleModule } = require('./modules/battle');
+const { TreasureModule } = require('./modules/treasure');
+const { SoundModule } = require('./modules/sound');
+const { GraphicsThemeModule } = require('./modules/theme');
 const { mountTodosApi } = require('./tools/todosApi');
 
 const PORT = process.env.PORT || 3000;
@@ -42,6 +42,11 @@ engine.registerModule(new BattleModule());
 engine.registerModule(new TreasureModule());
 engine.registerModule(new SoundModule());
 engine.registerModule(new GraphicsThemeModule());
+// Every world-state path a module said it reads must have an owner. A
+// mismatch is a crash here, at startup, rather than an undefined that
+// surfaces three sessions later -- see engine/worldState.js.
+engine.verifyDeclarations();
+
 
 app.use('/gm', express.static(path.join(__dirname, 'public/gm')));
 app.use('/display', express.static(path.join(__dirname, 'public/display')));
@@ -53,9 +58,11 @@ app.get('/', (req, res) => res.redirect('/gm'));
 // tools/todosApi.js.
 mountTodosApi(app);
 
-// The wire payload is now nested by module id (state.time, state.weather,
-// ...) instead of flat. serverNow isn't module state, so it rides
-// alongside `data` on the envelope rather than inside it.
+// The wire payload carries `world` -- every migrated module's state,
+// namespaced by domain (state.world.environment.weather.temperatureC) --
+// alongside the remaining unmigrated modules' own slices, still keyed by
+// module id. serverNow isn't module state, so it rides alongside `data` on
+// the envelope rather than inside it.
 function statePayload() {
   return { type: 'state', data: engine.serialize(), serverNow: Date.now() };
 }
@@ -65,6 +72,10 @@ function broadcast() {
   wss.clients.forEach((client) => {
     if (client.readyState === client.OPEN) client.send(payload);
   });
+  // One-shot notifications are delivered exactly once, to whoever was
+  // connected at this moment. Drained here rather than inside serialize()
+  // so that the save interval, which also serializes, cannot swallow one.
+  engine.outbox.clear();
 }
 
 wss.on('connection', (ws) => {
@@ -93,13 +104,13 @@ setInterval(() => {
 }, 1000);
 
 const SAVE_INTERVAL_MS = 30 * 1000;
-setInterval(() => saveSnapshot(engine.serialize()), SAVE_INTERVAL_MS);
+setInterval(() => saveSnapshot(engine.persistable()), SAVE_INTERVAL_MS);
 
 // Covers the common "stop the server with Ctrl+C" case with an up-to-date
 // save, so only an ungraceful crash (not caught here) can lose up to
 // SAVE_INTERVAL_MS worth of state.
 function saveAndExit() {
-  saveSnapshot(engine.serialize());
+  saveSnapshot(engine.persistable());
   process.exit(0);
 }
 process.on('SIGINT', saveAndExit);

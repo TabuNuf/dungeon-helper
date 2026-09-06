@@ -262,7 +262,7 @@ html, body {
    body (2) but below the weather effects layer (3) so rain/snow visibly
    falls in front of them. Sized off viewport height (75vh) rather than a
    fixed vmin box, so they rescale with the window. --wind (0 to 1,
-   state.weather.windPct) is set on each root by the module and inherited
+   state.world.environment.weather.windPct) is set on each root by the module and inherited
    by every nested branch group and leaf cluster below it. */
 .seasonal-tree {
   position: absolute;

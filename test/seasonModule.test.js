@@ -1,11 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
-const { ClockModule } = require('../modules/clockModule');
-const { SeasonModule } = require('../modules/seasonModule');
+const { ClockModule } = require('../modules/time');
+const { SeasonModule } = require('../modules/season');
+const { tempDocumentDirs } = require('./helpers/documents');
 
 function buildEngine() {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ documentDirs: tempDocumentDirs() });
   engine.registerModule(new ClockModule());
   engine.registerModule(new SeasonModule());
   return engine;
@@ -13,9 +14,8 @@ function buildEngine() {
 
 test('season starts correct for the default (August) start date', () => {
   const engine = buildEngine();
-  const season = engine.getModule('season');
-  assert.equal(season.season, 'Summer');
-  assert.deepEqual(season.daylightWindow, { sunrise: 5.5, sunset: 21 });
+  assert.equal(engine.world.get('environment.season.season'), 'Summer');
+  assert.deepEqual(engine.world.get('environment.season.daylightWindow'), { sunrise: 5.5, sunset: 21 });
 });
 
 test('jumping across a season boundary emits exactly one season-changed', () => {
@@ -31,8 +31,8 @@ test('jumping across a season boundary emits exactly one season-changed', () => 
 
   assert.equal(seenEvents.length, 1);
   assert.equal(seenEvents[0].season, 'Winter');
-  assert.equal(engine.getModule('season').season, 'Winter');
-  assert.deepEqual(engine.getModule('season').daylightWindow, { sunrise: 7.5, sunset: 17 });
+  assert.equal(engine.world.get('environment.season.season'), 'Winter');
+  assert.deepEqual(engine.world.get('environment.season.daylightWindow'), { sunrise: 7.5, sunset: 17 });
 });
 
 test('a jump that stays within the same season emits nothing', () => {
@@ -47,12 +47,12 @@ test('a jump that stays within the same season emits nothing', () => {
   });
 
   assert.equal(seenEvents.length, 0);
-  assert.equal(engine.getModule('season').season, 'Summer');
+  assert.equal(engine.world.get('environment.season.season'), 'Summer');
 });
 
 test('isDaytime starts correct for the default (08:00, Summer) start date and fires clock-dayNightChanged once on mount', () => {
   const engine = buildEngine();
-  assert.equal(engine.getModule('season').isDaytime, true); // 08:00 is inside Summer's 5.5-21 window
+  assert.equal(engine.world.get('environment.season.isDaytime'), true); // 08:00 is inside Summer's 5.5-21 window
 });
 
 test('crossing sunset flips isDaytime and emits clock-dayNightChanged exactly once', () => {
@@ -65,7 +65,7 @@ test('crossing sunset flips isDaytime and emits clock-dayNightChanged exactly on
 
   assert.equal(seenEvents.length, 1);
   assert.equal(seenEvents[0].isDaytime, false);
-  assert.equal(engine.getModule('season').isDaytime, false);
+  assert.equal(engine.world.get('environment.season.isDaytime'), false);
 });
 
 test('a jump that stays within the same day/night half emits no clock-dayNightChanged', () => {

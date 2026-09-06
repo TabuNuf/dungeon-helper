@@ -55,3 +55,7 @@ Thumbs.db
 # runtime data, not something to check in.
 save-state.json
 
+# Authored regions and character sheets. Gitignored because they are
+# per-machine campaign data; the shipped built-ins live in content/ and are
+# tracked. Copy this directory to move authored content between machines.
+user-content/

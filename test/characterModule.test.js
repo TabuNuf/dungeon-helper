@@ -1,10 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
-const { CharacterModule } = require('../modules/characterModule');
+const { CharacterModule } = require('../modules/characters');
+const { normalizeCharacterRecord } = require('../modules/characters/schema');
+const { tempDocumentDirs } = require('./helpers/documents');
 
 function buildEngine() {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ documentDirs: tempDocumentDirs() });
   engine.registerModule(new CharacterModule());
   return engine;
 }
@@ -86,15 +88,23 @@ test('updateCharacterSheet replaces a sheet with sanitized values and no-ops for
   assert.equal(characters.list.length, 1, 'unknown id is a no-op');
 });
 
-test('deserialize backfills a missing or partial sheet on old-shaped data', () => {
-  const characters = new CharacterModule();
-  characters.deserialize({ list: [{ id: 'char-1', name: 'Aria' }] });
+test('the normalizer backfills a missing or partial sheet, on every load', () => {
+  // This is the whole migration story for documents: a character file
+  // written before a field existed, or hand-edited in a text editor, comes
+  // back complete rather than half-shaped.
+  const record = normalizeCharacterRecord('char-1', { name: 'Aria' });
 
-  const sheet = characters.list[0].sheet;
-  assert.equal(sheet.proficiencyBonus, 2);
-  assert.equal(sheet.initiativeBonus, 0);
-  assert.equal(Object.keys(sheet.skills).length, 18);
-  assert.deepEqual(sheet.hp, { current: 0, max: 0 });
+  assert.equal(record.id, 'char-1');
+  assert.equal(record.name, 'Aria');
+  assert.equal(record.sheet.proficiencyBonus, 2);
+  assert.equal(record.sheet.initiativeBonus, 0);
+  assert.equal(Object.keys(record.sheet.skills).length, 18);
+  assert.deepEqual(record.sheet.hp, { current: 0, max: 0 });
+});
+
+test('a character with no name at all falls back to its id rather than being nameless', () => {
+  assert.equal(normalizeCharacterRecord('char-9', {}).name, 'char-9');
+  assert.equal(normalizeCharacterRecord('char-9', { name: '   ' }).name, 'char-9');
 });
 
 test('a fully-populated sheet round-trips intact through serialize/deserialize', () => {
@@ -117,10 +127,45 @@ test('a fully-populated sheet round-trips intact through serialize/deserialize',
   };
   engine.handleMessage({ type: 'characters.updateCharacterSheet', id, sheet });
 
-  const restored = new CharacterModule();
-  restored.deserialize(engine.serialize().characters);
+  // A restart re-reads the document from disk. Nothing about the character
+  // travels in save-state.json any more.
+  const restarted = new GameEngine({ documentDirs: { userContentDir: engine.documents.userContentDir } });
+  restarted.registerModule(new CharacterModule());
 
-  assert.deepEqual(restored.list[0].sheet, characters.list[0].sheet);
+  assert.deepEqual(restarted.getModule('characters').list[0].sheet, characters.list[0].sheet);
+  assert.equal(restarted.getModule('characters').list[0].name, 'Aria');
+});
+
+test('a character is one JSON file, standing alone with its own id inside it', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const dirs = tempDocumentDirs();
+  const engine = new GameEngine({ documentDirs: dirs });
+  engine.registerModule(new CharacterModule());
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+
+  const file = path.join(dirs.userContentDir, 'characters', 'char-1.json');
+  const written = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(written.id, 'char-1');
+  assert.equal(written.name, 'Aria');
+  assert.equal(written.sheet.armorClass, 10);
+});
+
+test('a removed character takes its file with it, and its id is not reused', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const dirs = tempDocumentDirs();
+  const engine = new GameEngine({ documentDirs: dirs });
+  engine.registerModule(new CharacterModule());
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Aria' });
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Boro' });
+  engine.handleMessage({ type: 'characters.removeCharacter', id: 'char-1' });
+
+  assert.equal(fs.existsSync(path.join(dirs.userContentDir, 'characters', 'char-1.json')), false);
+
+  engine.handleMessage({ type: 'characters.addCharacter', name: 'Cass' });
+  const ids = engine.getModule('characters').list.map((c) => c.id);
+  assert.deepEqual(ids, ['char-2', 'char-3'], "a deleted id is not handed to the next character");
 });
 
 test('addCharacter emits character-added and removeCharacter emits character-removed', () => {

@@ -16,8 +16,9 @@
     },
 
     renderDisplay(state) {
-      if (!state.theme || !state.theme.activeThemeId) return;
-      this.scene.dataset.theme = state.theme.activeThemeId;
+      const theme = state.world.presentation.theme;
+      if (!theme.activeThemeId) return;
+      this.scene.dataset.theme = theme.activeThemeId;
     },
 
     destroy() {

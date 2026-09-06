@@ -13,7 +13,7 @@ that attack land — staying the GM's own job, not the tracker's.
 current battle's actual participant list: every present character (owned
 by `CharacterModule`, not this module — see `characters.md`) plus whatever
 monsters got added for this particular fight. `BattleModule` reads a
-character's name and stats via `ctx.getModule('characters')` (read-only,
+character's name and stats out of the document store (`ctx.documents`,
 per `ARCHITECTURE.md`) rather than owning any character data itself —
 character sheets used to live here, but an interview scoping that work
 concluded they don't conceptually belong under Battle, so they moved to
@@ -28,7 +28,7 @@ roster, since `stopBattle` clears them out and the next fight's opposition
 is rarely the same anyway.
 
 **`hasSecondAction` is the one PC trait `BattleModule` still owns itself.**
-Since `ctx.getModule()` is read-only, this module can't write onto a
+Since character sheets are authored documents this module does not own, it does not write onto a
 character record even for a trait as battle-specific as "acts twice a
 round" — so it keeps its own small map, `secondActionByCharacterId`, keyed
 by the same characterId `combatants` already treats as an opaque foreign
@@ -117,7 +117,7 @@ maybe-convenience got asked for directly, along with a second, related
 problem: the encounter list growing without bound during a session was
 becoming "a bit of a blocker for working with it." Both are handled by
 `EncounterModule` alone reacting outward, never by `BattleModule` reaching
-into `EncounterModule` or vice versa — `ctx.getModule()` is a read-only
+into `EncounterModule` or vice versa — modules never touch each other, the bus is the only
 lookup (see `ARCHITECTURE.md`), so each side only ever mutates its own
 state.
 

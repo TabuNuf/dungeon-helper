@@ -30,7 +30,7 @@
     },
 
     renderDisplay(state, info, send) {
-      const treasure = state.treasure;
+      const treasure = state.world.battle.treasure;
       this.el.classList.toggle('hidden', !treasure.visible);
       if (!treasure.visible) return;
 

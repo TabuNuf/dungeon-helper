@@ -63,7 +63,7 @@
       const msg = JSON.parse(event.data);
       if (msg.type === 'state') {
         latestState = msg.data;
-        baseGameTime = msg.data.time.gameTime;
+        baseGameTime = msg.data.world.environment.time.gameTime;
         baseReceivedAt = performance.now();
       }
     });
@@ -78,9 +78,9 @@
 
   function currentGameTime() {
     if (!latestState) return Date.now();
-    if (!latestState.time.running || latestState.time.speedMultiplier === 0) return baseGameTime;
+    if (!latestState.world.environment.time.running || latestState.world.environment.time.speedMultiplier === 0) return baseGameTime;
     const elapsedReal = performance.now() - baseReceivedAt;
-    return baseGameTime + elapsedReal * latestState.time.speedMultiplier;
+    return baseGameTime + elapsedReal * latestState.world.environment.time.speedMultiplier;
   }
 
   function render() {
@@ -91,7 +91,7 @@
 
     const gameTime = currentGameTime();
     const info = window.WT.describeGameTime(
-      gameTime, latestState.season.daylightWindow, latestState.time, latestState.moon.window
+      gameTime, latestState.world.environment.season.daylightWindow, latestState.world.environment.time, latestState.world.environment.moon.window
     );
 
     modules.forEach((mod) => mod.renderDisplay(latestState, info, send));

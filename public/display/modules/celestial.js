@@ -99,7 +99,7 @@
     },
 
     renderDisplay(state, info) {
-      const obscured = OBSCURED.includes(state.weather.currentWeather.id);
+      const obscured = OBSCURED.includes(state.world.environment.weather.currentWeather.id);
       const dimFactor = obscured ? 0.2 : 1;
 
       if (info.isDaytime) {
@@ -119,11 +119,11 @@
         this.moonEl.style.opacity = String(dimFactor * moonDaylightFactor);
         this.moonEl.classList.toggle('is-daytime', info.isDaytime);
 
-        const gameTime = state.time.gameTime;
+        const gameTime = state.world.environment.time.gameTime;
         const dueForRecalibration = this.lastShadowGameTime === null
           || Math.abs(gameTime - this.lastShadowGameTime) >= SHADOW_RECALIBRATE_GAME_MS;
         if (dueForRecalibration) {
-          this.moonEl.style.setProperty('--moon-shadow-offset', moonShadowOffset(state.moon.phase));
+          this.moonEl.style.setProperty('--moon-shadow-offset', moonShadowOffset(state.world.environment.moon.phase));
           this.lastShadowGameTime = gameTime;
         }
       } else {

@@ -54,18 +54,18 @@
 
     renderGM(state, send) {
       this.send = send;
-      const encounter = state.encounter;
+      const encounter = state.world.battle.encounter;
 
       if (document.activeElement !== this.threatSelect) this.threatSelect.value = encounter.threatLevel;
 
       this.listEl.innerHTML = '';
-      if (encounter.activeEncounters.length === 0) {
+      if (encounter.active.length === 0) {
         const li = document.createElement('li');
         li.className = 'empty';
         li.textContent = 'Nothing active.';
         this.listEl.appendChild(li);
       } else {
-        encounter.activeEncounters.forEach((e) => {
+        encounter.active.forEach((e) => {
           const li = document.createElement('li');
           const label = document.createElement('span');
           if (e.activation === 'combat') {

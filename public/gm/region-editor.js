@@ -11,7 +11,7 @@
   const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn'];
 
   // A client-side starting point for "Blank" -- the server is the real
-  // source of truth for defaults (state/regionDefaults.js's
+  // source of truth for defaults (modules/region/schema.js's
   // normalizeRegionRecord fills/coerces whatever this omits or gets wrong
   // on save), this just needs to render a sane-looking empty form.
   const BLANK_REGION = {
@@ -305,13 +305,13 @@
 
   function renderRegionList() {
     regionListEl.innerHTML = '';
-    latestState.region.availableRegions.forEach((r) => {
+    latestState.documents.region.index.forEach((r) => {
       const btn = document.createElement('button');
       btn.textContent = r.name + (r.builtIn ? '' : ' (custom)');
       btn.classList.toggle('active', r.id === selectedRegionId && !isNew);
       btn.addEventListener('click', () => {
         chooserEl.classList.add('hidden');
-        loadRegionIntoForm(r.id, latestState.region.catalog[r.id], false);
+        loadRegionIntoForm(r.id, latestState.documents.region.records[r.id], false);
       });
       regionListEl.appendChild(btn);
     });
@@ -321,7 +321,8 @@
     if (!latestState) return;
     renderRegionList();
     if (selectedRegionId === null && !isNew) {
-      loadRegionIntoForm(latestState.region.regionId, latestState.region.catalog[latestState.region.regionId], false);
+      const activeId = latestState.world.environment.region.regionId;
+      loadRegionIntoForm(activeId, latestState.documents.region.records[activeId], false);
     }
   }
 
@@ -329,7 +330,7 @@
     chooserEl.classList.toggle('hidden');
     templateSelect.innerHTML = '<option value="">Blank</option>';
     if (latestState) {
-      Object.values(latestState.region.catalog).forEach((r) => {
+      Object.values(latestState.documents.region.records).forEach((r) => {
         const opt = document.createElement('option');
         opt.value = r.id;
         opt.textContent = 'Start from: ' + r.name;
@@ -345,8 +346,8 @@
   newRegionConfirmBtn.addEventListener('click', () => {
     const templateId = templateSelect.value;
     const source =
-      templateId && latestState && latestState.region.catalog[templateId]
-        ? latestState.region.catalog[templateId]
+      templateId && latestState && latestState.documents.region.records[templateId]
+        ? latestState.documents.region.records[templateId]
         : BLANK_REGION;
     loadRegionIntoForm('', source, true);
     chooserEl.classList.add('hidden');
@@ -364,7 +365,7 @@
       statusEl.textContent = 'ID must be lowercase letters, numbers, and hyphens only.';
       return;
     }
-    if (isNew && latestState && latestState.region.catalog[id]) {
+    if (isNew && latestState && latestState.documents.region.records[id]) {
       statusEl.textContent = 'That ID already exists -- pick a different one.';
       return;
     }

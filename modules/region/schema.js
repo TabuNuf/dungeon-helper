@@ -1,15 +1,24 @@
-// A safety net for GM-authored regions (the standalone region editor and
-// the GM screen's "Region settings" accordion — see
-// Specification/regions-and-weather.md), not a sixth starter region of its
-// own. DEFAULT_REGION_SHAPE is deliberately a deep clone of
-// state/regions.js's 'temperate-inland' (genericized) rather than a
-// separately hand-authored object, so there's one fewer place the region
-// schema can drift out of sync the next time it changes.
+// The region document's normalizer, handed to the engine's DocumentStore at
+// init (`ctx.documents.registerKind('region', { normalize, seedDir })`). The
+// store knows nothing about what a region is; this file is the entirety of
+// what it knows, which is what keeps "add a weather axis" a data-file edit
+// rather than an engine edit.
 //
-// normalizeRegionRecord(id, input) runs every incoming region.saveRegion
-// payload through this before it's stored: it fills any *missing* key from
+// It is a safety net for GM-authored regions (the standalone region editor
+// and the GM screen's "Region settings" accordion — see
+// Specification/regions-and-weather.md), not a sixth starter region of its
+// own. DEFAULT_REGION_SHAPE is deliberately a deep clone of the shipped
+// 'temperate-inland' document (genericized) rather than a separately
+// hand-authored object, so there's one fewer place the region schema can
+// drift out of sync the next time it changes.
+//
+// normalizeRegionRecord(id, input) runs on **every** load, not only on an
+// incoming region.saveRegion payload. That is the whole migration story: a
+// region authored six months ago, a partial one, or one edited by hand in a
+// text editor all come back current with any newly-added field filled in
+// from the default. What it does: it fills any *missing* key from
 // the default and coerces every scalar leaf the weather engine dereferences
-// unconditionally (modules/weatherModule.js reads
+// unconditionally (modules/weather/policy.js reads
 // region.wind.seasonal[season].min, region.lightning.seasonal[season]
 // .propensity, region.phenomena.seasonal[season][i].chancePerCycle, region
 // .cadence.seasonal[season].minDurationHours, etc. with no fallback of its
@@ -20,7 +29,7 @@
 // spliced with leftover default entries. This is a structural/type safety
 // net, not semantic validation — its only job is guaranteeing the live
 // engine can't be handed a region that crashes it.
-const { regions } = require('./regions');
+const temperateInland = require('../../content/regions/temperate-inland.json');
 
 const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn'];
 
@@ -29,7 +38,7 @@ function deepClone(value) {
 }
 
 const DEFAULT_REGION_SHAPE = (() => {
-  const base = deepClone(regions['temperate-inland']);
+  const base = deepClone(temperateInland);
   base.name = 'New Region';
   base.phenomena = { seasonal: { Winter: [], Spring: [], Summer: [], Autumn: [] } };
   base.wildlife = [];

@@ -19,7 +19,10 @@
 // replacement; it's a separate, always-available escape hatch that
 // predates the type table and behaves exactly as it always has (a plain
 // label that activates straight into battle). See Specification/encounters.md.
-const { ENCOUNTER_TYPES } = require('../state/encounterTypes');
+const { ENCOUNTER_TYPES } = require('../../state/encounterTypes');
+const { ENCOUNTER, READS, ROLL_KEY } = require('./paths');
+const { SEASON } = require('../season/paths');
+const { REGION } = require('../region/paths');
 
 const ENCOUNTER_ROLL_MIN_HOURS = 2;
 const ENCOUNTER_ROLL_MAX_HOURS = 8;
@@ -30,34 +33,30 @@ const ENCOUNTER_ROLL_MAX_HOURS = 8;
 const THREAT_CHANCE = { low: 0.2, normal: 0.4, high: 0.65 };
 const THREAT_LEVELS = Object.keys(THREAT_CHANCE);
 
-function pick(entries) {
-  return entries[Math.floor(Math.random() * entries.length)];
-}
-
-function weightedPick(entries) {
-  const total = entries.reduce((sum, e) => sum + e.weight, 0);
-  let r = Math.random() * total;
-  for (const e of entries) {
-    if (r < e.weight) return e;
-    r -= e.weight;
-  }
-  return entries[entries.length - 1];
-}
+// pick() and weightedPick() used to live here as private helpers over bare
+// Math.random(). Both are now ctx.random.oneOf/ctx.random.pick against the
+// engine's seeded source (engine/random.js) -- not to save the twelve
+// lines, but because a simulation with its own private randomness cannot be
+// replayed, and one that draws from a seeded stream can.
 
 class EncounterModule {
   id = 'encounter';
 
-  constructor() {
-    this.threatLevel = 'normal';
-    this.activeEncounters = []; // { id, source, typeId, typeLabel, activation, label, revealed, gameTime }
-    this.nextRollAtGameTime = 0;
-    this._nextLocalId = 1;
-  }
-
+  // The roll cadence is one scheduler registration (engine/scheduler.js).
+  // It used to be a hand-written deadline field, a clock-timeJumped handler
+  // to repair it, and a branch in deserialize() to re-derive it -- the same
+  // three pieces modules/weather had, written twice and slightly
+  // differently.
   init(ctx) {
-    ctx.on('clock-timeJumped', () => this._onTimeJumped(ctx));
-    ctx.on('region-changed', () => this._scheduleNextRoll(ctx.gameTime));
-    this._scheduleNextRoll(ctx.gameTime);
+    ctx.world.own(ENCOUNTER.threatLevel, 'normal');
+    ctx.world.own(ENCOUNTER.active, []);
+    ctx.world.own(ENCOUNTER.nextLocalId, 1);
+    ctx.world.reads(...READS);
+
+    ctx.schedule.in(ROLL_KEY, ENCOUNTER_ROLL_MIN_HOURS, ENCOUNTER_ROLL_MAX_HOURS, () => this._rollEncounter(ctx));
+    // A roll scheduled against the old region's wildlife table is not the
+    // roll anyone wants once the party has moved.
+    ctx.on('region-changed', () => ctx.schedule.reroll(ROLL_KEY, ctx.gameTime));
   }
 
   tick(ctx) {}
@@ -68,28 +67,17 @@ class EncounterModule {
         this.addEncounter(payload.label, ctx);
         return true;
       case 'resolveEncounter':
-        this.resolveEncounter(payload.id);
+        this.resolveEncounter(payload.id, ctx);
         return true;
       case 'activateEncounter':
         this.activateEncounter(payload.id, ctx);
         return true;
       case 'setThreatLevel':
-        this.setThreatLevel(payload.threatLevel);
+        this.setThreatLevel(payload.threatLevel, ctx);
         return true;
       default:
         return false;
     }
-  }
-
-  _scheduleNextRoll(gameTime) {
-    const hours = ENCOUNTER_ROLL_MIN_HOURS + Math.random() * (ENCOUNTER_ROLL_MAX_HOURS - ENCOUNTER_ROLL_MIN_HOURS);
-    this.nextRollAtGameTime = gameTime + hours * 3600 * 1000;
-  }
-
-  _onTimeJumped(ctx) {
-    if (ctx.gameTime < this.nextRollAtGameTime) return;
-    this._rollEncounter(ctx);
-    this._scheduleNextRoll(ctx.gameTime);
   }
 
   // Guarded exactly like WeatherModule's reinterpretation rules: a filter
@@ -99,28 +87,26 @@ class EncounterModule {
   // 'card' types generate from their own static pools and can't come up
   // empty.
   _rollEncounter(ctx) {
-    const chance = THREAT_CHANCE[this.threatLevel] ?? THREAT_CHANCE.normal;
-    if (Math.random() >= chance) return;
+    const chance = THREAT_CHANCE[ctx.world.get(ENCOUNTER.threatLevel)] ?? THREAT_CHANCE.normal;
+    if (ctx.random() >= chance) return;
 
-    const type = pick(ENCOUNTER_TYPES);
+    const type = ctx.random.oneOf(ENCOUNTER_TYPES);
 
     if (type.activation === 'combat') {
-      const region = ctx.getModule('region').region();
-      const seasonModule = ctx.getModule('season');
-      const season = seasonModule ? seasonModule.season : null;
-      const isDaytime = seasonModule ? seasonModule.isDaytime : true;
-      const timeOfDay = isDaytime ? 'day' : 'night';
+      const region = ctx.documents.get('region', ctx.world.get(REGION.regionId));
+      const season = ctx.world.get(SEASON.season);
+      const timeOfDay = ctx.world.get(SEASON.isDaytime) === false ? 'night' : 'day';
 
       const pool = (region.wildlife || []).filter(
         (w) => (!season || w.seasons.includes(season)) && (w.timeOfDay === 'any' || w.timeOfDay === timeOfDay)
       );
       if (pool.length === 0) return;
 
-      this._pushRolledEncounter(type, weightedPick(pool).label, ctx);
+      this._pushRolledEncounter(type, ctx.random.pick(pool).label, ctx);
       return;
     }
 
-    const keywords = Object.values(type.pools).map(pick).join(', ');
+    const keywords = Object.values(type.pools).map((pool) => ctx.random.oneOf(pool)).join(', ');
     this._pushRolledEncounter(type, keywords, ctx);
   }
 
@@ -130,89 +116,68 @@ class EncounterModule {
   // (source: 'manual') are a separate list from the GM's point of view and
   // aren't touched by this.
   _pushRolledEncounter(type, content, ctx) {
-    this.activeEncounters = this.activeEncounters.filter((e) => e.source !== 'roll');
-    const entry = {
-      id: `enc-${this._nextLocalId++}`,
+    const kept = ctx.world.get(ENCOUNTER.active).filter((e) => e.source !== 'roll');
+    const entry = this._entry(ctx, {
       source: 'roll',
       typeId: type.id,
       typeLabel: type.label,
       activation: type.activation,
-      label: content,
-      revealed: false,
-      gameTime: ctx.gameTime
-    };
-    this.activeEncounters.push(entry);
+      label: content
+    });
+    ctx.world.set(ENCOUNTER.active, [...kept, entry]);
     ctx.emit('encounter-added', entry);
   }
 
   addEncounter(label, ctx) {
     const text = String(label || '').trim();
     if (!text) return;
-    const entry = {
-      id: `enc-${this._nextLocalId++}`,
+    const entry = this._entry(ctx, {
       source: 'manual',
       typeId: null,
       typeLabel: 'Custom',
       activation: 'combat',
-      label: text,
-      revealed: false,
-      gameTime: ctx.gameTime
-    };
-    this.activeEncounters.push(entry);
+      label: text
+    });
+    ctx.world.set(ENCOUNTER.active, [...ctx.world.get(ENCOUNTER.active), entry]);
     ctx.emit('encounter-added', entry);
   }
 
-  resolveEncounter(id) {
-    this.activeEncounters = this.activeEncounters.filter((e) => e.id !== id);
+  _entry(ctx, fields) {
+    const n = ctx.world.get(ENCOUNTER.nextLocalId);
+    ctx.world.set(ENCOUNTER.nextLocalId, n + 1);
+    return { id: `enc-${n}`, revealed: false, gameTime: ctx.gameTime, ...fields };
+  }
+
+  resolveEncounter(id, ctx) {
+    ctx.world.set(ENCOUNTER.active, ctx.world.get(ENCOUNTER.active).filter((e) => e.id !== id));
   }
 
   // 'combat' entries (monster-ambush or a manually-typed one) behave exactly
   // as before: removed from the list and 'encounter-activated' emitted with
   // the label, for BattleModule to react to -- this module never reaches
-  // into BattleModule itself; ctx.getModule() is for reading another
-  // module's state, not mutating it (see ARCHITECTURE.md). 'card' entries
+  // into BattleModule itself: modules never touch each other, they emit.
+  // 'card' entries
   // instead just flip `revealed` and stay put, so the GM panel can show the
   // keyword line -- resolveEncounter is what clears those out once the GM
   // is done improvising.
   activateEncounter(id, ctx) {
-    const entry = this.activeEncounters.find((e) => e.id === id);
+    const active = ctx.world.get(ENCOUNTER.active);
+    const entry = active.find((e) => e.id === id);
     if (!entry) return;
     if (entry.activation === 'combat') {
-      this.activeEncounters = this.activeEncounters.filter((e) => e.id !== id);
+      ctx.world.set(ENCOUNTER.active, active.filter((e) => e.id !== id));
       ctx.emit('encounter-activated', { label: entry.label });
       return;
     }
-    entry.revealed = true;
+    // Replaced rather than mutated in place: the array is world state now,
+    // and a mutation nobody set() would not reach the wire.
+    ctx.world.set(ENCOUNTER.active, active.map((e) => (e.id === id ? { ...e, revealed: true } : e)));
   }
 
-  setThreatLevel(level) {
+  setThreatLevel(level, ctx) {
     if (!THREAT_LEVELS.includes(level)) return;
-    this.threatLevel = level;
-  }
-
-  // _nextLocalId is recomputed from the restored encounters rather than
-  // saved directly, so a freshly-added encounter after restore can't reuse
-  // an id already sitting in activeEncounters.
-  deserialize(data) {
-    if (!data) return;
-    if (THREAT_LEVELS.includes(data.threatLevel)) this.threatLevel = data.threatLevel;
-    if (Array.isArray(data.activeEncounters)) this.activeEncounters = data.activeEncounters;
-    if (Number.isFinite(data.nextRollAtGameTime)) this.nextRollAtGameTime = data.nextRollAtGameTime;
-
-    const maxId = this.activeEncounters.reduce((max, e) => {
-      const n = parseInt(String(e.id).replace('enc-', ''), 10);
-      return Number.isFinite(n) && n > max ? n : max;
-    }, 0);
-    this._nextLocalId = maxId + 1;
-  }
-
-  serialize() {
-    return {
-      threatLevel: this.threatLevel,
-      activeEncounters: this.activeEncounters,
-      nextRollAtGameTime: this.nextRollAtGameTime
-    };
+    ctx.world.set(ENCOUNTER.threatLevel, level);
   }
 }
 
-module.exports = { EncounterModule };
+module.exports = { EncounterModule, ENCOUNTER, ROLL_KEY };

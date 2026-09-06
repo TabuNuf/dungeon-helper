@@ -51,8 +51,8 @@
 
     renderGM(state, send) {
       this.send = send;
-      this.activeLabel.textContent = state.theme.activeThemeId || '-';
-      this.followBadge.textContent = state.theme.followRegion ? 'following region' : 'manually set';
+      this.activeLabel.textContent = state.world.presentation.theme.activeThemeId || '-';
+      this.followBadge.textContent = state.world.presentation.theme.followRegion ? 'following region' : 'manually set';
     },
 
     destroy() {

@@ -1,20 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
-const { ClockModule } = require('../modules/clockModule');
-const { SeasonModule } = require('../modules/seasonModule');
-const { RegionModule } = require('../modules/regionModule');
-const { WeatherModule } = require('../modules/weatherModule');
-const { FoodModule } = require('../modules/foodModule');
-const { EncounterModule } = require('../modules/encounterModule');
-const { SoundModule } = require('../modules/soundModule');
-const { GraphicsThemeModule } = require('../modules/graphicsThemeModule');
+const { ClockModule } = require('../modules/time');
+const { SeasonModule } = require('../modules/season');
+const { RegionModule } = require('../modules/region');
+const { WeatherModule } = require('../modules/weather');
+const { FoodModule } = require('../modules/food');
+const { EncounterModule } = require('../modules/encounter');
+const { SoundModule } = require('../modules/sound');
+const { GraphicsThemeModule } = require('../modules/theme');
+const { tempDocumentDirs } = require('./helpers/documents');
 
 // Mirrors server.js's registration order, which is a dependency order, not
 // an arbitrary one -- see the "Persisting state across restarts" section of
 // Specification/ARCHITECTURE.md.
-function buildEngine(snapshot) {
-  const engine = new GameEngine();
+function buildEngine(snapshot, documentDirs = tempDocumentDirs()) {
+  const engine = new GameEngine({ documentDirs });
   if (snapshot) engine.loadSnapshot(snapshot);
   engine.registerModule(new ClockModule());
   engine.registerModule(new SeasonModule());
@@ -27,10 +28,12 @@ function buildEngine(snapshot) {
   return engine;
 }
 
+const active = (engine) => engine.world.get('battle.encounter.active');
+
 test('a fresh engine with no snapshot behaves exactly as before (every module on its own defaults)', () => {
   const engine = buildEngine(null);
-  assert.equal(engine.getModule('region').regionId, 'temperate-inland');
-  assert.equal(engine.getModule('food').foodUnits, 20);
+  assert.equal(engine.world.get('environment.region.regionId'), 'temperate-inland');
+  assert.equal(engine.world.get('party.foodUnits'), 20);
 });
 
 test('serialize -> loadSnapshot -> registerModule round-trips every module\'s observable state', () => {
@@ -58,63 +61,62 @@ test('serialize -> loadSnapshot -> registerModule round-trips every module\'s ob
   // values, so phenomena gating re-evaluates against them (fog's
   // maxPrecipIntensity gate excludes it at this intensity) and the test
   // isn't flaky on a leftover phenomenon from the jump.
-  const weatherModule = original.getModule('weather');
-  weatherModule.weatherChangesAtGameTime = original.getModule('time').gameTime - 1;
-  original.handleMessage({ type: 'time.jumpMs', ms: 1 });
+  original.world.set('engine', 'schedule.weather.cycle', original.gameTime - 1);
+  original.tick();
   original.handleMessage({ type: 'food.addFood', amount: 7 });
   original.handleMessage({ type: 'encounter.addEncounter', label: 'a wandering merchant' });
   original.handleMessage({ type: 'encounter.setThreatLevel', threatLevel: 'high' });
   original.handleMessage({ type: 'sound.setAmbient', trackId: 'night-storm' });
   original.handleMessage({ type: 'theme.setTheme', themeId: 'gothic' });
 
-  const snapshot = original.serialize();
-  const restored = buildEngine(snapshot);
+  const snapshot = original.persistable();
+  // The same document directory, because a restart is the same machine.
+  // Documents are files and never appear in the snapshot at all -- the
+  // assertion below is that they come back from disk regardless.
+  const restored = buildEngine(snapshot, original.documents.userContentDir
+    ? { userContentDir: original.documents.userContentDir }
+    : undefined);
 
-  assert.equal(restored.getModule('region').regionId, 'coastal');
-  assert.equal(restored.getModule('time').gameTime, original.getModule('time').gameTime);
+  assert.equal(restored.world.get('environment.region.regionId'), 'coastal');
+  assert.equal(restored.gameTime, original.gameTime);
 
-  // A saved region override (not just which region is active) must
-  // survive the round-trip -- this is what would have caught a
-  // serialize() that only emitted the derived catalog, not the raw
-  // regionOverrides deserialize() actually restores from.
-  assert.equal(restored.getModule('region').regionOverrides['frozen-wastes'].name, 'The Frozen Wastes');
-  assert.equal(restored.getModule('region')._regionRecord('frozen-wastes').name, 'The Frozen Wastes');
+  // The authored region survives, without having ridden along in the save.
+  assert.equal('documents' in snapshot, false);
+  assert.equal(restored.documents.get('region', 'frozen-wastes').name, 'The Frozen Wastes');
 
-  const weather = restored.getModule('weather');
+  const weather = (key) => restored.world.get(`environment.weather.${key}`);
   // High cloud cover + a warm temperature + gale wind + forced lightning
-  // synthesizes to 'storm' -- see modules/weatherModule.js's synthesis
+  // synthesizes to 'storm' -- see modules/weather/policy.js's synthesis
   // priority order.
-  assert.equal(weather.currentWeather.id, 'storm');
-  assert.ok(Math.abs(weather.cloudCover - 0.9) < 1e-9);
-  assert.equal(weather.manualCloudLock, true);
-  assert.equal(weather.temperatureC, 12);
-  assert.equal(weather.manualTemperatureLock, true);
-  assert.ok(Math.abs(weather.windPct - 0.8) < 1e-9);
-  assert.equal(weather.windLevel, 'gale');
-  assert.equal(weather.manualWindLock, true);
-  assert.equal(weather.lightningActive, true);
-  assert.equal(weather.manualLightningLock, true);
+  assert.equal(weather('currentWeather').id, 'storm');
+  assert.ok(Math.abs(weather('cloudCover') - 0.9) < 1e-9);
+  assert.equal(weather('manualCloudLock'), true);
+  assert.equal(weather('temperatureC'), 12);
+  assert.equal(weather('manualTemperatureLock'), true);
+  assert.ok(Math.abs(weather('windPct') - 0.8) < 1e-9);
+  assert.equal(weather('windLevel'), 'gale');
+  assert.equal(weather('manualWindLock'), true);
+  assert.equal(weather('lightningActive'), true);
+  assert.equal(weather('manualLightningLock'), true);
 
   // Default 20 units, minus one day-boundary decrement (clock-dayChanged
   // fires once regardless of how many days a single jump spans) of 3,
   // plus the 7 added afterward: 20 - 3 + 7 = 24.
-  assert.equal(restored.getModule('food').foodUnits, 24);
+  assert.equal(restored.world.get('party.foodUnits'), 24);
 
-  const encounter = restored.getModule('encounter');
-  assert.equal(encounter.threatLevel, 'high');
+  assert.equal(restored.world.get('battle.encounter.threatLevel'), 'high');
   // Not asserting an exact count: the 5-day time.jumpMs above can itself
   // trigger a random wildlife roll before setThreatLevel/addEncounter run,
   // so only the explicitly-added encounter is guaranteed to be present.
   assert.ok(
-    encounter.activeEncounters.some((e) => e.label === 'a wandering merchant'),
-    `expected the manually-added encounter to survive restore, got ${JSON.stringify(encounter.activeEncounters)}`
+    active(restored).some((e) => e.label === 'a wandering merchant'),
+    `expected the manually-added encounter to survive restore, got ${JSON.stringify(active(restored))}`
   );
 
-  const sound = restored.getModule('sound');
-  assert.equal(sound.ambientTrackId, 'night-storm');
+  assert.equal(restored.world.get('presentation.sound.ambientTrackId'), 'night-storm');
 
-  assert.equal(restored.getModule('theme').activeThemeId, 'gothic');
-  assert.equal(restored.getModule('theme').followRegion, false);
+  assert.equal(restored.world.get('presentation.theme.activeThemeId'), 'gothic');
+  assert.equal(restored.world.get('presentation.theme.followRegion'), false);
 });
 
 test('restored SeasonModule recomputes correctly from the restored ClockModule without its own deserialize', () => {
@@ -125,8 +127,8 @@ test('restored SeasonModule recomputes correctly from the restored ClockModule w
   const snapshot = original.serialize();
   const restored = buildEngine(snapshot);
 
-  assert.equal(restored.getModule('season').season, original.getModule('season').season);
-  assert.equal(restored.getModule('season').season, 'Winter');
+  assert.equal(restored.world.get('environment.season.season'), original.world.get('environment.season.season'));
+  assert.equal(restored.world.get('environment.season.season'), 'Winter');
 });
 
 test('restoring encounters avoids reusing an id already present in the restored list', () => {
@@ -134,12 +136,11 @@ test('restoring encounters avoids reusing an id already present in the restored 
   original.handleMessage({ type: 'encounter.addEncounter', label: 'wolves' });
   original.handleMessage({ type: 'encounter.addEncounter', label: 'bandits' });
 
-  const snapshot = original.serialize();
+  const snapshot = original.persistable();
   const restored = buildEngine(snapshot);
-  const encounter = restored.getModule('encounter');
 
-  encounter.addEncounter('a new one', restored._buildContext());
-  const ids = encounter.activeEncounters.map((e) => e.id);
+  restored.handleMessage({ type: 'encounter.addEncounter', label: 'a new one' });
+  const ids = active(restored).map((e) => e.id);
   assert.equal(new Set(ids).size, ids.length, `expected unique ids, got ${ids}`);
 });
 
@@ -150,16 +151,17 @@ test('a manual sound ambient override survives a restart instead of resetting to
   const snapshot = original.serialize();
   const restored = buildEngine(snapshot);
 
-  assert.equal(restored.getModule('sound').ambientTrackId, 'night-storm');
-  assert.equal(restored.getModule('sound')._manualAmbientOverride, 'night-storm');
+  assert.equal(restored.world.get('presentation.sound.ambientTrackId'), 'night-storm');
+  assert.equal(restored.world.get('presentation.sound.manualOverride'), 'night-storm');
 });
 
-test('a queued one-shot sound is not replayed after a restart', () => {
+test('a queued one-shot sound cannot be replayed after a restart, because it is never saved', () => {
   const original = buildEngine(null);
   original.handleMessage({ type: 'sound.queueOneShot', soundId: 'howl' });
 
-  const snapshot = original.serialize(); // drains the queue, as every serialize() call does
-  const restored = buildEngine(snapshot);
+  const snapshot = original.persistable();
+  assert.equal('outbox' in snapshot, false, 'stings are moments, not state');
 
-  assert.deepEqual(restored.getModule('sound').oneShotQueue, []);
+  const restored = buildEngine(snapshot);
+  assert.deepEqual(restored.outbox.peek('presentation.sound.oneShots'), []);
 });

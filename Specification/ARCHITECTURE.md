@@ -2,29 +2,204 @@
 
 ## Why this doc exists
 
-Right now `GameState` (`state/gameState.js`) is one class that owns both the clock and the weather engine, and `server.js` has a hardcoded switch statement mapping each incoming message type to a method call on that one object. That works fine for two concerns. It stops working once there are six: food/rations, monster or encounter tracking, sound, seasons, a graphics/theme system, plus the existing clock and weather. Every new feature currently means editing the same shared class, the same switch statement, and the two front-end scripts (`public/gm/gm.js`, `public/display/display.js`), which are themselves single files full of hardcoded DOM lookups.
+This is the module system as built: the `GameModule`/`UIModule` contract,
+the class diagrams, how today's code maps onto them, and how to add or
+remove a module. It is the file to read first.
 
-The fix is to turn `GameState` into a small engine that hosts independent modules, each owning one concern, each shaped the same way. Adding food tracking becomes "write a `FoodModule` and register it," not "go find every file that needs to know about it."
+It started as the plan for splitting a single `GameState` class — which
+owned the clock and the weather engine together, behind a hardcoded switch
+statement in `server.js` — into an engine hosting independent modules. That
+split is long done: `state/` now holds only data files, and adding a feature
+is "write a module and register it" rather than "edit the same shared class,
+the same switch statement, and both front-end scripts."
+
+A second migration is in progress on top of it, moving state out of the
+modules and into the engine. `engine-and-modules.md` is the design and the
+destination; this file describes what is actually built, both shapes of
+module, and the rules for the middle.
 
 ## The module contract
 
-Every module, existing or new, implements the same five members:
+Every module implements the same three methods, and holds nothing.
 
 ```js
 class GameModule {
-  id = 'food'; // used as the key in serialized state and in message routing
+  id = 'weather';
 
-  init(ctx) {}                           // called once when the engine starts
-  tick(ctx) {}                           // called ~once/second with the current gameTime
-  handleMessage(action, payload, ctx) {} // e.g. action 'addFood' from a 'food.addFood' message
-  serialize() { return {}; }             // plain data sent to every connected client
-  deserialize(data) {}                   // optional: restore state from a previous serialize() snapshot
+  init(ctx) {}                            // declare owned paths and reads, register document kinds, subscribe
+  tick(ctx) {}                            // called ~once/second
+  handleMessage(action, payload, ctx) {}  // e.g. action 'setWind' from a 'weather.setWind' message
 }
 ```
 
-`ctx` (an `EngineContext`) is how modules talk to each other without depending on each other's files directly: `ctx.gameTime`, `ctx.emit(event, data)`, `ctx.on(event, handler)`, and `ctx.getModule(id)` for reading (never mutating) another module's public state. That's the mechanism that lets `SoundModule` react to weather changing, or `GraphicsThemeModule` react to a season change, without either one importing the other.
+There is no `serialize()` and no `deserialize()`. The engine owns the state,
+so the engine persists it. There is no `ctx.getModule()` either: a module
+holds nothing worth reading, so there is nothing to reach for.
 
-`deserialize(data)` is optional and only needs implementing by modules with state worth surviving a restart. `data` is exactly whatever that module's own `serialize()` produced last time — same shape, no separate persistence format. A module that's purely derived from another module's state (`SeasonModule`, entirely a function of `ClockModule`'s `gameTime`) doesn't need one at all: it recomputes correctly on `init()` as long as whatever it depends on already restored first, which registration order guarantees (see "Persisting state across restarts" below).
+A module is a folder:
+
+```
+modules/weather/
+  index.js    the module: init, tick, handleMessage. When things happen.
+  paths.js    its own() and reads() declarations. What it touches.
+  policy.js   the domain rules as pure functions. What they mean.
+
+modules/region/
+  index.js
+  paths.js
+  schema.js   the normalizer for the document kind it registers.
+```
+
+**Read `paths.js` first.** It is the complete data interface in a few dozen
+lines, and it is the fastest possible answer to "what does this module
+depend on" — far faster than scanning `index.js`, and the reason returning
+to a module after six months is a two-minute job.
+
+### What a module is, stated positively
+
+**A module is policy.** It decides how a value evolves, what a roll means,
+what a document should contain, and when something should happen. It owns no
+data anyone else needs, and it never touches another module. Every
+interaction goes through world state, a document, an event, or the outbox.
+
+### What `ctx` carries
+
+- `ctx.gameTime` — the current game time, read from world state.
+- `ctx.world` — `own(path, initial, opts)`, `reads(...paths)`, `get(path)`,
+  `set(path, value)`, `add(path, delta)`. See `engine/worldState.js`.
+- `ctx.documents` — `registerKind(kind, { normalize, seedDir })`,
+  `list(kind)`, `get(kind, id)`, `all(kind)`, `save(kind, id, record)`,
+  `delete(kind, id)`. See `engine/documentStore.js`.
+- `ctx.schedule` — `in(key, minHours, maxHours, fn)`, `at(key, gameTime, fn)`,
+  `reroll(key, gameTime)`, `cancel(key)`, `nextAt(key)`. See
+  `engine/scheduler.js`.
+- `ctx.random` — the seeded source: `random()`, `.int(min, max)`,
+  `.pick(weightedEntries)`, `.oneOf(items)`. See `engine/random.js`.
+  **Never call `Math.random()` in a module**; it makes the simulation
+  unreplayable, and there is not one left in `modules/`.
+- `ctx.outbox` — `push(path, value)` for a one-shot notification to the
+  clients. See `engine/outbox.js`.
+- `ctx.emit(event, payload)` / `ctx.on(event, handler)` — the event bus.
+
+### The four kinds of state, and where each lives
+
+This is the rule the codebase used to lack, and it decides everything else.
+
+| | | |
+|---|---|---|
+| **Authored documents** | written by a person, outlive any campaign | the engine's `DocumentStore`, one JSON file each |
+| **Live world state** | simulated, changes on a tick, one campaign | the engine's `WorldState`, by dotted path |
+| **View state** | which GM page is open, tile order | the browser's `localStorage`, off the wire |
+| **Private scratch** | re-derivable and private to one module | the module, never serialized |
+
+The test, in one line:
+
+> Does it survive the campaign? Document. Does it change on a tick? World
+> state. Does the GM's browser care and nobody else? View state. Is it
+> re-derivable and private? Scratch. Does it *decide* something? That's not
+> state, that's a module.
+
+Only two pieces of scratch exist in the whole app:
+`modules/weather`'s interpolation ramps and `modules/time`'s wall-clock
+bookmark. Anything in scratch you would be annoyed to lose on restart is
+misfiled.
+
+There is a fifth thing that is deliberately **not** state: a one-shot
+notification, like a thunderclap. It goes in the outbox — delivered once with
+the next broadcast, never saved, and meaningless a second later.
+
+### Documents, in one paragraph
+
+Authored content — region records, character sheets — lives in the engine's
+`DocumentStore`, one JSON file per document. Built-ins ship under
+`content/<kind>/` and are tracked in git; the GM's own documents live in
+`user-content/<kind>/`, are gitignored, and shadow a built-in of the same id.
+Deleting an authored document reveals the shipped one underneath if there is
+one.
+
+**The store does not know what a region is.** A module registers a kind and
+hands over a `normalize(id, input)` function; the store only knows identity,
+storage, listing, and validation-by-delegation. That is what keeps "add a
+weather axis" a data-file edit rather than an engine edit.
+
+`normalize` runs on **every** load, not on a version bump, and that is the
+entire migration story: a document written six months ago, a partial one, or
+one edited by hand comes back complete with any newly-added field filled in
+from the defaults. There is no `schemaVersion` and no version branching, and
+none should be added until a document genuinely cannot be repaired from
+defaults alone.
+
+A `save()` writes its file immediately rather than waiting for the 30-second
+save interval, because authoring is a deliberate act and a file you cannot
+find on disk right after saving it is not really a file.
+
+### World state, in one paragraph
+
+Live simulation values live in the engine, addressed by dotted path and
+namespaced by domain: `environment.weather.temperatureC`, `party.foodUnits`,
+`battle.combatants`, `presentation.theme.activeThemeId`. `get(path)` is open
+to anyone. `set(path, value)` is restricted to the one module that declared
+`own(path)` — because absolute writes lose data when they collide.
+`add(path, delta)` is open to anyone again, because relative writes cannot.
+That split is the entire concurrency design, and it is why there are no
+staged writes, no conflict resolution and no system ordering anywhere in
+`engine/`.
+
+Two `own()` calls on one path is a startup error. A `set()` on a path you do
+not own is an error. Constraints (`{ min: 0 }`) are declared once with the
+field rather than re-checked by every module that touches it.
+
+**Values are replaced, never mutated.** `battle.combatants` is an array, and
+writing `entry.initiative = 9` on something pulled out of it would reach the
+wire through the shared reference without anyone calling `set()` — which
+means it would bypass the ownership check entirely. Build a new array.
+
+### The four namespaces
+
+| | |
+|---|---|
+| `environment` | time, season, moon, region selection, weather |
+| `party` | food |
+| `battle` | battle, encounter, treasure |
+| `presentation` | sound, theme |
+
+Plus two the engine owns: `schedule.*` for pending deadlines and `engine.*`
+for the random seed.
+
+The grouping is the user's own three-way split of the domains, with
+`presentation` added for the two modules that are about how the thing looks
+rather than what is happening. It exists for cognitive load: open
+`world.environment` and you see everything environmental.
+
+### Declared reads are the point
+
+A module also declares what it reads, and `engine.verifyDeclarations()` —
+called once from `server.js` after every registration — checks that every
+declared read has a matching owner. A path nobody owns refuses to start the
+app:
+
+```
+World state has undeclared paths:
+  'environment.season.season' is read by 'weather' but owned by nobody
+```
+
+This exists to close the one real weakness of putting state behind string
+paths: without it, renaming `environment.weather.temperatureC` silently
+yields `undefined` in three modules and you find out weeks later, with no
+`getModule('weather')` call to grep for. With it, a rename is a crash on
+launch that names both sides.
+
+Two things fall out of it for free. A module's `paths.js` is its complete
+data interface. And the dependency map is **derived** —
+`engine.dependencyGraph()` builds it from the real declarations, so it cannot
+drift out of date the way a hand-drawn diagram can.
+
+It also costs something, and the cost is correct: a module that declares a
+read cannot be tested without the module that owns it. `BattleModule` reads
+season and weather to guess a fight's opening conditions, so its test
+registers six modules rather than two. The old two-module harness was not
+testing battle in isolation; it was testing it against a guard convention
+that hid the dependency.
 
 ## Server-side class diagram
 
@@ -32,13 +207,63 @@ class GameModule {
 classDiagram
     class GameEngine {
         -modules Map
+        -WorldState world
+        -Scheduler scheduler
+        -Random random
         -EventBus events
-        -ClockModule clock
         +loadSnapshot(snapshot) void
         +registerModule(module) void
+        +verifyDeclarations() void
+        +dependencyGraph() object
         +tick() void
         +handleMessage(msg) void
         +serialize() object
+        +persistable() object
+    }
+
+    class DocumentStore {
+        -kinds Map
+        +registerKind(kind, normalize, seedDir) void
+        +list(kind) DocumentIndex[]
+        +get(kind, id) object
+        +all(kind) object
+        +save(kind, id, record) object
+        +delete(kind, id) boolean
+        +snapshot() object
+    }
+
+    class WorldState {
+        -values Map
+        -owners Map
+        -readers Map
+        -constraints Map
+        +own(moduleId, path, initial, opts) void
+        +reads(moduleId, ...paths) void
+        +get(path) any
+        +set(moduleId, path, value) void
+        +add(moduleId, path, delta) void
+        +peek(path, fallback) any
+        +verifyDeclarations() void
+        +snapshot() object
+        +dependencyGraph() object
+        +forModule(moduleId) object
+    }
+
+    class Scheduler {
+        -jobs Map
+        +in(key, minHours, maxHours, fn) key
+        +at(key, gameTime, fn) key
+        +reroll(key, gameTime) void
+        +cancel(key) void
+        +nextAt(key) number
+        +tick(gameTime) void
+    }
+
+    class Random {
+        +call() number
+        +int(min, max) number
+        +pick(weightedEntries) object
+        +oneOf(items) any
     }
 
     class EventBus {
@@ -50,9 +275,14 @@ classDiagram
     class EngineContext {
         +gameTime number
         +deltaMs number
+        +moduleId string
+        +documents DocumentStore
+        +world WorldState
+        +schedule Scheduler
+        +random Random
+        +outbox Outbox
         +emit(event, payload) void
         +on(event, handler) void
-        +getModule(id) GameModule
     }
 
     class GameModule {
@@ -61,44 +291,40 @@ classDiagram
         +init(ctx) void
         +tick(ctx) void
         +handleMessage(action, payload, ctx) boolean
-        +serialize() object
+    }
+
+    class Outbox {
+        -entries Map
+        +push(path, value) void
+        +snapshot() object
+        +clear() void
     }
 
     class ClockModule {
-        -gameTime number
-        -running boolean
-        -speedMultiplier number
-        -year number
-        -monthIndex number
-        -day number
-        +jumpMs(ms) void
-        +setGameTime(ms) void
-        +setSpeed(n) void
-        +setRunning(bool) void
+        <<owns environment.time.*>>
+        +setSpeed(n, ctx) void
     }
 
     class SeasonModule {
-        -currentSeason string
-        +deriveFromGameTime(gameTime) string
+        <<owns environment.season.*>>
     }
 
     class MoonModule {
-        -phase number
-        -phaseName string
-        -window object
+        <<owns environment.moon.*>>
     }
 
     class RegionModule {
-        -regionId string
-        -regionOverrides object
+        <<owns environment.region.*>>
+        <<registers the 'region' document kind>>
+        +recordFor(id) object
         +region() object
-        +setRegion(id) void
-        +saveRegion(id, region) void
-        +deleteRegion(id) void
+        +setRegion(id, ctx) void
+        +saveRegion(id, region, ctx) void
+        +deleteRegion(id, ctx) void
     }
 
-    class RegionDefinition {
-        <<data file>>
+    class RegionDocument {
+        <<document>>
         +id string
         +name string
         +seasonalTemperature object
@@ -111,34 +337,25 @@ classDiagram
     }
 
     class WeatherModule {
-        -currentWeather object
-        -temperatureC number
-        -windLevel number
-        -cloudCover number
-        -snowAccumulation number
-        -manualWeatherLock boolean
-        -changesAtGameTime number
-        +setWeather(id, lock) void
-        +releaseWeatherLock() void
-        +forecastPending() boolean
+        <<owns environment.weather.*>>
+        -_axisTransitions object
+    }
+
+    class WeatherPolicy {
+        <<pure functions>>
+        +stepMeanRevert(current, target, maxStep, strength, random) number
+        +derivePrecipitation(cloud, temp, seasonal) object
+        +rollPhenomenonId(region, season, conditions, random) string
+        +synthesizeWeather(region, phenomenon, values) object
+        +stepSnowAccumulation(current, conditions, hours) number
     }
 
     class FoodModule {
-        -foodUnits number
-        -consumptionPerGameDay number
-        -forageDifficulty number
-        +addFood(amount) void
-        +setConsumptionRate(n) void
+        <<owns party.*>>
     }
 
     class EncounterModule {
-        -threatLevel string
-        -activeEncounters object[]
-        -nextRollAtGameTime number
-        +addEncounter(data) void
-        +resolveEncounter(id) void
-        +activateEncounter(id) void
-        +setThreatLevel(level) void
+        <<owns battle.encounter.*>>
     }
 
     class EncounterTypeDefinition {
@@ -150,48 +367,28 @@ classDiagram
     }
 
     class CharacterModule {
-        -list object[]
-        +addCharacter(name) void
-        +removeCharacter(id) void
-        +updateCharacterSheet(id, sheet) void
+        <<registers the 'character' document kind>>
+        +list object[]
+        +addCharacter(name, ctx) void
+        +removeCharacter(id, ctx) void
+        +updateCharacterSheet(id, sheet, ctx) void
     }
 
     class BattleModule {
-        -combatants object[]
-        -secondActionByCharacterId object
-        -active boolean
-        -round number
-        -currentTurnId string
-        -showPlayerControls boolean
-        +setCharacterPresent(id, present) void
-        +startBattle() void
-        +stopBattle() void
-        +advanceTurn() void
-        +rerollInitiative(id) void
+        <<owns battle.*>>
     }
 
     class TreasureModule {
-        -text string
-        -items string[]
-        -visible boolean
-        -shareOnBattleEnd boolean
-        +setItems(text) void
-        +showTreasure() void
-        +clearTreasure() void
-        +setShareOnBattleEnd(bool) void
+        <<owns battle.treasure.*>>
     }
 
     class SoundModule {
-        -ambientTrackId string
-        -oneShotQueue string[]
-        +setAmbient(trackId) void
-        +queueOneShot(soundId) void
+        <<owns presentation.sound.*>>
+        <<pushes one-shots to the Outbox>>
     }
 
     class GraphicsThemeModule {
-        -activeThemeId string
-        -followRegion boolean
-        +setTheme(id) void
+        <<owns presentation.theme.*>>
     }
 
     class WebSocketHub {
@@ -201,11 +398,17 @@ classDiagram
         +onConnection(ws) void
     }
 
+    GameEngine *-- Outbox
+    GameEngine *-- DocumentStore
+    GameEngine *-- WorldState
+    GameEngine *-- Scheduler
+    GameEngine *-- Random
     GameEngine "1" *-- "many" GameModule : modules
     GameEngine --> EventBus : uses
     GameEngine ..> EngineContext : builds per tick and message
     WebSocketHub --> GameEngine : drives
 
+    WeatherModule ..> WeatherPolicy : all domain rules live here
     GameModule <|.. ClockModule
     GameModule <|.. SeasonModule
     GameModule <|.. MoonModule
@@ -219,16 +422,26 @@ classDiagram
     GameModule <|.. SoundModule
     GameModule <|.. GraphicsThemeModule
 
-    RegionModule --> RegionDefinition : loads plain data from regions.js
+    class CharacterDocument {
+        <<document>>
+        +id string
+        +name string
+        +sheet object
+    }
 
-    WeatherModule ..> RegionModule : reads weather profile and wind profile
-    EncounterModule ..> RegionModule : reads wildlife table
+    DocumentStore --> RegionDocument : holds
+    DocumentStore --> CharacterDocument : holds
+    RegionModule ..> DocumentStore : registers 'region', reads and writes
+    CharacterModule ..> DocumentStore : registers 'character', reads and writes
+
+    WeatherModule ..> DocumentStore : reads the region document by id
+    EncounterModule ..> DocumentStore : reads the region's wildlife table
     EncounterModule --> EncounterTypeDefinition : loads plain data from encounterTypes.js
-    FoodModule ..> RegionModule : reads food scarcity
-    GraphicsThemeModule ..> RegionModule : reads themeId
+    FoodModule ..> DocumentStore : reads the region's food profile
+    GraphicsThemeModule ..> DocumentStore : reads the region's themeId
 
-    SeasonModule ..> ClockModule : reads gameTime via ctx
-    MoonModule ..> ClockModule : reads gameTime via ctx (own cycle, no reference to daylightWindow)
+    SeasonModule ..> ClockModule : reads environment.time.gameTime
+    MoonModule ..> ClockModule : reads environment.time.gameTime (own cycle, no reference to daylightWindow)
     WeatherModule ..> SeasonModule : biases the roll on season-changed
     FoodModule ..> SeasonModule : scales foraging on season-changed
     FoodModule ..> ClockModule : listens for clock-dayChanged
@@ -238,56 +451,186 @@ classDiagram
     SoundModule ..> EncounterModule : reacts to encounter-added
     GraphicsThemeModule ..> SeasonModule : reacts to season-changed
     TreasureModule ..> BattleModule : reacts to battle-stopped
-    BattleModule ..> CharacterModule : reads name + sheet via ctx, reacts to character-added/-removed
+    BattleModule ..> DocumentStore : reads a character's name and sheet
+    BattleModule ..> CharacterModule : reacts to character-added/-removed
 ```
 
 (Same diagram as the standalone `architecture-class-diagram.mermaid` file, kept here so the explanation and the picture stay together.)
 
+Every dependency arrow between the migrated modules is also derivable at
+runtime from the `own()`/`reads()` declarations — `engine.dependencyGraph()`
+prints it. Where this picture and that output disagree, the output is
+right.
+
 ## Region absorbs climate
 
-The biggest change from the first pass is that "climate" stops being a top-level concept and becomes one field on a bigger one. A **Region** is the answer to "where are the players standing," and everything place-dependent hangs off it: the seasonal temperature ranges, the rainfall likelihood and the weighted weather table (which is what `climates.js` already is today), the wildlife and monster tables the encounter roll draws from, how scarce food and forage are, and a reference to the visual theme the display should skin itself with.
+"Climate" is not a top-level concept; it is one field on a bigger one. A **Region** is the answer to "where are the players standing," and everything place-dependent hangs off it: the seasonal temperature, cloud, wind and lightning profiles, the precipitation thresholds, the phenomena lists, the cadence, the wildlife and monster tables the encounter roll draws from, how scarce food and forage are, and a reference to the visual theme the display should skin itself with.
 
-`RegionModule` owns only which region is currently selected and the accessors for reading it. It deliberately holds no simulation of its own — it is a lookup surface that `WeatherModule`, `EncounterModule`, `FoodModule` and `GraphicsThemeModule` read through `ctx.getModule('region')`. That keeps the dependency arrows one-directional: four modules read the region, the region reads nobody. Swapping regions is one `region:changed` event and each module re-reads what it cares about.
+`modules/region` owns which region is currently selected — `environment.region.regionId`, a declared world-state path — and registers the `region` document kind. It deliberately runs no simulation of its own. Four modules (`weather`, `encounter`, `food`, `theme`) depend on it, and every one of them does the same two-step: read the selection by declared path, then read the record out of `ctx.documents`. None of them touches this module. The dependency arrows stay one-directional — four modules read the region, the region reads nobody — and swapping regions is one `region-changed` event each of them re-reads from.
 
-The region definitions themselves live in `state/regions.js`, replacing `state/climates.js` and keeping the identical promise: plain data, add an entry, no code changes. The `weatherStates` array inside a region keeps exactly the shape `climates.js` uses now (`id`, `label`, `icon`, `weight`), so the weather roll and the display's icon lookup keep working unchanged during the move. `regions-and-weather.md` has the full object shape and four starter regions.
+The shipped region definitions live in `content/regions/*.json` — one file per region, plain data, add a file and it appears — with `modules/region/schema.js`'s `normalizeRegionRecord()` filling in anything a hand-written or GM-authored record leaves out, on every load. `regions-and-weather.md` has the full object shape and the starter regions.
 
-## What the existing code becomes
+## Where the pieces actually live
 
-The clock half of today's `gameState.js` (`gameTime`, `running`, `speedMultiplier`, `jumpMs`, `setGameTime`, `setSpeed`, `setRunning`, the `tick()` real-time-to-game-time math) becomes `ClockModule`, basically unchanged. `ClockModule` also caches the calendar date (`year`, `monthIndex`, `day`) as its own state, refreshed only when a UTC day boundary is actually crossed rather than derived from `gameTime` by whoever needs it — both `serialize()` and the `clock-dayChanged` payload carry it, so the server and both clients agree on "what day it is" from one source that changes exactly once per crossing instead of three independent `new Date(gameTime)` calls on three different schedules (a per-frame interpolated one on the tablet display among them) that could disagree at the margins. The weather half (`currentWeather`, `manualWeatherLock`, `setWeather`, `releaseWeatherLock`, the weighted-pick and scheduling logic) becomes `WeatherModule`. The one piece that does not simply move is `climateId` and `setClimate`: those become `regionId` and `setRegion` on the new `RegionModule`, because picking a place now decides more than the weather. `state/climates.js` grows into `state/regions.js` and keeps doing exactly what it does today — a plain data file the module reads from, with no code changes needed to add a place. That data-file pattern is worth reusing for the new modules too, rather than hardcoding tables inside the module classes.
+`state/gameState.js` is long gone. What was in it:
 
-Season, which today only exists client-side inside `public/shared/format.js` (derived from the month index, used purely for display text), moves into a real `SeasonModule` on the server. That's the one change worth calling out specifically, since you mentioned seasons as their own thing: once it's a server-side module, food consumption can scale with season, encounter frequency can shift in winter, and the display can reskin itself, all by listening for the same `season:changed` event instead of each recomputing season independently.
+- The clock (`gameTime`, `running`, `speedMultiplier`, the
+  real-time-to-game-time math) is `modules/time`, which owns
+  `environment.time.*`. It also publishes the calendar date
+  (`year`/`monthIndex`/`day`), refreshed only when a UTC day boundary is
+  actually crossed rather than re-derived from `gameTime` by whoever needs
+  it — so the server and both clients agree on "what day it is" from one
+  value that changes exactly once per crossing, instead of three
+  independent `new Date(gameTime)` calls on three different schedules (a
+  per-frame interpolated one on the tablet among them) that could disagree
+  at the margins.
+- The weather is `modules/weather`, rebuilt as independent mean-reverting
+  axes rather than a weighted roll over discrete states. Its rules are pure
+  functions in `modules/weather/policy.js`; the module itself is scheduling
+  and world-state plumbing.
+- `climateId`/`setClimate` became `regionId`/`setRegion` on
+  `modules/region`, because picking a place now decides more than the
+  weather: what was `state/climates.js` became `content/regions/*.json`, carrying the
+  weather table, the wildlife list, the food profile and a theme id.
 
-`server.js`'s switch statement collapses to one line, `engine.handleMessage(msg)`, and the individual `case` bodies move into each module's own `handleMessage`.
+Season used to exist only client-side in `public/shared/format.js`, derived
+from the month index for display text. It is `modules/season` now, which is
+what lets food consumption scale with season, encounter frequency shift in
+winter, and the display reskin itself, all off one `season-changed` event
+rather than three independent recomputations.
+
+`state/` holds one data file today, `encounterTypes.js`; the regions became
+documents under `content/regions/` and their normalizer moved into
+`modules/region/schema.js`. The data-file pattern is still right for tables
+nobody authors — give a module a sibling data file rather than hardcoding
+tables inside the class. Anything a *person* writes should be a document
+instead.
 
 ## Message and state shape
 
-Two conventions make the "just register a module" promise actually hold:
+Two conventions make the "just register a module" promise actually hold.
 
-Message types get namespaced as `moduleId.action` — `region.setRegion`, `weather.setWeather`, `food.addFood`, `encounter.resolve` — instead of the current flat `setClimate`, `setWeather`. `GameEngine.handleMessage` splits on the first `.`, looks up the module by id, and calls `handleMessage(action, payload, ctx)`.
+Message types are namespaced as `moduleId.action` — `region.setRegion`,
+`weather.setWind`, `food.addFood`, `encounter.resolve`.
+`GameEngine.handleMessage` splits on the first `.`, looks up the module by
+id, and calls `handleMessage(action, payload, ctx)`. This is unchanged by
+the world-state migration: messages are still addressed to a module, because
+a message is a request to *decide* something, and deciding is what a module
+is for.
 
-`serialize()` output gets nested by module id instead of flat: `{ time: {...}, region: {...}, weather: {...}, food: {...}, encounters: {...}, sound: {...}, theme: {...} }`. This is a real breaking change to the wire format — `gm.js` and `display.js` currently read `state.currentWeather` directly and would need to read `state.weather.currentWeather` instead. Worth doing once during the refactor, not worth hiding.
+The broadcast is `{ type: 'state', data, serverNow }`, where `data` is
+`GameEngine.serialize()`:
+
+```js
+{
+  world: {
+    engine:       { randomState },
+    schedule:     { weather: { cycle }, encounter: { roll } },
+    environment:  { time: {...}, season: {...}, moon: {...},
+                    region: { regionId, regionName }, weather: {...} },
+    party:        { foodUnits, consumptionPerGameDay, daysRemaining, lastForageYield },
+    battle:       { combatants, conditions, active, round, currentTurnId, ...,
+                    encounter: {...}, treasure: {...} },
+    presentation: { sound: {...}, theme: {...} }
+  },
+  documents: {
+    region:    { index: [{ id, name, builtIn }], records: { <id>: {...} } },
+    character: { index: [...],                   records: { <id>: {...} } }
+  },
+  outbox: { presentation: { sound: { oneShots: ['thunderclap'] } } }
+}
+```
+
+Three stores, and no module slices at all — the module id appears in a
+message type and nowhere else on the wire.
+
+- **`world`** is live simulation state, namespaced by domain, and it is what
+  gets saved.
+- **`documents`** is authored content, by kind and id. Never saved to
+  `save-state.json`; every document is its own file.
+- **`outbox`** is one-shot notifications waiting to be delivered. Present in
+  exactly one broadcast and then gone. Never saved.
+
+The active region is the case that shows the first two working together: the
+*selection* is `world.environment.region.regionId`, and the record it names
+is `documents.region.records[thatId]`. One is a live value that changes on a
+click; the other is a thing somebody wrote.
+
+Every document goes on the wire every second, as the region catalog already
+did. At ~26KB that is fine; the index is sent alongside the records, so
+switching to index-plus-fetch later is a change to two clients and one store
+method, not a redesign.
 
 ## Persisting state across restarts
 
-`GameEngine.serialize()` already produces one JSON-shaped snapshot keyed by module id — the same object broadcast to clients over the WebSocket. `engine/persistence.js` writes that exact snapshot to a local JSON file (`save-state.json`, gitignored — machine-specific runtime data, not source) on a 30-second interval and on `SIGINT`/`SIGTERM` (a graceful `Ctrl+C` stop), and reads it back at startup.
+`engine/persistence.js` writes `GameEngine.persistable()` — the object above
+**minus `documents`** — to `save-state.json` (gitignored: machine-specific
+runtime data, not source) on a 30-second interval and on `SIGINT`/`SIGTERM`,
+and reads it back at startup.
 
-Loading back in is `GameEngine#loadSnapshot(snapshot)`, called once in `server.js` before any module is registered, followed by the normal sequence of `engine.registerModule(...)` calls. Inside `registerModule`, restore happens immediately after that module's own `init(ctx)` — not after every module has registered — because a later module's `init()` needs to see the *restored* value of an earlier one, not its fresh constructor default. `SeasonModule` reading `ctx.gameTime` during its own `init()` is the concrete case this matters for: `ClockModule` must already be holding its restored `gameTime`, not `DEFAULT_START_GAME_TIME`, by the time that happens. This is why the existing registration order in `server.js` (time, season, moon, region, weather, food, encounter, sound, theme) already has to be a dependency order, not an arbitrary one — restore leans on the same ordering the modules' `ctx.getModule()` reads already required.
+Documents are deliberately absent from it, because the two layers have
+genuinely different lifetimes. `save-state.json` is one campaign in progress
+and is disposable: delete it and you lose a session. A document is a thing
+someone made, and no amount of playing recreates it. So they are separate
+files, and only one of the two is worth committing.
 
-A module opts in by implementing `deserialize(data)` (see the contract above); one with nothing worth persisting, or nothing that isn't already implied by another module's restored state, just omits it.
+This is measurable rather than theoretical: `save-state.json` used to be
+46KB with an hour of region authoring buried inside it, and is now 3.7KB.
+Deleting it resets the clock, the weather and the current fight, and leaves
+every character sheet and authored region untouched.
+
+`GameEngine#loadSnapshot(snapshot)` is called once in `server.js` before any
+module registers, and hands `snapshot.world` to the `WorldState`.
+
+**Restore is a side effect of declaration.** `WorldState#own` consults the
+saved snapshot, so a declared path is already holding its restored value the
+instant it is declared, and the module's own `init()` can read it. There is
+no separate restore step and no `deserialize()` anywhere.
+
+That is worth more than it sounds. The old sequence was init-then-deserialize,
+which meant `modules/weather` had to roll a whole throwaway weather cycle at
+startup and then have it overwritten a moment later. Now it simply notices it
+already has a synthesized weather and skips the roll.
+
+Documents need no restore step either: the store reads them from disk when
+the kind is registered, inside the owning module's `init()`.
+
+The registration order in `server.js` (time, season, moon, region, weather,
+then the rest) is still a dependency order, because a later module's `init()`
+reads the earlier ones' restored values.
+
+Scheduler deadlines persist too, under `world.schedule.*`, which is what
+makes restore automatic for anything scheduled and removes the per-module
+`clock-timeJumped` repair handlers. The hazard that introduces is worth
+stating plainly: a persisted deadline can be wrong in a way a freshly-rolled
+one never was — one far enough in the future simply never fires, and the
+only symptom is that something quietly stopped happening. `Scheduler`
+therefore refuses to adopt a restored deadline further ahead than that job's
+own maximum interval.
+
+`engine.verifyDeclarations()` runs last, after every registration. If any
+module declared a read of a path nobody owns, the app refuses to start and
+names both sides.
 
 ## The modules, one by one
 
-**Region.** Holds `regionId` and reads `state/regions.js`. Emits `region:changed`. Everything else place-dependent asks it rather than storing its own copy, which is what stops "add a region" from meaning "edit four files."
+**Region.** Owns the *selection* (`environment.region.regionId`, plus a derived `regionName`) and registers the `region` document kind with its own `schema.js` normalizer. That is the module that shows both halves of the design at once: which region is active changes on a GM click and is world state; what a region *is* survives the campaign and is a file. It runs no simulation. Emits `region-changed`, with `identityChanged: false` when the active region's own data was edited rather than the selection switched — modules/weather treats that as "resync derived values, don't touch locks."
 
-**Season.** Derives current season from `ClockModule`'s `gameTime` (the logic already exists in `format.js`, it just moves server-side). State is just `currentSeason`; on change it emits `season:changed` for anything else to react to.
+**Characters.** Registers the `character` document kind and owns no world state at all, which means the roster *is* the catalog: adding a character writes `user-content/characters/<id>.json` and removing one deletes it. Emits `character-added`/`character-removed` for BattleModule to react to. `characters.md` has the sheet shape and the reasoning behind computing modifiers rather than storing them.
 
-**Moon.** Derives `phase` (0 = new, 0.5 = full, back to 1 = new, over a fixed ~29.5-game-day cycle) and its own rise/set `window` purely from `ClockModule`'s `gameTime` — deliberately not from `SeasonModule`'s `daylightWindow`, since the whole point is a body that doesn't share the sun's schedule and can be up during the day. `window` is always exactly a 12-hour span whose start hour is anchored to `phase` itself (new moon rises with the sun, full moon rises at sunset), so where in the day the moon is up drifts across all 24 hours over one cycle, same mechanism as real moonrise creeping later each day. Like `SeasonModule`, it's purely derived from another module's restored state and needs no `deserialize` of its own. `public/shared/format.js`'s `describeGameTime` reads `window` to compute a continuous `isMoonUp`/`moonProgress` per frame, the same way it already does `isDaytime`/`dayProgress` from `daylightWindow`, and `CelestialUI` positions the moon along its own arc from that.
+**Season.** Owns `environment.season.*` — `season`, `daylightWindow`, and a discrete `isDaytime` flag. Pure policy: holds nothing at all, and recomputes from `environment.time.gameTime` on every clock movement. Emits `season-changed` and `clock-dayNightChanged`, both edge-triggered off the value already in world state.
 
-**Weather.** Keeps the weighted roll and the scheduled next change, but reads its table off the region instead of off a climate id, and gains the extra axes — temperature, wind, cloud cover — plus `snowAccumulation`, a slowly-rising and slowly-melting number the display uses to decide how deep the snow pile at the bottom of the screen looks. Accumulation lives here rather than in the display because it is world state, not rendering state: it has to survive a tablet reload and be identical on every connected display. `regions-and-weather.md` lays out the options for how the axes should combine, since that isn't decided yet.
+**Moon.** Derives `phase` (0 = new, 0.5 = full, back to 1 = new, over a fixed ~29.5-game-day cycle) and its own rise/set `window` purely from `ClockModule`'s `gameTime` — deliberately not from `SeasonModule`'s `daylightWindow`, since the whole point is a body that doesn't share the sun's schedule and can be up during the day. `window` is always exactly a 12-hour span whose start hour is anchored to `phase` itself (new moon rises with the sun, full moon rises at sunset), so where in the day the moon is up drifts across all 24 hours over one cycle, same mechanism as real moonrise creeping later each day. Like `modules/season` it is pure policy, holding nothing and recomputing from `environment.time.gameTime`; it owns `environment.moon.*`. `public/shared/format.js`'s `describeGameTime` reads `window` to compute a continuous `isMoonUp`/`moonProgress` per frame, the same way it already does `isDaytime`/`dayProgress` from `daylightWindow`, and `CelestialUI` positions the moon along its own arc from that.
+
+**Weather.** Owns `environment.weather.*` and holds only its interpolation ramps. Four independent mean-reverting axes — temperature, cloud cover, wind, lightning — read their targets off the region document; precipitation is derived from cloud cover and temperature rather than walked; the display name is synthesized from all of it rather than rolled. `snowAccumulation` lives here rather than in the display because it is world state, not rendering state: it has to survive a tablet reload and be identical on every connected display.
+
+Its cadence is one `ctx.schedule.in()` registration, so the deadline is in world state and both restore and time-jump repair are the engine's problem rather than this module's.
+
+Note the two values per axis: `environment.weather.temperatureC` is the eased projection every client renders, and `environment.weather.truth.temperatureC` is where the simulation actually is. `modules/weather/paths.js` explains why. `regions-and-weather.md` has the axis design.
 
 **Food.** Holds `foodUnits` and `consumptionPerGameDay`. `tick()` listens for a `clock:dayChanged` event (new — `ClockModule` would need to emit this when `gameTime` crosses a day boundary) and decrements `foodUnits` accordingly. How easy it is to top that back up by foraging comes from the region's food profile and the current season, so berries in a northern winter are near-impossible and a Mediterranean autumn is generous. Messages: `addFood`, `setConsumptionRate`.
 
-**Encounters.** Holds `threatLevel`, a list of `activeEncounters`, and `nextRollAtGameTime` — the same "schedule a future roll against gameTime" pattern `WeatherModule` already uses for weather changes. Note that it is the same *pattern*, not the same code: `encounterModule.js:84-92` and `weatherModule.js:377-388` are independent implementations of identical logic, and each separately repairs its own deadline on `clock-timeJumped` and on restore. That duplication is known and deliberate for now — see the "engine is too thin" hypothesis in `todos/open/2026-09-05-architecture-review-for-lower-coupling.json`, which weighs lifting it into an engine primitive. A roll picks a random entry from `state/encounterTypes.js`'s thirty types: the one `'combat'` type still rolls a creature off the region's `wildlife` list (so what shows up in a coastal region differs from what shows up in the north without any code knowing about either), while the other twenty-nine `'card'` types generate a short keyword line from their own static pools instead. Messages: `addEncounter`, `resolveEncounter`, `activateEncounter`, `setThreatLevel`. `encounters.md` has the full type table, the activation branching, and the replace-on-next-roll lifecycle.
+**Encounters.** Owns `battle.encounter.*` — the threat level and the live list. Its roll cadence is one `ctx.schedule` registration, so the deadline lives at `schedule.encounter.roll` and both restore and time-jump repair are the engine's problem. This and `modules/weather` used to be two independent implementations of the same scheduling logic, each separately repairing its deadline on `clock-timeJumped` and on restore, and disagreeing about whether the deadline was worth persisting at all. Both copies are gone. A roll picks a random entry from `state/encounterTypes.js`'s thirty types: the one `'combat'` type still rolls a creature off the region's `wildlife` list (so what shows up in a coastal region differs from what shows up in the north without any code knowing about either), while the other twenty-nine `'card'` types generate a short keyword line from their own static pools instead. Messages: `addEncounter`, `resolveEncounter`, `activateEncounter`, `setThreatLevel`. `encounters.md` has the full type table, the activation branching, and the replace-on-next-roll lifecycle.
 
 **Characters.** Holds `list`, the party roster — `{ id, name, sheet }` per
 character, added once via the GM panel's Characters tile. `sheet` is a
@@ -301,15 +644,18 @@ present a new PC, drop a deleted one from combat) without either module
 reaching into the other's state. `characters.md` has the full shape and
 the reasoning behind each decision.
 
-**Battle.** Holds `combatants` (the current fight's present characters
-plus any monsters added for it), `secondActionByCharacterId` (see below),
-plus `active`, `round`, `currentTurnId`, and `showPlayerControls`. Reads a
-character's name and `sheet.initiativeBonus` via `ctx.getModule('characters')`
-rather than owning any character data itself — `ctx.getModule()` is
-read-only, so the one PC trait this module still needs to persist itself,
-`hasSecondAction`, lives in its own `secondActionByCharacterId` map keyed
-by characterId rather than being written back onto a character record. No
-ticking. Messages: `setCharacterPresent`, `addMonster`, `removeCombatant`,
+**Battle.** Owns `battle.*`: `combatants` (the current fight's present
+characters plus any monsters added for it), `conditions`, `active`, `round`,
+`currentTurnId`, `showPlayerControls`, and `secondActionByCharacterId`. Reads
+a character's name and `sheet.initiativeBonus` out of `ctx.documents` rather
+than owning any character data itself.
+
+`secondActionByCharacterId` used to be the clearest example in the app of a
+workaround that had hardened into state: a PC's "gets a second action" trait
+belongs to the character, but `ctx.getModule()` was read-only, so this module
+kept a private map keyed by characterId instead. It is still that map, and it
+is now simply correct — a battle-shaped fact about a character, owned by
+battle, declared in the open. Nothing is working around anything. No ticking. Messages: `setCharacterPresent`, `addMonster`, `removeCombatant`,
 `setInitiative`, `rerollInitiative`, `setSecondAction`, `startBattle`,
 `stopBattle`, `advanceTurn`, `setShowPlayerControls`. `battle-tracker.md`
 has the full shape and the reasoning behind each decision.
@@ -431,21 +777,73 @@ classDiagram
 
 Note what the display diagram does *not* contain: any arrow pointing back at the server classes. Display modules read the serialized state object and nothing else. That one rule is what makes the "tear the visual layer out and rebuild it badly, then rebuild it again" plan safe.
 
-## Adding a new module, once this is in place
+## Adding a new module
 
-1. Create `modules/foodModule.js` exporting a class that implements the five-method contract above.
-2. If it needs tunable data (ration sizes, per-species consumption, whatever), give it a sibling data file the way `regions.js` sits next to the weather and encounter logic — don't hardcode tables inside the class. If the data is place-dependent, it belongs as a field on the region instead of as its own file.
-3. Register it once, in `server.js`: `engine.registerModule(new FoodModule())`.
-4. Add the matching client pieces, `public/gm/modules/food.js` and `public/display/modules/food.js`, implementing `mount`/`renderGM`/`renderDisplay`/`destroy`, and register them in the same loop `gm.js`/`display.js` already run. Give the GM one both an `id` and a `name`; it will be hidden on every existing page until the GM adds it to one from edit mode, which is intended (see `gm-pages.md`).
-5. Nothing else changes. No other file needs to know `FoodModule` exists.
-6. Add or update the matching file in `Specification/` as part of the same change — see the root `CLAUDE.md` for when this is required.
+1. Create `modules/<name>/` with `index.js` (the class: `init`, `tick`,
+   `handleMessage`) and `paths.js` (its `own()` and `reads()`
+   declarations). Add `policy.js` if it has domain rules worth testing
+   without an engine — most modules do.
+2. Declare every path it owns in `init()`, with constraints where the field
+   has them, and every path it reads. Never call `Math.random()`; use
+   `ctx.random`. Never schedule by hand; use `ctx.schedule`.
+3. If it needs tunable data (ration sizes, per-species consumption), give it
+   a sibling data file the way `state/encounterTypes.js` sits next to the
+   encounter logic. If a *person* is meant to author it, register a document
+   kind with `ctx.documents` and give the module a `schema.js` normalizer
+   instead. If the data is place-dependent, it belongs as a field on the
+   region document rather than as anything of its own.
+4. Register it once, in `server.js`: `engine.registerModule(new FoodModule())`,
+   above the `engine.verifyDeclarations()` line.
+5. Add the matching client pieces, `public/gm/modules/<name>.js` and
+   `public/display/modules/<name>.js`, implementing
+   `mount`/`renderGM`/`renderDisplay`/`destroy`, and register them in the
+   same loop `gm.js`/`display.js` already run. Give the GM one both an `id`
+   and a `name`; it will be hidden on every existing page until the GM adds
+   it to one from edit mode, which is intended (see `gm-pages.md`).
+6. Nothing else changes. No other file needs to know it exists.
+7. Add or update the matching file in `Specification/` as part of the same
+   change — see the root `CLAUDE.md` for when this is required.
 
-Removing one is the same list backwards, and it has to stay that cheap. If deleting a module ever requires editing another module, the boundary has leaked and the fix belongs in the boundary, not in the caller.
+A new module should land in the **leaf** tier: it reads world state, listens
+for events, emits its own, and nothing reads it. If it would need to be read
+by an existing module, that is a design smell — invert it into an event the
+new module listens for instead. See `module-boundaries.md`.
 
-That test is necessary but not sufficient — it says nothing about the shells (`server.js`, `gm.js`, `display.js`, `pages.js`) or the shared stylesheets, which are exactly where the boundary leaks in practice. `module-boundaries.md` widens it to cover the whole surface a module owns, sorts the existing modules into the three tiers the dependency arrows above actually produce, and lists the leaks currently known to exist. Read it alongside this section.
+Removing one is the same list backwards, and it has to stay that cheap. If
+deleting a module ever requires editing another module, the boundary has
+leaked and the fix belongs in the boundary, not in the caller.
 
-## Scope, honestly
+That test is necessary but not sufficient — it says nothing about the shells
+(`server.js`, `gm.js`, `display.js`, `pages.js`) or the shared stylesheets,
+which are exactly where the boundary leaks in practice.
+`module-boundaries.md` widens it to cover the whole surface a module owns,
+sorts the existing modules into the three tiers the dependency arrows above
+actually produce, and lists the leaks currently known to exist. Read it
+alongside this section.
 
-This is a real refactor before it's a feature: it touches `gameState.js`, `server.js`, the role `climates.js` plays, and both front-end scripts, and it changes the WebSocket wire format. It's worth doing once, up front, rather than after three or four features have already been bolted onto the current monolith by hand. A reasonable first step is doing the refactor with zero new features — split the existing clock/weather code into `ClockModule` and `WeatherModule` behind this engine, confirm the app behaves identically — then add `RegionModule` as the first genuinely new module, since climate is already half of it and the weather table just moves house.
+## Where this is in the migration
 
-The rest of the `Specification/` folder picks up from here with the concrete data shapes, the rendering approaches, and the handful of questions that still need your answer before parts of it can be built. Start with `README.md`.
+Both migrations are done. The engine/module split landed long ago; moving
+state out of the modules and into the engine finished on 6 September 2026.
+All twelve modules hold nothing, there is no `serialize()` anywhere in
+`modules/`, and `ctx.getModule()` no longer exists.
+
+`engine-and-modules.md` is the design and, in its `## Validation` section,
+the measured record of what it actually cost — including the parts that came
+out worse than predicted. Read it when you want to know *why* something is
+shaped this way; read this file for what the shape is.
+
+Three things it leaves open, none of them blocking:
+
+- The display shell still reads three module ids by name, which is what
+  creates the core tier. The world-state migration renamed those paths and
+  changed nothing else about the coupling. See `module-boundaries.md`.
+- Per-module CSS is still two shared stylesheets.
+- The design's own final test — "delete one module, and add one module, and
+  have both be trivial" — has not been run. Nothing else substitutes for it,
+  and it is the only remaining evidence worth gathering.
+
+The rest of the `Specification/` folder picks up from here with the concrete
+data shapes, the rendering approaches, and the handful of questions that
+still need answering before parts of it can be built. Start with
+`README.md`.

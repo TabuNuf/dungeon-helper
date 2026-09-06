@@ -1,18 +1,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
-const { ClockModule } = require('../modules/clockModule');
-const { SeasonModule } = require('../modules/seasonModule');
-const { RegionModule } = require('../modules/regionModule');
-const { WeatherModule } = require('../modules/weatherModule');
-const { regions } = require('../state/regions');
-const { normalizeRegionRecord, DEFAULT_REGION_SHAPE } = require('../state/regionDefaults');
+const { ClockModule } = require('../modules/time');
+const { SeasonModule } = require('../modules/season');
+const { RegionModule } = require('../modules/region');
+const { WeatherModule } = require('../modules/weather');
+const { regions } = require('../content/regions');
+const { normalizeRegionRecord, DEFAULT_REGION_SHAPE } = require('../modules/region/schema');
+const { tempDocumentDirs } = require('./helpers/documents');
 
+// Every engine here gets its own throwaway user-content directory, so a
+// test that authors a region writes to the OS temp dir rather than into the
+// repo. The shipped documents under content/ are read normally.
 function buildEngine(snapshot) {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ documentDirs: tempDocumentDirs() });
   if (snapshot) engine.loadSnapshot(snapshot);
   engine.registerModule(new RegionModule());
   return engine;
+}
+
+function doc(engine, id) {
+  return engine.documents.get('region', id);
 }
 
 test('saveRegion creates a from-scratch override and fires region-changed with identityChanged:false only when it is the active region', () => {
@@ -22,24 +30,64 @@ test('saveRegion creates a from-scratch override and fires region-changed with i
 
   // Not the active region -- no event.
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
-  const region = engine.getModule('region');
-  assert.ok(region.regionOverrides['frozen-wastes']);
-  assert.equal(region.regionOverrides['frozen-wastes'].name, 'The Frozen Wastes');
+  assert.ok(doc(engine, 'frozen-wastes'));
+  assert.equal(doc(engine, 'frozen-wastes').name, 'The Frozen Wastes');
   assert.equal(events.length, 0);
 
   // The active region -- fires with identityChanged:false.
   events = [];
-  engine.handleMessage({ type: 'region.saveRegion', regionId: region.regionId, region: { name: 'Retuned' } });
+  engine.handleMessage({ type: 'region.saveRegion', regionId: engine.world.get('environment.region.regionId'), region: { name: 'Retuned' } });
   assert.equal(events.length, 1);
-  assert.deepEqual(events[0], { regionId: region.regionId, identityChanged: false });
+  assert.deepEqual(events[0], { regionId: engine.world.get('environment.region.regionId'), identityChanged: false });
 });
 
-test('saveRegion overwrites an existing override in place', () => {
+test('saveRegion overwrites an existing document in place', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'First' } });
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'Second' } });
-  const region = engine.getModule('region');
-  assert.equal(region.regionOverrides['frozen-wastes'].name, 'Second');
+  assert.equal(doc(engine, 'frozen-wastes').name, 'Second');
+});
+
+test('a saved region is one JSON file on disk, immediately -- not something the save interval catches up on', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const dirs = tempDocumentDirs();
+  const engine = new GameEngine({ documentDirs: dirs });
+  engine.registerModule(new RegionModule());
+
+  engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
+
+  const file = path.join(dirs.userContentDir, 'regions', 'frozen-wastes.json');
+  const written = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(written.name, 'The Frozen Wastes');
+  assert.equal(written.id, 'frozen-wastes', 'the id is in the file, so the document stands alone');
+  assert.ok(Number.isFinite(written.temperature.seasonal.Winter.min), 'and it is normalized, not the raw payload');
+});
+
+test('an authored region is loaded back from disk by a fresh engine, with no save-state involved', () => {
+  const dirs = tempDocumentDirs();
+  const first = new GameEngine({ documentDirs: dirs });
+  first.registerModule(new RegionModule());
+  first.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
+
+  // No loadSnapshot: documents are their own files and do not travel in the
+  // save. This is the whole point of splitting them out.
+  const second = new GameEngine({ documentDirs: dirs });
+  second.registerModule(new RegionModule());
+
+  assert.equal(second.documents.get('region', 'frozen-wastes').name, 'The Frozen Wastes');
+});
+
+test('an edited built-in shadows the shipped one, and deleting the edit reveals it again', () => {
+  const engine = buildEngine();
+  const shipped = regions['coastal'].name;
+
+  engine.handleMessage({ type: 'region.saveRegion', regionId: 'coastal', region: { name: 'Edited Coast' } });
+  assert.equal(doc(engine, 'coastal').name, 'Edited Coast');
+  assert.equal(engine.documents.list('region').find((r) => r.id === 'coastal').builtIn, true);
+
+  engine.handleMessage({ type: 'region.deleteRegion', regionId: 'coastal' });
+  assert.equal(doc(engine, 'coastal').name, shipped);
 });
 
 test('normalizeRegionRecord fills a structurally-complete record from a badly partial payload', () => {
@@ -131,7 +179,7 @@ test('normalizeRegionRecord keeps each season\'s phenomenon list fully independe
 });
 
 test('a weather cycle against a malformed saved region does not throw or produce NaN', () => {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ documentDirs: tempDocumentDirs() });
   engine.registerModule(new ClockModule());
   engine.registerModule(new SeasonModule());
   engine.registerModule(new RegionModule());
@@ -143,84 +191,82 @@ test('a weather cycle against a malformed saved region does not throw or produce
     region: { temperature: { seasonal: { Winter: { maxStepC: 'oops' } } }, wind: {}, cloud: {} }
   });
 
-  const weather = engine.getModule('weather');
   assert.doesNotThrow(() => {
-    weather.weatherChangesAtGameTime = engine.getModule('time').gameTime - 1;
-    engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+    engine.world.set('engine', 'schedule.weather.cycle', engine.gameTime - 1);
+    engine.tick();
   });
-  const serialized = weather.serialize();
-  assert.ok(Number.isFinite(serialized.temperatureC));
-  assert.ok(Number.isFinite(serialized.cloudCover));
+  assert.ok(Number.isFinite(engine.world.get('environment.weather.temperatureC')));
+  assert.ok(Number.isFinite(engine.world.get('environment.weather.cloudCover')));
 });
 
 test('deleteRegion reverts a built-in id to its shipped default in place', () => {
   const engine = buildEngine();
-  const region = engine.getModule('region');
   const originalName = regions['coastal'].name;
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'coastal', region: { name: 'Edited Coast' } });
-  assert.equal(region._regionRecord('coastal').name, 'Edited Coast');
+  assert.equal(doc(engine, 'coastal').name, 'Edited Coast');
 
   engine.handleMessage({ type: 'region.deleteRegion', regionId: 'coastal' });
-  assert.equal(region._regionRecord('coastal').name, originalName);
-  assert.equal(region.regionOverrides['coastal'], undefined);
+  assert.equal(doc(engine, 'coastal').name, originalName);
 });
 
 test('deleteRegion fully removes a from-scratch custom id', () => {
   const engine = buildEngine();
-  const region = engine.getModule('region');
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
-  assert.ok(region._allRegionIds().includes('frozen-wastes'));
+  const ids = () => engine.documents.list('region').map((r) => r.id);
+  assert.ok(ids().includes('frozen-wastes'));
 
   engine.handleMessage({ type: 'region.deleteRegion', regionId: 'frozen-wastes' });
-  assert.ok(!region._allRegionIds().includes('frozen-wastes'));
+  assert.ok(!ids().includes('frozen-wastes'));
 });
 
 test('deleting a regionId that was never overridden is a harmless no-op', () => {
   const engine = buildEngine();
-  const region = engine.getModule('region');
   assert.doesNotThrow(() => engine.handleMessage({ type: 'region.deleteRegion', regionId: 'coastal' }));
-  assert.equal(region.regionId, 'temperate-inland');
+  assert.equal(engine.world.get('environment.region.regionId'), 'temperate-inland');
 });
 
 test('deleting the active custom region falls back to DEFAULT_REGION_ID, resolving through any override on it', () => {
   const engine = buildEngine();
-  const region = engine.getModule('region');
 
   // Customize the default region itself before switching away to a custom one.
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'temperate-inland', region: { name: 'My Homeland' } });
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
   engine.handleMessage({ type: 'region.setRegion', regionId: 'frozen-wastes' });
-  assert.equal(region.regionId, 'frozen-wastes');
+  assert.equal(engine.world.get('environment.region.regionId'), 'frozen-wastes');
 
   engine.handleMessage({ type: 'region.deleteRegion', regionId: 'frozen-wastes' });
-  assert.equal(region.regionId, 'temperate-inland');
+  assert.equal(engine.world.get('environment.region.regionId'), 'temperate-inland');
   // The fallback resolves through the override-aware accessor -- the GM's
   // customized default region, not the raw static file.
-  assert.equal(region.region().name, 'My Homeland');
+  assert.equal(doc(engine, engine.world.get('environment.region.regionId')).name, 'My Homeland');
 });
 
-test('serialize/deserialize round-trip regionOverrides through a fresh engine', () => {
-  const original = buildEngine();
+test('authored regions survive a restart without appearing in the save at all', () => {
+  const dirs = tempDocumentDirs();
+  const original = new GameEngine({ documentDirs: dirs });
+  original.registerModule(new RegionModule());
   original.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
   original.handleMessage({ type: 'region.saveRegion', regionId: 'coastal', region: { name: 'Edited Coast' } });
 
-  const snapshot = original.serialize();
-  const restored = buildEngine(snapshot);
-  const region = restored.getModule('region');
+  const saved = original.persistable();
+  assert.equal('documents' in saved, false, 'documents are files, not save-state');
+  assert.equal('region' in saved, false, 'and the region module has no slice left to save');
 
-  assert.equal(region.regionOverrides['frozen-wastes'].name, 'The Frozen Wastes');
-  assert.equal(region._regionRecord('coastal').name, 'Edited Coast');
+  const restored = new GameEngine({ documentDirs: dirs });
+  restored.loadSnapshot(saved);
+  restored.registerModule(new RegionModule());
+
+  assert.equal(restored.documents.get('region', 'frozen-wastes').name, 'The Frozen Wastes');
+  assert.equal(restored.documents.get('region', 'coastal').name, 'Edited Coast');
 });
 
-test('serialize() exposes catalog and builtIn flags for every region', () => {
+test('the broadcast carries every region document plus an index with builtIn flags', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'region.saveRegion', regionId: 'frozen-wastes', region: { name: 'The Frozen Wastes' } });
 
-  const serialized = engine.getModule('region').serialize();
-  assert.ok(serialized.catalog['coastal']);
-  assert.ok(serialized.catalog['frozen-wastes']);
-  const coastalMeta = serialized.availableRegions.find((r) => r.id === 'coastal');
-  const customMeta = serialized.availableRegions.find((r) => r.id === 'frozen-wastes');
-  assert.equal(coastalMeta.builtIn, true);
-  assert.equal(customMeta.builtIn, false);
+  const { records, index } = engine.serialize().documents.region;
+  assert.ok(records['coastal']);
+  assert.ok(records['frozen-wastes']);
+  assert.equal(index.find((r) => r.id === 'coastal').builtIn, true);
+  assert.equal(index.find((r) => r.id === 'frozen-wastes').builtIn, false);
 });

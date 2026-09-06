@@ -67,7 +67,7 @@
 
     renderGM(state, send) {
       this.send = send;
-      const treasure = state.treasure;
+      const treasure = state.world.battle.treasure;
 
       if (!this.itemsFocused) this.itemsInput.value = treasure.text;
       if (document.activeElement !== this.shareCheckbox) {

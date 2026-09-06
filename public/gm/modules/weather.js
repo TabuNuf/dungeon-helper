@@ -271,11 +271,15 @@ const WEATHER_PRESETS = [
     renderGM(state, send) {
       this.send = send;
 
-      this.currentWeatherLabel.textContent = state.weather.currentWeather.label;
-      this.forecastBadge.classList.toggle('hidden', !state.weather.forecastPending);
+      const weather = state.world.environment.weather;
 
-      const region = state.region && state.region.catalog[state.region.regionId];
-      const currentWeatherId = state.weather.currentWeather.id;
+      this.currentWeatherLabel.textContent = weather.currentWeather.label;
+      this.forecastBadge.classList.toggle('hidden', !weather.forecastPending);
+
+      // The selection is world state; the record it points at is a
+      // document. Two stores, one lookup.
+      const region = state.documents.region.records[state.world.environment.region.regionId];
+      const currentWeatherId = weather.currentWeather.id;
       WEATHER_PRESETS.forEach((preset) => {
         const btn = this.presetButtons[preset.id];
         const label = (region && region.labels && region.labels[preset.id]) || preset.id;
@@ -286,41 +290,41 @@ const WEATHER_PRESETS = [
       // Don't clobber inputs while the GM is mid-edit: only overwrite a
       // number box when it isn't currently focused.
       if (document.activeElement !== this.tempInput) {
-        this.tempInput.value = Math.round(state.weather.temperatureC);
+        this.tempInput.value = Math.round(weather.temperatureC);
       }
-      this.tempLockBadge.classList.toggle('hidden', !state.weather.manualTemperatureLock);
-      this.tempAutoBtn.classList.toggle('hidden', !state.weather.manualTemperatureLock);
+      this.tempLockBadge.classList.toggle('hidden', !weather.manualTemperatureLock);
+      this.tempAutoBtn.classList.toggle('hidden', !weather.manualTemperatureLock);
 
       if (document.activeElement !== this.cloudInput) {
-        this.cloudInput.value = Math.round(state.weather.cloudCover * 100);
+        this.cloudInput.value = Math.round(weather.cloudCover * 100);
       }
-      this.cloudLockBadge.classList.toggle('hidden', !state.weather.manualCloudLock);
-      this.cloudAutoBtn.classList.toggle('hidden', !state.weather.manualCloudLock);
+      this.cloudLockBadge.classList.toggle('hidden', !weather.manualCloudLock);
+      this.cloudAutoBtn.classList.toggle('hidden', !weather.manualCloudLock);
 
       if (document.activeElement !== this.windInput) {
-        this.windInput.value = Math.round(state.weather.windPct * 100);
+        this.windInput.value = Math.round(weather.windPct * 100);
       }
-      this.windBandLabel.textContent = state.weather.windLevel;
-      this.windLockBadge.classList.toggle('hidden', !state.weather.manualWindLock);
-      this.windAutoBtn.classList.toggle('hidden', !state.weather.manualWindLock);
+      this.windBandLabel.textContent = weather.windLevel;
+      this.windLockBadge.classList.toggle('hidden', !weather.manualWindLock);
+      this.windAutoBtn.classList.toggle('hidden', !weather.manualWindLock);
 
-      this.lastLightningActive = state.weather.lightningActive;
-      this.lightningToggleBtn.textContent = state.weather.lightningActive ? 'Force off' : 'Force on';
-      this.lightningToggleBtn.classList.toggle('running', state.weather.lightningActive);
-      this.lightningLockBadge.classList.toggle('hidden', !state.weather.manualLightningLock);
-      this.lightningAutoBtn.classList.toggle('hidden', !state.weather.manualLightningLock);
+      this.lastLightningActive = weather.lightningActive;
+      this.lightningToggleBtn.textContent = weather.lightningActive ? 'Force off' : 'Force on';
+      this.lightningToggleBtn.classList.toggle('running', weather.lightningActive);
+      this.lightningLockBadge.classList.toggle('hidden', !weather.manualLightningLock);
+      this.lightningAutoBtn.classList.toggle('hidden', !weather.manualLightningLock);
 
-      this.phenomenonActiveLabel.textContent = state.weather.activePhenomenonId || 'none';
-      this.phenomenonLockBtn.classList.toggle('hidden', state.weather.manualPhenomenonLock);
-      this.phenomenonLockBadge.classList.toggle('hidden', !state.weather.manualPhenomenonLock);
-      this.phenomenonAutoBtn.classList.toggle('hidden', !state.weather.manualPhenomenonLock);
+      this.phenomenonActiveLabel.textContent = weather.activePhenomenonId || 'none';
+      this.phenomenonLockBtn.classList.toggle('hidden', weather.manualPhenomenonLock);
+      this.phenomenonLockBadge.classList.toggle('hidden', !weather.manualPhenomenonLock);
+      this.phenomenonAutoBtn.classList.toggle('hidden', !weather.manualPhenomenonLock);
 
-      const { rainFraction, snowFraction, intensity } = state.weather.precipitation;
+      const { rainFraction, snowFraction, intensity } = weather.precipitation;
       this.precipLabel.textContent =
         intensity > 0
           ? `${Math.round(intensity * 100)}% intensity (${Math.round(rainFraction * 100)}% rain / ${Math.round(snowFraction * 100)}% snow)`
           : 'none';
-      this.snowDepthLabel.textContent = `${state.weather.snowAccumulation.toFixed(1)} cm`;
+      this.snowDepthLabel.textContent = `${weather.snowAccumulation.toFixed(1)} cm`;
     },
 
     destroy() {

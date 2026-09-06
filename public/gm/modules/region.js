@@ -83,18 +83,18 @@
 
     rebuildRegionSelect(state) {
       this.regionSelect.innerHTML = '';
-      state.region.availableRegions.forEach((r) => {
+      state.documents.region.index.forEach((r) => {
         const opt = document.createElement('option');
         opt.value = r.id;
         opt.textContent = r.name + (r.builtIn ? '' : ' (custom)');
         this.regionSelect.appendChild(opt);
       });
-      this.regionSelect.value = state.region.regionId;
+      this.regionSelect.value = state.world.environment.region.regionId;
     },
 
     rebuildForm(state) {
-      const regionId = state.region.regionId;
-      const entry = state.region.catalog[regionId];
+      const regionId = state.world.environment.region.regionId;
+      const entry = state.documents.region.records[regionId];
       if (!entry) return;
 
       this.formContainer.innerHTML = '';
@@ -102,7 +102,7 @@
       this.activeCatalogEntry = entry;
       this.lastLoadedRegionId = regionId;
 
-      const meta = state.region.availableRegions.find((r) => r.id === regionId);
+      const meta = state.documents.region.index.find((r) => r.id === regionId);
       this.activeBuiltIn = meta ? meta.builtIn : true;
       this.resetBtn.classList.toggle('hidden', !this.activeBuiltIn);
     },
@@ -110,15 +110,15 @@
     renderGM(state, send) {
       this.send = send;
 
-      if (state.region.regionId !== this.lastRegionId) {
-        this.lastRegionId = state.region.regionId;
+      if (state.world.environment.region.regionId !== this.lastRegionId) {
+        this.lastRegionId = state.world.environment.region.regionId;
         this.rebuildRegionSelect(state);
       }
 
       // The form is a local edit buffer, not a live mirror -- only rebuild
       // it when the region being edited changes, never on every broadcast
       // (an in-progress edit would otherwise be silently discarded).
-      if (state.region.regionId !== this.lastLoadedRegionId) {
+      if (state.world.environment.region.regionId !== this.lastLoadedRegionId) {
         this.rebuildForm(state);
       }
     },

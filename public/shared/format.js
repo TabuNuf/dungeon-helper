@@ -13,18 +13,18 @@
 
   // Season and the daylight window it implies are server state now
   // (modules/seasonModule.js) — this file only formats. daylightWindow is
-  // whatever the server last sent under state.season.daylightWindow;
+  // whatever the server last sent under state.world.environment.season.daylightWindow;
   // passing it in here instead of deriving it from the month keeps there
   // from being two implementations of the same rule that can drift.
   //
   // calendarDate ({ year, monthIndex, day }) is ClockModule's cached
-  // calendar state (state.time), not derived from ms here — it only
+  // calendar state (state.world.environment.time), not derived from ms here — it only
   // changes once, server-side, at the instant a UTC day boundary is
   // crossed. Only hours/minutes still come from ms, since those need to
   // move continuously (interpolated gameTime, sun/moon position) rather
   // than jump once a day.
   //
-  // moonWindow ({ riseHour, setHour }, state.moon.window) is optional so
+  // moonWindow ({ riseHour, setHour }, state.world.environment.moon.window) is optional so
   // callers that only care about the sun/date (e.g. ClockUI's readout)
   // can omit it. It's MoonModule's own rise/set span, unrelated to
   // daylightWindow -- see modules/moonModule.js.

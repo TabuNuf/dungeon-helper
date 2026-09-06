@@ -3,9 +3,9 @@
 // current battle's combatants (present characters plus monsters added for
 // this fight). Character data itself (name, stat sheet) lives in the
 // Characters tile (public/gm/modules/characters.js) -- this panel only
-// reads state.characters.list to build the checklist and reads a
+// reads the character documents to build the checklist and reads a
 // combatant's own copied name/id, same client-side state composition every
-// other GM panel module already does (e.g. RegionUI reads state.region).
+// other GM panel module already does (e.g. RegionUI reads state.world.environment.region).
 // The combatant list's row elements are cached by id and only rebuilt when
 // the set of ids changes (add/remove), not on every render -- initiative
 // inputs are otherwise clobbered mid-edit every second, the same problem
@@ -106,7 +106,7 @@
 
     renderGM(state, send) {
       this.send = send;
-      const battle = state.battle;
+      const battle = state.world.battle;
 
       this.startBtn.classList.toggle('hidden', battle.active);
       this.stopBtn.classList.toggle('hidden', !battle.active);
@@ -122,7 +122,7 @@
         this.turnLabel.textContent = '';
       }
 
-      this._renderPresence(state.characters, battle);
+      this._renderPresence(state.documents.character, battle);
       this._renderCombatants(battle);
       this._renderConditions(battle);
     },
@@ -176,14 +176,14 @@
     // Characters tile, not here) -- just a name and an "In battle"
     // checkbox toggling battle.setCharacterPresent.
     _renderPresence(characters, battle) {
-      const currentIds = characters.list.map((c) => c.id);
+      const currentIds = characters.index.map((c) => c.id);
       const existingIds = Array.from(this._presenceRows.keys());
       const changed = currentIds.length !== existingIds.length || currentIds.some((id, i) => id !== existingIds[i]);
 
       if (changed) {
         this.presenceListEl.innerHTML = '';
         this._presenceRows = new Map();
-        characters.list.forEach((c) => {
+        characters.index.forEach((c) => {
           const li = document.createElement('li');
           const nameSpan = document.createElement('span');
           nameSpan.className = 'name';
@@ -202,7 +202,7 @@
         });
       }
 
-      characters.list.forEach((c) => {
+      characters.index.forEach((c) => {
         const row = this._presenceRows.get(c.id);
         if (!row) return;
         row.nameSpan.textContent = c.name;

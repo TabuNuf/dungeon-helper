@@ -111,16 +111,18 @@
 
     renderGM(state, send) {
       this.send = send;
-      this.lastRunning = state.time.running;
+      const { time, season, moon } = state.world.environment;
 
-      const info = window.WT.describeGameTime(state.time.gameTime, state.season.daylightWindow, state.time);
+      this.lastRunning = time.running;
+
+      const info = window.WT.describeGameTime(time.gameTime, season.daylightWindow, time);
       this.bigTime.textContent = info.timeStr;
-      this.bigDate.textContent = `${info.dateStr} · ${state.season.season} · ${state.moon.phaseName}`;
+      this.bigDate.textContent = `${info.dateStr} · ${season.season} · ${moon.phaseName}`;
 
-      this.pauseBtn.textContent = state.time.running ? 'Pause' : 'Resume';
-      this.pauseBtn.classList.toggle('running', state.time.running);
+      this.pauseBtn.textContent = time.running ? 'Pause' : 'Resume';
+      this.pauseBtn.classList.toggle('running', time.running);
 
-      if (!this.speedInputFocused) this.speedInput.value = state.time.speedMultiplier;
+      if (!this.speedInputFocused) this.speedInput.value = time.speedMultiplier;
     },
 
     destroy() {

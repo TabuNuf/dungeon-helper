@@ -290,10 +290,30 @@ the tablet within the second. The controls you'll reach for most:</p>
 
 <h2>How state is saved</h2>
 
-<p>The server writes everything to <code>save-state.json</code> every 30
-seconds, and again when you stop it with <kbd>Ctrl+C</kbd>. Restarting picks up
-where you left off &mdash; same time, weather, party, and battle. Only an
-ungraceful crash loses anything, and at most the last 30 seconds.</p>
+<p>Two kinds of thing get saved, in two different places, because they are
+worth different amounts to you.</p>
+
+<p><strong>The session</strong> &mdash; the clock, the weather, food,
+encounters, the current fight &mdash; goes to <code>save-state.json</code>
+every 30 seconds, and again when you stop the server with <kbd>Ctrl+C</kbd>.
+Restarting picks up where you left off. Only an ungraceful crash loses
+anything, and at most the last 30 seconds. Deleting this file starts a fresh
+session from the defaults, and costs you nothing else.</p>
+
+<p><strong>Things you wrote</strong> &mdash; character sheets, and any region
+you created or edited &mdash; are saved as their own files under
+<code>user-content/</code>, one file per character and one per region, the
+moment you save them. They are plain readable JSON, so you can open one in a
+text editor, copy it to another machine, keep it in version control, or send
+a character to another GM. Deleting the session file does not touch them.</p>
+
+<p>The five regions the app ships with live in <code>content/regions/</code>.
+Editing one writes your version to <code>user-content/regions/</code> and
+leaves the original alone; deleting your edit puts the shipped one back.</p>
+
+<p><strong>To move a campaign to another computer</strong>, copy the
+<code>user-content/</code> folder. Add <code>save-state.json</code> as well
+if you want to resume mid-session rather than starting fresh.</p>
 
 <h2>Troubleshooting</h2>
 
@@ -329,6 +349,29 @@ ungraceful crash loses anything, and at most the last 30 seconds.</p>
   <tr>
     <td>Clock isn't moving</td>
     <td>Either paused, or the speed is set to 0 game minutes.</td>
+  </tr>
+  <tr>
+    <td>Clock and weather reset after an update</td>
+    <td>The save file's layout changed on 5 September 2026, and a save
+    written before that can't be read for time, season, moon or weather
+    &mdash; those start from the defaults once, then save normally again.
+    Everything else carries over. Set the date and time you were on and
+    carry on.</td>
+  </tr>
+  <tr>
+    <td>A character or region vanished after an update</td>
+    <td>On 6 September 2026 characters and regions moved out of the session
+    file and into their own files under <code>user-content/</code>. Anything
+    written before that date did not come across. Check
+    <code>user-content/characters/</code> and
+    <code>user-content/regions/</code> &mdash; if it isn't there, it will need
+    re-entering, once.</td>
+  </tr>
+  <tr>
+    <td><code>World state has undeclared paths</code> on start</td>
+    <td>The server is refusing to start because a module asked for a value
+    nothing provides &mdash; you will only see this after editing the code.
+    The message names the missing value and which module wanted it.</td>
   </tr>
   <tr>
     <td>Backlog page won't save</td>
@@ -612,15 +655,17 @@ the model.</p>
   <tr><th>Path</th><th>What it is</th></tr>
   <tr><td><code>help.html</code></td><td>This page</td></tr>
   <tr><td><code>server.js</code></td><td>Web + websocket server; registers every module</td></tr>
-  <tr><td><code>engine/</code></td><td>The module engine and the save/restore code</td></tr>
-  <tr><td><code>modules/</code></td><td>Server-side game modules &mdash; clock, season, moon, region, weather, food, encounters, characters, battle, treasure, sound, theme</td></tr>
-  <tr><td><code>state/</code></td><td>Plain data: region templates, region defaults, encounter types</td></tr>
+  <tr><td><code>engine/</code></td><td>The module engine: world state, documents, scheduling, save/restore</td></tr>
+  <tr><td><code>modules/</code></td><td>Server-side game modules, one folder each &mdash; clock, season, moon, region, weather, food, encounters, characters, battle, treasure, sound, theme</td></tr>
+  <tr><td><code>content/</code></td><td>The regions the app ships with, one JSON file each</td></tr>
+  <tr><td><code>user-content/</code></td><td>Characters and regions <em>you</em> wrote, one JSON file each</td></tr>
+  <tr><td><code>state/</code></td><td>Plain data the app never asks you to edit: encounter types</td></tr>
   <tr><td><code>public/gm/</code></td><td>GM panel, one file per tile under <code>modules/</code></td></tr>
   <tr><td><code>public/display/</code></td><td>The tablet display</td></tr>
   <tr><td><code>public/shared/</code></td><td>Helpers used by both pages</td></tr>
   <tr><td><code>todos/</code></td><td>The backlog &mdash; see the next tab</td></tr>
   <tr><td><code>Specification/</code></td><td>The design this is being built toward</td></tr>
-  <tr><td><code>save-state.json</code></td><td>The last saved game state</td></tr>
+  <tr><td><code>save-state.json</code></td><td>The current session &mdash; clock, weather, fight. Disposable.</td></tr>
 </table>
 </div>
 

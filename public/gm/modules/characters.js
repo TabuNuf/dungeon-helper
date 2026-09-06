@@ -47,7 +47,7 @@
 
     renderGM(state, send) {
       this.send = send;
-      const characters = state.characters.list;
+      const characters = state.documents.character.index.map((e) => state.documents.character.records[e.id]);
       const currentIds = characters.map((c) => c.id);
       const existingIds = Array.from(this._rows.keys());
       const changed = currentIds.length !== existingIds.length || currentIds.some((id, i) => id !== existingIds[i]);

@@ -350,9 +350,9 @@
     },
 
     renderDisplay(state) {
-      const season = state.season.season;
-      const windPct = state.weather.windPct ?? 0.12;
-      const snowAccumulation = state.weather.snowAccumulation ?? 0;
+      const season = state.world.environment.season.season;
+      const windPct = state.world.environment.weather.windPct ?? 0.12;
+      const snowAccumulation = state.world.environment.weather.snowAccumulation ?? 0;
 
       this.instances.forEach((inst) => {
         if (season !== inst.lastSeason) this._onSeasonChange(inst, season);

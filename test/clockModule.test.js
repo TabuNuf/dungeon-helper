@@ -1,10 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
-const { ClockModule } = require('../modules/clockModule');
+const { ClockModule } = require('../modules/time');
+const { tempDocumentDirs } = require('./helpers/documents');
 
 function buildEngine() {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ documentDirs: tempDocumentDirs() });
   engine.registerModule(new ClockModule());
   return engine;
 }

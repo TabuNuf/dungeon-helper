@@ -4,7 +4,7 @@
 // CSS hooks the old display.js used.
 //
 // The weather row also carries a small snow-accumulation readout
-// (state.weather.snowAccumulation, cm), shown only once there's a
+// (weather.snowAccumulation, cm), shown only once there's a
 // nonzero amount on the ground and hidden again once it melts back to
 // nothing. It stays styled as quietly as the rest of the row; per
 // Specification/README.md's ambient-over-legible stance, the ground-snow
@@ -135,16 +135,18 @@
     renderDisplay(state, info) {
       this.clockTime.textContent = info.timeStr;
       this.dateStr.textContent = info.dateStr;
-      this.seasonStr.textContent = state.season.season;
-      this.weatherIcon.textContent = ICONS[state.weather.currentWeather.icon] || '';
-      this.weatherText.textContent = state.weather.currentWeather.label;
-      this.weatherTemp.textContent = `${Math.round(state.weather.temperatureC)}°C`;
+      const { season, weather } = state.world.environment;
 
-      const windMs = state.weather.windPct * WIND_SPEED_MAX_MS;
+      this.seasonStr.textContent = season.season;
+      this.weatherIcon.textContent = ICONS[weather.currentWeather.icon] || '';
+      this.weatherText.textContent = weather.currentWeather.label;
+      this.weatherTemp.textContent = `${Math.round(weather.temperatureC)}°C`;
+
+      const windMs = weather.windPct * WIND_SPEED_MAX_MS;
       const band = beaufort(windMs);
       this.windText.textContent = `${band.name} ${windMs.toFixed(1)} m/s · waves ~${band.waveM}m`;
 
-      const accumulation = state.weather.snowAccumulation ?? 0;
+      const accumulation = weather.snowAccumulation ?? 0;
       if (accumulation > 0.05) {
         this.snowAccum.textContent = `❄ ${accumulation.toFixed(1)}cm`;
         this.snowAccum.classList.remove('hidden');

@@ -9,8 +9,9 @@ caller."*
 
 Measured against exactly that sentence, the code passes. No module
 `require`s another module's file; every cross-module read goes through
-`ctx.getModule(id)` and every cross-module reaction goes through the event
-bus. Deleting `TreasureModule` requires editing no other module.
+world state or the document store, and every cross-module reaction goes
+through the event bus. Deleting `TreasureModule` requires editing no other
+module.
 
 The problem is that the sentence doesn't cover everything a module owns.
 A module is not just its class on the server — it is also its GM tile, its
@@ -29,9 +30,10 @@ four known leaks so they can be fixed rather than rediscovered.
 Deleting a module must require editing **no other module, no shell, and no
 shared stylesheet**. The only permitted edits are:
 
-1. Deleting the module's own files (`modules/<x>Module.js`,
+1. Deleting the module's own files (`modules/<x>/` or `modules/<x>Module.js`,
    `public/gm/modules/<x>.js`, `public/display/modules/<x>.js`, their CSS,
-   their tests).
+   their tests, and — if it registered a document kind — its seed directory
+   under `content/`).
 2. Deleting its one registration line in `server.js`.
 3. Deleting its one `<script>` tag in `public/gm/index.html` and/or
    `public/display/index.html`.
@@ -53,18 +55,32 @@ decided by *who reads it*, not by what it does.
 
 **Core — a shell reads it by name.** `time`, `season`, `moon`.
 `public/display/display.js` builds the per-frame `info` object from
-`state.time.gameTime`, `state.season.daylightWindow` and
-`state.moon.window` directly, so removing any of the three takes the
-display shell down with it. This is a deliberate optimization —
+`state.world.environment.time.gameTime`,
+`state.world.environment.season.daylightWindow` and
+`state.world.environment.moon.window` directly, so removing any of the three
+takes the display shell down with it. Note that the world-state migration
+did *not* fix this — it renamed the paths, which is the same coupling with
+longer strings. See leak 1. This is a deliberate optimization —
 `describeGameTime()` is computed once per frame for all thirteen display
 modules rather than thirteen times — but the cost is that these three are
 not removable and the shell is not feature-agnostic. If a fourth module
 ever ends up in this tier, that is a signal the optimization needs a
 different home, not that the tier should grow.
 
-**Hub — other modules read it.** `region`, `weather`. Four modules read
-the region through `ctx.getModule('region')`; several display modules read
-`state.weather`. A hub module is removable only by also removing everything
+**Hub — other modules read it.** `region`, `weather`. Four modules depend on
+the region, each by reading `environment.region.regionId` and then pulling
+the record out of `ctx.documents`; several display modules read
+`state.world.environment.weather`.
+
+Note what "hub" means now. Nothing reads the *module* — it reads paths and
+documents the module happens to own. Removing `modules/region` would still
+break four modules, so the tier is real, but the breakage would be a startup
+crash naming every reader rather than four silent `undefined`s.
+
+`characters` left this tier entirely when it became a document kind. The
+roster is `ctx.documents.list('character')`: reachable by anyone, belonging
+to no module. A document kind is the cleanest way out of the hub tier,
+because the data stops belonging to a module at all. A hub module is removable only by also removing everything
 that reads it, which in practice means it isn't. Hub modules must never
 read anything but core, or the dependency graph stops being a graph.
 
@@ -79,26 +95,34 @@ an event the new module listens for instead.
 `ARCHITECTURE.md`'s class diagram already shows this shape; this file just
 names it so a change can be checked against it.
 
-## Guard convention
+## Declared reads replaced the guard convention
 
-`ctx.getModule(id)` returns `undefined` for an unregistered module. Every
-call site must therefore treat a missing module as a normal condition and
-degrade, not throw:
+There used to be a convention here: `ctx.getModule(id)` returned `undefined`
+for an unregistered module, so every call site had to treat that as normal
+and degrade. That convention is gone, along with `ctx.getModule` itself.
 
-```js
-const seasonModule = ctx.getModule('season');
-const season = seasonModule ? seasonModule.season : null;
-```
+**A module declares and crashes.** It calls `ctx.world.reads(...)` in
+`init()` and `ctx.world.get(path)` afterwards. A path nobody owns is a
+startup error from `engine.verifyDeclarations()`, naming both the path and
+the module reading it. There is no degrading, and that is the point: the
+whole reason to declare reads is to turn a silent `undefined` into a crash on
+launch.
 
-`modules/battleModule.js` already does this correctly and documents why
-("modules can be unregistered — both just fall back to no guess"). The
-same rule applies to client modules reading a state slice they don't own:
-`state.characters` can be absent, so `state.characters && ...` before
-touching `.list`.
+The cost is real and worth stating. A module that declares a read cannot be
+tested without the module that owns it. `modules/battle` reads season and
+weather to guess a fight's opening conditions, so `test/battleModule.test.js`
+registers six modules where it used to register two. The old harness was not
+testing battle in isolation — it was testing it against a guard convention
+that hid the dependency and answered on its behalf. Making the dependency
+declared made the test honest, and longer.
 
-This is not defensive programming for its own sake. It is the mechanism
-that makes the tier list above true: a leaf module stays a leaf only as
-long as every read of a module it doesn't own is guarded.
+**The client side keeps a degrading rule**, because a client module cannot
+declare anything: guard before touching a slice you don't own, the same way
+`state.documents.character && …` would.
+
+This is not defensive programming for its own sake. It is the mechanism that
+makes the tier list above true: a leaf module stays a leaf only as long as
+every read of something it doesn't own is declared.
 
 ## A module owns its CSS
 
@@ -117,24 +141,28 @@ because the shell owns it.
 Recorded here so the tier list above is honest about what is currently
 true versus what is intended. Each has an entry in `todos/open/`.
 
-1. **`display.js` hardcodes three module ids.** `state.time.gameTime`,
-   `state.season.daylightWindow` and `state.moon.window` are read by the
-   shell, which is what creates the core tier.
+1. **`display.js` hardcodes three module ids.**
+   `state.world.environment.time.gameTime`,
+   `state.world.environment.season.daylightWindow` and
+   `state.world.environment.moon.window` are read by the shell, which is
+   what creates the core tier. The world-state migration renamed these and
+   changed nothing else about the coupling.
    (`todos/open/2026-09-05-display-shell-hardcodes-module-ids.json`)
 
-2. **`region` is read unguarded by four modules.** `weatherModule.js:223`,
-   `foodModule.js:72`, `encounterModule.js:108` and
-   `graphicsThemeModule.js:40` all call
-   `ctx.getModule('region').region()` with no guard, while every `season`
-   read in the same files *is* guarded. Same pattern, two conventions.
-   (`todos/open/2026-09-05-guard-region-module-reads.json`)
+2. ~~**`region` is read unguarded by four modules.**~~ **Resolved**, not
+   fixed: `ctx.getModule()` no longer exists, so there is nothing left to
+   guard. All four declare `environment.region.regionId` as a read, which
+   makes a missing region a startup crash naming every reader instead of a
+   runtime `undefined`. The same goes for the `season` reads in those files.
+   (`todos/open/2026-09-05-guard-cross-module-state-reads.json` is superseded.)
 
 3. **Client modules read other modules' state slices unguarded.**
-   `public/gm/modules/battle.js:179` does `characters.list.map(...)` and
-   `public/gm/modules/weather.js:277` reaches into `state.region.catalog`.
-   The server tolerates an unregistered `characters`; the GM panel does
-   not.
-   (`todos/open/2026-09-05-guard-client-state-slice-reads.json`)
+   `public/gm/modules/battle.js` and `public/gm/modules/weather.js` reach
+   into `state.documents.character` and `state.documents.region` with no
+   guard. The server tolerates an unregistered module; the GM panel does
+   not. Moving these onto the document store renamed the reads without
+   guarding them.
+   (`todos/open/2026-09-05-guard-cross-module-state-reads.json`)
 
 4. **CSS has no module boundary.** Two ~650-line stylesheets hold every
    module's rules.
@@ -144,10 +172,13 @@ true versus what is intended. Each has an entry in `todos/open/`.
 
 Worth writing down so they don't get "fixed" later.
 
-`GameEngine` keeping a direct `this.clock` reference special-cases the
-`time` module, but the alternative — `modules.get('time')` on every
-`ctx.gameTime` access — is the same coupling with worse ergonomics. `time`
-is core by definition; the reference just admits it.
+`GameEngine` used to keep a direct `this.clock` reference, special-casing
+the `time` module so `ctx.gameTime` had something to read. That is gone:
+`ctx.gameTime` now resolves `environment.time.gameTime` out of world state
+like any other path, and the engine knows no module id by name at all. The
+coupling did not disappear — something still has to own that path — but it
+is now the same kind of coupling as everything else rather than a special
+case in the engine.
 
 Event names being plain strings with no central registry means a typo
 silently no-ops, since `EventBus.emit` returns early when nothing is
@@ -155,6 +186,18 @@ listening. That is a real cost, but a registry would mean every module
 importing a shared constants file, which is exactly the direct dependency
 the bus exists to avoid. The tests are the right place to catch this, not
 the type system.
+
+Note that world-state paths are *not* in the same position, even though they
+are also plain strings: `reads()` plus `verifyDeclarations()` gives them the
+check the event bus lacks. If event typos ever become a real problem, that
+is the pattern to copy.
+
+`clock-timeJumped` firing on every tick, not only on a jump, is a misleading
+name rather than a leak. `modules/time` emits it from `tick()` as well as
+from a jump, so it is the per-tick heartbeat — which is why six modules have
+an empty `tick()` and do all their work in that handler. Worth knowing
+before assuming `ctx.schedule` can replace it: the scheduler handles
+deadlines, not "recompute myself whenever the clock moves."
 
 ## What is not a module
 

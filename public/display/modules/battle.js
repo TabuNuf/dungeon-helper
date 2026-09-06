@@ -53,7 +53,7 @@
 
     renderDisplay(state, info, send) {
       this.send = send;
-      const battle = state.battle;
+      const battle = state.world.battle;
       const visible = battle.active && battle.showPlayerControls;
       this.el.classList.toggle('hidden', !visible);
       if (visible) {

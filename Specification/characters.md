@@ -7,7 +7,7 @@ of any one feature that reads it. It started life inside `BattleModule` (a
 roster added once, used to seed initiative), but a follow-up interview
 concluded character data doesn't conceptually belong under Battle — it's
 information about the PCs themselves, and Battle is just its first
-consumer. `BattleModule` now reads it read-only via `ctx.getModule()` (see
+consumer. `BattleModule` now reads it out of `ctx.documents` (see
 `ARCHITECTURE.md`); `battle-tracker.md` covers that consumer relationship
 in detail.
 

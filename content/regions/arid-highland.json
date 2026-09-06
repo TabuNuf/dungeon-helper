@@ -1,0 +1,271 @@
+{
+  "id": "arid-highland",
+  "name": "The Arid Highlands",
+  "themeId": "arid-highland",
+  "cadence": {
+    "seasonal": {
+      "Winter": {
+        "minDurationHours": 6,
+        "maxDurationHours": 28
+      },
+      "Spring": {
+        "minDurationHours": 6,
+        "maxDurationHours": 28
+      },
+      "Summer": {
+        "minDurationHours": 6,
+        "maxDurationHours": 28
+      },
+      "Autumn": {
+        "minDurationHours": 6,
+        "maxDurationHours": 28
+      }
+    }
+  },
+  "temperature": {
+    "seasonal": {
+      "Winter": {
+        "min": -3,
+        "max": 10,
+        "target": 3.5,
+        "maxStepC": 3,
+        "reversionStrength": 0.12
+      },
+      "Spring": {
+        "min": 6,
+        "max": 22,
+        "target": 14,
+        "maxStepC": 3,
+        "reversionStrength": 0.12
+      },
+      "Summer": {
+        "min": 18,
+        "max": 38,
+        "target": 28,
+        "maxStepC": 3,
+        "reversionStrength": 0.12
+      },
+      "Autumn": {
+        "min": 4,
+        "max": 20,
+        "target": 12,
+        "maxStepC": 3,
+        "reversionStrength": 0.12
+      }
+    }
+  },
+  "cloud": {
+    "seasonal": {
+      "Winter": {
+        "min": 0.06,
+        "max": 0.3,
+        "target": 0.18,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      },
+      "Spring": {
+        "min": 0.09,
+        "max": 0.33,
+        "target": 0.21,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      },
+      "Summer": {
+        "min": 0,
+        "max": 0.17,
+        "target": 0.085,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      },
+      "Autumn": {
+        "min": 0.08,
+        "max": 0.32,
+        "target": 0.2,
+        "maxStep": 0.12,
+        "reversionStrength": 0.15
+      }
+    }
+  },
+  "precipitation": {
+    "seasonal": {
+      "Winter": {
+        "cloudThreshold": 0.55,
+        "propensity": 0.48
+      },
+      "Spring": {
+        "cloudThreshold": 0.55,
+        "propensity": 0.78
+      },
+      "Summer": {
+        "cloudThreshold": 0.55,
+        "propensity": 0.18
+      },
+      "Autumn": {
+        "cloudThreshold": 0.55,
+        "propensity": 0.54
+      }
+    }
+  },
+  "wind": {
+    "seasonal": {
+      "Winter": {
+        "min": 0.24,
+        "max": 0.6,
+        "target": 0.42,
+        "maxStep": 0.18,
+        "reversionStrength": 0.15
+      },
+      "Spring": {
+        "min": 0.34,
+        "max": 0.7,
+        "target": 0.52,
+        "maxStep": 0.18,
+        "reversionStrength": 0.15
+      },
+      "Summer": {
+        "min": 0.5,
+        "max": 0.86,
+        "target": 0.68,
+        "maxStep": 0.18,
+        "reversionStrength": 0.15
+      },
+      "Autumn": {
+        "min": 0.34,
+        "max": 0.7,
+        "target": 0.52,
+        "maxStep": 0.18,
+        "reversionStrength": 0.15
+      }
+    }
+  },
+  "lightning": {
+    "seasonal": {
+      "Winter": {
+        "cloudThreshold": 0.6,
+        "propensity": 0.35
+      },
+      "Spring": {
+        "cloudThreshold": 0.6,
+        "propensity": 0.35
+      },
+      "Summer": {
+        "cloudThreshold": 0.6,
+        "propensity": 0.35
+      },
+      "Autumn": {
+        "cloudThreshold": 0.6,
+        "propensity": 0.35
+      }
+    }
+  },
+  "phenomena": {
+    "seasonal": {
+      "Winter": [
+        {
+          "id": "sandstorm",
+          "label": "Sandstorm",
+          "icon": "sandstorm",
+          "chancePerCycle": 0.08,
+          "requires": {
+            "windAtLeast": "gale",
+            "maxPrecipIntensity": 0.1
+          }
+        }
+      ],
+      "Spring": [
+        {
+          "id": "sandstorm",
+          "label": "Sandstorm",
+          "icon": "sandstorm",
+          "chancePerCycle": 0.12,
+          "requires": {
+            "windAtLeast": "gale",
+            "maxPrecipIntensity": 0.1
+          }
+        }
+      ],
+      "Summer": [
+        {
+          "id": "sandstorm",
+          "label": "Sandstorm",
+          "icon": "sandstorm",
+          "chancePerCycle": 0.22,
+          "requires": {
+            "windAtLeast": "gale",
+            "maxPrecipIntensity": 0.1
+          }
+        }
+      ],
+      "Autumn": [
+        {
+          "id": "sandstorm",
+          "label": "Sandstorm",
+          "icon": "sandstorm",
+          "chancePerCycle": 0.12,
+          "requires": {
+            "windAtLeast": "gale",
+            "maxPrecipIntensity": 0.1
+          }
+        }
+      ]
+    }
+  },
+  "labels": {
+    "clear": "Scorching clear skies",
+    "partly-cloudy": "Hazy sun",
+    "overcast": "Overcast",
+    "rain": "Rare rain",
+    "snow": "Rare snow",
+    "mixed": "Rare sleet",
+    "storm": "Desert thunderstorm",
+    "blizzard": "Freak blizzard"
+  },
+  "wildlife": [
+    {
+      "id": "jackals",
+      "label": "Jackal pack",
+      "weight": 5,
+      "seasons": [
+        "Summer",
+        "Autumn"
+      ],
+      "timeOfDay": "night"
+    },
+    {
+      "id": "wild-goats",
+      "label": "Wild goats",
+      "weight": 8,
+      "seasons": [
+        "Spring",
+        "Summer",
+        "Autumn",
+        "Winter"
+      ],
+      "timeOfDay": "day"
+    },
+    {
+      "id": "raptors",
+      "label": "Circling raptors",
+      "weight": 4,
+      "seasons": [
+        "Spring",
+        "Summer"
+      ],
+      "timeOfDay": "day"
+    }
+  ],
+  "food": {
+    "forageDifficulty": 4,
+    "staples": [
+      "dates",
+      "goat milk",
+      "wild grain"
+    ],
+    "seasonalAbundance": {
+      "Winter": 0.3,
+      "Spring": 0.9,
+      "Summer": 0.05,
+      "Autumn": 0.4
+    }
+  }
+}

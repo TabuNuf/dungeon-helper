@@ -50,12 +50,17 @@
     },
 
     renderDisplay(state) {
-      const sound = state.sound;
+      const sound = state.world.presentation.sound;
       if (!sound) return;
       if (sound.ambientTrackId && sound.ambientTrackId !== this.lastAmbientTrackId) {
         this._setAmbient(sound.ambientTrackId);
       }
-      (sound.oneShotQueue || []).forEach((id) => this._playOneShot(id));
+      // One-shot stings arrive in the outbox, not in state: they are
+      // delivered once, to whoever is connected at that moment, and are
+      // absent from every later broadcast. A tablet that joins a second
+      // after a thunderclap should not hear it.
+      const oneShots = (state.outbox.presentation && state.outbox.presentation.sound) || {};
+      (oneShots.oneShots || []).forEach((id) => this._playOneShot(id));
     },
 
     destroy() {

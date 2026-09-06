@@ -1,14 +1,14 @@
 // WeatherFxUI — clouds, rain, snow, sand, fog tint, and lightning flash.
 // Since the weather-axis redesign (see modules/weatherModule.js), rain and
-// snow are no longer picked wholesale by id: `state.weather.precipitation`
+// snow are no longer picked wholesale by id: `state.world.environment.weather.precipitation`
 // carries continuous rainFraction/snowFraction/intensity, and both particle
 // systems are built proportionally every time that changes -- this is what
 // makes the 'mixed' (sleet) band actually look mixed rather than being a
 // label with no visual behind it. Lightning is driven independently off
-// `state.weather.lightningActive`, not off the synthesized id, since
+// `state.world.environment.weather.lightningActive`, not off the synthesized id, since
 // lightning can now fire without rain (heavy cloud alone). Cloud drift
 // speed and rain/snow sideways drift are likewise driven straight off the
-// continuous `state.weather.windPct` (0-1), not the four-band `windLevel`
+// continuous `state.world.environment.weather.windPct` (0-1), not the four-band `windLevel`
 // label — see `windLerp()` below and TODO.md item 9.
 (function () {
   function clearLayer(node) {
@@ -299,8 +299,9 @@
     },
 
     renderDisplay(state, info) {
-      this.applyWeatherEffects(state.weather.currentWeather.id, state.weather.precipitation, state.weather.windPct);
-      this.syncLightning(!!state.weather.lightningActive);
+      const weather = state.world.environment.weather;
+      this.applyWeatherEffects(weather.currentWeather.id, weather.precipitation, weather.windPct);
+      this.syncLightning(!!weather.lightningActive);
     },
 
     destroy() {

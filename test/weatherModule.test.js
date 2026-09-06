@@ -1,14 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameEngine } = require('../engine/gameEngine');
-const { ClockModule } = require('../modules/clockModule');
-const { SeasonModule } = require('../modules/seasonModule');
-const { RegionModule } = require('../modules/regionModule');
-const { WeatherModule } = require('../modules/weatherModule');
-const { regions } = require('../state/regions');
+const { ClockModule } = require('../modules/time');
+const { SeasonModule } = require('../modules/season');
+const { RegionModule } = require('../modules/region');
+const { WeatherModule, CYCLE_KEY } = require('../modules/weather');
+const P = require('../modules/weather/policy');
+const { regions } = require('../content/regions');
+const { tempDocumentDirs } = require('./helpers/documents');
 
 function buildEngine() {
-  const engine = new GameEngine();
+  const engine = new GameEngine({ documentDirs: tempDocumentDirs() });
   engine.registerModule(new ClockModule());
   engine.registerModule(new SeasonModule());
   engine.registerModule(new RegionModule());
@@ -16,39 +18,57 @@ function buildEngine() {
   return engine;
 }
 
-// Weather-name synthesis is a pure function of the current axis values, so
-// it's tested directly against a bare WeatherModule instance (mirroring how
-// the old _reinterpret tests worked) rather than through the engine/WS
-// plumbing.
+// What the clients read, and what the save file holds.
+function w(engine, key) {
+  return engine.world.get(`environment.weather.${key}`);
+}
+
+// The simulation's own value, before the display easing is applied.
+function truth(engine, key) {
+  return engine.world.get(`environment.weather.truth.${key}`);
+}
+
+// Drives one cadence cycle: backdate the scheduler's deadline and tick, the
+// same route the running server takes. Nothing here reaches into the
+// module -- the deadline is ordinary world state at schedule.weather.cycle.
+function forceCycle(engine) {
+  engine.world.set('engine', `schedule.${CYCLE_KEY}`, engine.gameTime - 1);
+  engine.tick();
+}
+
+// A random source that always returns the same value, for the policy
+// functions that take one. 0 always passes a `random() < chance` gate;
+// 0.99 fails every chance below it.
+const always = () => 0;
+const never = () => 0.99;
+
+// ---------------------------------------------------------------------------
+// Policy. These are pure functions of their arguments (modules/weather/
+// policy.js), so they need no engine, no ctx and no module instance -- which
+// is the point of having split them out of the module at all.
+// ---------------------------------------------------------------------------
 
 test('synthesis: cloud tiers when there is no precipitation', () => {
-  const wm = new WeatherModule();
   const region = regions['temperate-inland'];
-  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
-  wm.windLevel = 'calm';
-  wm.lightningActive = false;
+  const base = {
+    precipitation: { rainFraction: 0, snowFraction: 0, intensity: 0 },
+    windPct: 0.1,
+    lightningActive: false
+  };
 
-  wm.cloudCover = 0.05;
-  assert.equal(wm._synthesizeWeather(region, null).id, 'clear');
-
-  wm.cloudCover = 0.3;
-  assert.equal(wm._synthesizeWeather(region, null).id, 'partly-cloudy');
-
-  wm.cloudCover = 0.8;
-  assert.equal(wm._synthesizeWeather(region, null).id, 'overcast');
+  assert.equal(P.synthesizeWeather(region, null, { ...base, cloudCover: 0.05 }).id, 'clear');
+  assert.equal(P.synthesizeWeather(region, null, { ...base, cloudCover: 0.3 }).id, 'partly-cloudy');
+  assert.equal(P.synthesizeWeather(region, null, { ...base, cloudCover: 0.8 }).id, 'overcast');
 });
 
-test('precipitation intensity is exactly zero below the region\'s cloud threshold', () => {
-  const wm = new WeatherModule();
+test("precipitation intensity is exactly zero below the region's cloud threshold", () => {
   const region = regions['temperate-inland'];
-  wm.cloudCover = region.precipitation.seasonal.Winter.cloudThreshold - 0.05;
-  wm.temperatureC = 10;
-  wm._computePrecipitation(region, 'Winter');
-  assert.equal(wm.precipitation.intensity, 0);
+  const seasonal = P.precipitationSeasonal(region, 'Winter');
+  const precipitation = P.derivePrecipitation(seasonal.cloudThreshold - 0.05, 10, seasonal);
+  assert.equal(precipitation.intensity, 0);
 });
 
 test('precipitation propensity is set directly per season, independent of the other seasons', () => {
-  const wm = new WeatherModule();
   const region = {
     precipitation: {
       seasonal: {
@@ -59,133 +79,97 @@ test('precipitation propensity is set directly per season, independent of the ot
       }
     }
   };
-  wm.cloudCover = 0.9; // well above threshold, so intensity is driven purely by propensity
-  wm.temperatureC = 10;
+  // Cloud cover well above threshold, so intensity is driven purely by
+  // propensity.
+  const summer = P.derivePrecipitation(0.9, 10, P.precipitationSeasonal(region, 'Summer')).intensity;
+  const winter = P.derivePrecipitation(0.9, 10, P.precipitationSeasonal(region, 'Winter')).intensity;
 
-  wm._computePrecipitation(region, 'Summer');
-  const summerIntensity = wm.precipitation.intensity;
-  wm._computePrecipitation(region, 'Winter');
-  const winterIntensity = wm.precipitation.intensity;
-
-  assert.ok(winterIntensity > summerIntensity, "Winter's propensity (2) should rain harder than Summer's (0.5) at the same cloud cover");
+  assert.ok(winter > summer, "Winter's propensity (2) should rain harder than Summer's (0.5) at the same cloud cover");
 });
 
 test("wind's seasonal target is set explicitly, not derived as the midpoint of min/max", () => {
-  const wm = new WeatherModule();
   const region = {
     wind: {
       seasonal: {
         // A deliberately skewed target -- nowhere near the (min+max)/2
         // midpoint of 0.6 -- to prove it's read directly, not computed.
-        Winter: { min: 0.4, max: 0.8, target: 0.45 },
-        Summer: { min: 0.1, max: 0.3, target: 0.2 }
+        Winter: { min: 0.4, max: 0.8, target: 0.45 }
       }
     }
   };
-  assert.ok(Math.abs(wm._seasonWindTarget(region, 'Winter') - 0.45) < 1e-9);
-  assert.ok(Math.abs(wm._seasonWindTarget(region, 'Summer') - 0.2) < 1e-9);
+  assert.equal(P.seasonWindTarget(region, 'Winter'), 0.45);
 });
 
 test("cloud's seasonal target is set explicitly, not derived as the midpoint of min/max", () => {
-  const wm = new WeatherModule();
-  const region = {
-    cloud: {
-      seasonal: {
-        // Skewed toward the low end of a 0.2-0.6 range, not the 0.4 midpoint.
-        Winter: { min: 0.2, max: 0.6, target: 0.25 },
-        Summer: { min: 0, max: 0.2, target: 0.1 }
-      }
-    }
-  };
-  assert.ok(Math.abs(wm._seasonCloudTarget(region, 'Winter') - 0.25) < 1e-9);
-  assert.ok(Math.abs(wm._seasonCloudTarget(region, 'Summer') - 0.1) < 1e-9);
+  const region = { cloud: { seasonal: { Winter: { min: 0.2, max: 0.9, target: 0.3 } } } };
+  assert.equal(P.seasonCloudTarget(region, 'Winter'), 0.3);
 });
 
 test('rainFraction and snowFraction always sum to 1', () => {
-  const wm = new WeatherModule();
-  const region = regions['temperate-inland'];
-  wm.cloudCover = 0.9;
+  const seasonal = P.precipitationSeasonal(regions['temperate-inland'], 'Winter');
   [-20, -1, 0, 1.5, 3, 10, 30].forEach((t) => {
-    wm.temperatureC = t;
-    wm._computePrecipitation(region);
-    assert.ok(Math.abs(wm.precipitation.rainFraction + wm.precipitation.snowFraction - 1) < 1e-9);
+    const p = P.derivePrecipitation(0.9, t, seasonal);
+    assert.ok(Math.abs(p.rainFraction + p.snowFraction - 1) < 1e-9);
   });
 });
 
 test('synthesis: rain vs snow vs mixed depends on temperature, with a real blend band', () => {
-  const wm = new WeatherModule();
   const region = regions['temperate-inland'];
-  wm.cloudCover = 0.9; // well above the region's precipitation.cloudThreshold
-  wm.windLevel = 'calm';
-  wm.lightningActive = false;
+  const seasonal = P.precipitationSeasonal(region, 'Winter');
+  // Cloud cover well above the region's precipitation.cloudThreshold.
+  const at = (temperatureC) =>
+    P.synthesizeWeather(region, null, {
+      precipitation: P.derivePrecipitation(0.9, temperatureC, seasonal),
+      windPct: 0.1,
+      cloudCover: 0.9,
+      lightningActive: false
+    }).id;
 
-  wm.temperatureC = 10; // well above FREEZE_HIGH_C (3)
-  wm._computePrecipitation(region);
-  assert.equal(wm._synthesizeWeather(region, null).id, 'rain');
-
-  wm.temperatureC = -10; // well below FREEZE_LOW_C (0)
-  wm._computePrecipitation(region);
-  assert.equal(wm._synthesizeWeather(region, null).id, 'snow');
-
-  wm.temperatureC = 1.5; // exactly between FREEZE_LOW_C and FREEZE_HIGH_C
-  wm._computePrecipitation(region);
-  assert.equal(wm._synthesizeWeather(region, null).id, 'mixed');
+  assert.equal(at(10), 'rain', 'well above FREEZE_HIGH_C (3)');
+  assert.equal(at(-10), 'snow', 'well below FREEZE_LOW_C (0)');
+  assert.equal(at(1.5), 'mixed', 'exactly between FREEZE_LOW_C and FREEZE_HIGH_C');
 });
 
 test('synthesis: storm needs rain + strong-or-gale wind + active lightning; wind or lightning alone just makes windy rain', () => {
-  const wm = new WeatherModule();
   const region = regions['temperate-inland'];
-  wm.cloudCover = 0.9;
-  wm.temperatureC = 10;
-  wm._computePrecipitation(region);
+  const precipitation = P.derivePrecipitation(0.9, 10, P.precipitationSeasonal(region, 'Winter'));
+  const at = (windPct, lightningActive) =>
+    P.synthesizeWeather(region, null, { precipitation, windPct, cloudCover: 0.9, lightningActive }).id;
 
-  wm.windLevel = 'gale';
-  wm.lightningActive = false;
-  assert.equal(wm._synthesizeWeather(region, null).id, 'rain', 'windy rain without lightning stays rain');
-
-  wm.lightningActive = true;
-  assert.equal(wm._synthesizeWeather(region, null).id, 'storm');
-
-  wm.windLevel = 'breezy';
-  assert.equal(wm._synthesizeWeather(region, null).id, 'rain', 'lightning alone without strong wind stays rain');
+  assert.equal(at(0.9, false), 'rain', 'windy rain without lightning stays rain');
+  assert.equal(at(0.9, true), 'storm');
+  assert.equal(at(0.3, true), 'rain', 'lightning alone without strong wind stays rain');
 });
 
 test('synthesis: blizzard needs snow + strong-or-gale wind', () => {
-  const wm = new WeatherModule();
   const region = regions['northern'];
-  wm.cloudCover = 0.9;
-  wm.temperatureC = -10;
-  wm._computePrecipitation(region);
+  const precipitation = P.derivePrecipitation(0.9, -10, P.precipitationSeasonal(region, 'Winter'));
+  const at = (windPct) =>
+    P.synthesizeWeather(region, null, { precipitation, windPct, cloudCover: 0.9, lightningActive: false }).id;
 
-  wm.windLevel = 'calm';
-  wm.lightningActive = false;
-  assert.equal(wm._synthesizeWeather(region, null).id, 'snow');
-
-  wm.windLevel = 'strong';
-  assert.equal(wm._synthesizeWeather(region, null).id, 'blizzard');
+  assert.equal(at(0.1), 'snow');
+  assert.equal(at(0.6), 'blizzard');
 });
 
 test('synthesis: an active phenomenon takes priority over the precipitation/cloud synthesis', () => {
-  const wm = new WeatherModule();
   const region = regions['coastal'];
-  wm.cloudCover = 0.9;
-  wm.temperatureC = 10;
-  wm._computePrecipitation(region, 'Winter');
-  wm.windLevel = 'gale';
-  wm.lightningActive = true;
+  const fog = region.phenomena.seasonal.Winter.find((p) => p.id === 'fog');
+  const result = P.synthesizeWeather(region, fog, {
+    precipitation: P.derivePrecipitation(0.9, 10, P.precipitationSeasonal(region, 'Winter')),
+    windPct: 0.9,
+    cloudCover: 0.9,
+    lightningActive: true
+  });
 
-  const fogPhenomenon = region.phenomena.seasonal.Winter.find((p) => p.id === 'fog');
-  const result = wm._synthesizeWeather(region, fogPhenomenon);
   assert.equal(result.id, 'fog');
-  assert.equal(result.label, fogPhenomenon.label);
+  assert.equal(result.label, fog.label);
 });
 
 // Phenomena rolling: independent per-cycle chance, gated so a phenomenon
 // can never silently win over a genuine storm/blizzard. Phenomena are a
 // per-season list -- a phenomenon absent from a season's list can't roll.
 
-test('a phenomenon with no requires rolls purely on that season\'s chancePerCycle', () => {
-  const wm = new WeatherModule();
+test("a phenomenon with no requires rolls purely on that season's chancePerCycle", () => {
   const region = {
     phenomena: {
       seasonal: {
@@ -194,17 +178,17 @@ test('a phenomenon with no requires rolls purely on that season\'s chancePerCycl
       }
     }
   };
-  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
-  wm.windLevel = 'calm';
-  wm._rollPhenomena(region, 'Winter');
-  assert.equal(wm.activePhenomenonId, 'fog');
+  const calm = { windPct: 0.1, precipitationIntensity: 0 };
 
-  wm._rollPhenomena(region, 'Summer');
-  assert.equal(wm.activePhenomenonId, null, "fog isn't in Summer's list, so it can't roll even with the same weather");
+  assert.equal(P.rollPhenomenonId(region, 'Winter', calm, always), 'fog');
+  assert.equal(
+    P.rollPhenomenonId(region, 'Summer', calm, always),
+    null,
+    "fog isn't in Summer's list, so it can't roll even with the same weather"
+  );
 });
 
 test('sandstorm requires gale wind and low precipitation intensity', () => {
-  const wm = new WeatherModule();
   const region = {
     phenomena: {
       seasonal: {
@@ -221,18 +205,42 @@ test('sandstorm requires gale wind and low precipitation intensity', () => {
     }
   };
 
-  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
-  wm.windLevel = 'breezy';
-  wm._rollPhenomena(region, 'Summer');
-  assert.equal(wm.activePhenomenonId, null, 'sandstorm needs gale, not just breezy');
+  assert.equal(
+    P.rollPhenomenonId(region, 'Summer', { windPct: 0.3, precipitationIntensity: 0 }, always),
+    null,
+    'sandstorm needs gale, not just breezy'
+  );
+  assert.equal(P.rollPhenomenonId(region, 'Summer', { windPct: 0.9, precipitationIntensity: 0 }, always), 'sandstorm');
+  assert.equal(
+    P.rollPhenomenonId(region, 'Summer', { windPct: 0.9, precipitationIntensity: 0.5 }, always),
+    null,
+    'sandstorm is gated off during heavy precipitation'
+  );
+});
 
-  wm.windLevel = 'gale';
-  wm._rollPhenomena(region, 'Summer');
-  assert.equal(wm.activePhenomenonId, 'sandstorm');
+// Locking freezes whatever phenomenon is currently active, including
+// "none" -- there is no axis value to pin the way there is for the other
+// four locks, so the rule is expressed as "keep the current id."
 
-  wm.precipitation = { rainFraction: 0.5, snowFraction: 0.5, intensity: 0.5 };
-  wm._rollPhenomena(region, 'Summer');
-  assert.equal(wm.activePhenomenonId, null, 'sandstorm is gated off during heavy precipitation');
+test('a locked phenomenon survives a cycle that would otherwise roll it away', () => {
+  const region = { phenomena: { seasonal: { Winter: [] } } };
+  const calm = { windPct: 0.1, precipitationIntensity: 0 };
+
+  assert.equal(P.nextPhenomenonId('fog', true, region, 'Winter', calm, always), 'fog');
+  assert.equal(P.nextPhenomenonId('fog', false, region, 'Winter', calm, always), null, 'unlocked, it rolls normally again');
+});
+
+test('locking "no phenomenon active" keeps it that way even at chancePerCycle 1', () => {
+  const region = { phenomena: { seasonal: { Winter: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }] } } };
+  const calm = { windPct: 0.1, precipitationIntensity: 0 };
+
+  assert.equal(P.nextPhenomenonId(null, true, region, 'Winter', calm, always), null);
+  assert.equal(P.nextPhenomenonId(null, false, region, 'Winter', calm, always), 'fog');
+});
+
+test('a phenomenon whose chance does not come up simply does not roll', () => {
+  const region = { phenomena: { seasonal: { Winter: [{ id: 'fog', chancePerCycle: 0.5 }] } } };
+  assert.equal(P.rollPhenomenonId(region, 'Winter', { windPct: 0.1, precipitationIntensity: 0 }, never), null);
 });
 
 // Snow accumulation: driven by the continuous snowFraction*intensity
@@ -241,83 +249,75 @@ test('sandstorm requires gale wind and low precipitation intensity', () => {
 // jump is NOT capped or clamped to some maximum depth.
 
 test('snow accumulation builds at the expected rate for full snow fraction and intensity', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = -5;
-  wm.precipitation = { rainFraction: 0, snowFraction: 1, intensity: 1 };
-  wm.snowAccumulation = 0;
-  wm.lastSnowUpdateGameTime = 0;
-
-  wm._updateSnowAccumulation(10 * 3600 * 1000);
-
+  const depth = P.stepSnowAccumulation(
+    0,
+    { temperatureC: -5, precipitation: { rainFraction: 0, snowFraction: 1, intensity: 1 } },
+    10
+  );
   // 1.2 cm/hour at full intensity -> 10 hours -> 12cm
-  assert.ok(Math.abs(wm.snowAccumulation - 12) < 1e-9, `expected ~12cm, got ${wm.snowAccumulation}`);
+  assert.ok(Math.abs(depth - 12) < 1e-9, `expected ~12cm, got ${depth}`);
 });
 
 test('snow accumulation scales down with partial snow fraction and intensity', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = -8;
-  wm.precipitation = { rainFraction: 0, snowFraction: 0.5, intensity: 0.5 };
-  wm.snowAccumulation = 0;
-  wm.lastSnowUpdateGameTime = 0;
-
-  wm._updateSnowAccumulation(5 * 3600 * 1000);
-
+  const depth = P.stepSnowAccumulation(
+    0,
+    { temperatureC: -8, precipitation: { rainFraction: 0, snowFraction: 0.5, intensity: 0.5 } },
+    5
+  );
   // 1.2 * 0.5 * 0.5 = 0.3 cm/hour -> 5 hours -> 1.5cm
-  assert.ok(Math.abs(wm.snowAccumulation - 1.5) < 1e-9, `expected ~1.5cm, got ${wm.snowAccumulation}`);
+  assert.ok(Math.abs(depth - 1.5) < 1e-9, `expected ~1.5cm, got ${depth}`);
 });
 
 test('snow accumulation melts once the temperature is above freezing', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = 4;
-  wm.precipitation = { rainFraction: 1, snowFraction: 0, intensity: 1 };
-  wm.snowAccumulation = 10;
-  wm.lastSnowUpdateGameTime = 0;
-
-  wm._updateSnowAccumulation(2 * 3600 * 1000);
-
+  const depth = P.stepSnowAccumulation(
+    10,
+    { temperatureC: 4, precipitation: { rainFraction: 1, snowFraction: 0, intensity: 1 } },
+    2
+  );
   // melt rate is 0.25 cm/hour/degree -> 4 degrees * 2 hours * 0.25 = 2cm melted
-  assert.ok(Math.abs(wm.snowAccumulation - 8) < 1e-9, `expected ~8cm, got ${wm.snowAccumulation}`);
+  assert.ok(Math.abs(depth - 8) < 1e-9, `expected ~8cm, got ${depth}`);
 });
 
 test('snow accumulation floors at zero rather than going negative', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = 15;
-  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
-  wm.snowAccumulation = 1;
-  wm.lastSnowUpdateGameTime = 0;
-
   // A huge melt window that would otherwise drive it deep negative.
-  wm._updateSnowAccumulation(100 * 3600 * 1000);
-
-  assert.equal(wm.snowAccumulation, 0);
+  const depth = P.stepSnowAccumulation(
+    1,
+    { temperatureC: 15, precipitation: { rainFraction: 0, snowFraction: 0, intensity: 0 } },
+    100
+  );
+  assert.equal(depth, 0);
 });
 
 test('a multi-day cold-snap jump is simulated exactly, not capped, and can produce a large depth', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = -10;
-  wm.precipitation = { rainFraction: 0, snowFraction: 1, intensity: 1 };
-  wm.snowAccumulation = 0;
-  wm.lastSnowUpdateGameTime = 0;
-
-  const threeDaysMs = 3 * 24 * 3600 * 1000;
-  wm._updateSnowAccumulation(threeDaysMs);
-
+  const depth = P.stepSnowAccumulation(
+    0,
+    { temperatureC: -10, precipitation: { rainFraction: 0, snowFraction: 1, intensity: 1 } },
+    72
+  );
   // 1.2 cm/hour * 72 hours = 86.4cm, deliberately uncapped.
-  assert.ok(Math.abs(wm.snowAccumulation - 86.4) < 1e-9, `expected ~86.4cm, got ${wm.snowAccumulation}`);
+  assert.ok(Math.abs(depth - 86.4) < 1e-9, `expected ~86.4cm, got ${depth}`);
 });
 
 test('snow accumulation update is a no-op for a zero or backwards time delta', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = -5;
-  wm.precipitation = { rainFraction: 0, snowFraction: 1, intensity: 1 };
-  wm.snowAccumulation = 3;
-  wm.lastSnowUpdateGameTime = 1000;
+  const conditions = { temperatureC: -5, precipitation: { rainFraction: 0, snowFraction: 1, intensity: 1 } };
+  assert.equal(P.stepSnowAccumulation(3, conditions, 0), 3);
+  assert.equal(P.stepSnowAccumulation(3, conditions, -0.5), 3);
+});
 
-  wm._updateSnowAccumulation(1000); // zero elapsed
-  assert.equal(wm.snowAccumulation, 3);
+// ---------------------------------------------------------------------------
+// The module. Everything below goes through the engine and reads world
+// state, because that is what the clients and the save file see.
+// ---------------------------------------------------------------------------
 
-  wm._updateSnowAccumulation(500); // backwards
-  assert.equal(wm.snowAccumulation, 3);
+test('a snow-accumulation step lands in world state when the clock moves', () => {
+  const engine = buildEngine();
+  engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -5 });
+  engine.handleMessage({ type: 'weather.setCloudCover', cloudPct: 100 });
+  const before = w(engine, 'snowAccumulation');
+
+  engine.handleMessage({ type: 'time.jumpMs', ms: 10 * 3600 * 1000 });
+
+  assert.ok(w(engine, 'snowAccumulation') > before, 'ten cold, fully clouded hours should have built some snow');
 });
 
 // Independent per-axis locking: four locks (temperature, cloud, wind,
@@ -329,15 +329,13 @@ test('locking temperature keeps it fixed across an engine-driven reroll', () => 
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -1 });
 
-  const weather = engine.getModule('weather');
-  assert.equal(weather.temperatureC, -1);
-  assert.equal(weather.manualTemperatureLock, true);
+  assert.equal(w(engine, 'temperatureC'), -1);
+  assert.equal(w(engine, 'manualTemperatureLock'), true);
 
-  weather.weatherChangesAtGameTime = engine.getModule('time').gameTime - 1;
-  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+  forceCycle(engine);
 
-  assert.equal(weather.temperatureC, -1, 'locked temperature should survive a reroll');
-  assert.equal(weather.manualTemperatureLock, true);
+  assert.equal(truth(engine, 'temperatureC'), -1, 'locked temperature should survive a reroll');
+  assert.equal(w(engine, 'manualTemperatureLock'), true);
 });
 
 test('releasing the temperature lock lets it roll again on the next cycle', () => {
@@ -345,53 +343,55 @@ test('releasing the temperature lock lets it roll again on the next cycle', () =
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -40 }); // implausible for the region
   engine.handleMessage({ type: 'weather.releaseTemperatureLock' });
 
-  const weather = engine.getModule('weather');
-  assert.equal(weather.manualTemperatureLock, false);
+  assert.equal(w(engine, 'manualTemperatureLock'), false);
 
-  weather.weatherChangesAtGameTime = engine.getModule('time').gameTime - 1;
-  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+  forceCycle(engine);
 
-  assert.notEqual(weather.temperatureC, -40, 'unlocked temperature should have rerolled away from the implausible manual value');
+  assert.notEqual(
+    truth(engine, 'temperatureC'),
+    -40,
+    'unlocked temperature should have rerolled away from the implausible manual value'
+  );
 });
 
 test('setCloudCover locks cloud cover and immediately refreshes the synthesized name', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: 10 });
   engine.handleMessage({ type: 'weather.setCloudCover', cloudPct: 90 });
 
-  assert.ok(Math.abs(weather.cloudCover - 0.9) < 1e-9);
-  assert.equal(weather.manualCloudLock, true);
-  assert.ok(weather.precipitation.intensity > 0, 'high cloud cover should immediately produce nonzero precipitation intensity');
+  assert.ok(Math.abs(w(engine, 'cloudCover') - 0.9) < 1e-9);
+  assert.equal(w(engine, 'manualCloudLock'), true);
+  assert.ok(
+    w(engine, 'precipitation').intensity > 0,
+    'high cloud cover should immediately produce nonzero precipitation intensity'
+  );
 });
 
 test('setWind stores a percentage clamped to [0,1] and derives the band label, ignoring non-numeric payloads', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
 
   engine.handleMessage({ type: 'weather.setWind', windPct: 'not-a-number' });
-  assert.equal(weather.manualWindLock, false, 'a non-numeric payload is ignored');
+  assert.equal(w(engine, 'manualWindLock'), false, 'a non-numeric payload is ignored');
 
   engine.handleMessage({ type: 'weather.setWind', windPct: 90 });
-  assert.ok(Math.abs(weather.windPct - 0.9) < 1e-9);
-  assert.equal(weather.windLevel, 'gale');
-  assert.equal(weather.manualWindLock, true);
+  assert.ok(Math.abs(w(engine, 'windPct') - 0.9) < 1e-9);
+  assert.equal(w(engine, 'windLevel'), 'gale');
+  assert.equal(w(engine, 'manualWindLock'), true);
 
   engine.handleMessage({ type: 'weather.setWind', windPct: 150 });
-  assert.equal(weather.windPct, 1, 'a value above 100 clamps to 1');
+  assert.equal(w(engine, 'windPct'), 1, 'a value above 100 clamps to 1');
 });
 
 test('setLightning forces lightningActive and locks it until released', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
 
   engine.handleMessage({ type: 'weather.setLightning', active: true });
-  assert.equal(weather.lightningActive, true);
-  assert.equal(weather.lightningIntensity, 1);
-  assert.equal(weather.manualLightningLock, true);
+  assert.equal(w(engine, 'lightningActive'), true);
+  assert.equal(w(engine, 'lightningIntensity'), 1);
+  assert.equal(w(engine, 'manualLightningLock'), true);
 
   engine.handleMessage({ type: 'weather.releaseLightningLock' });
-  assert.equal(weather.manualLightningLock, false);
+  assert.equal(w(engine, 'manualLightningLock'), false);
 });
 
 test('weather-lightningStruck fires only on the false-to-true edge, not every cycle it stays active', () => {
@@ -414,70 +414,81 @@ test('weather-lightningStruck fires only on the false-to-true edge, not every cy
 
 test('unlocked temperature stays within the sanity-clamped range and trends toward the seasonal target over many rolls', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
   const region = regions['temperate-inland'];
-  const season = engine.getModule('season').season;
+  const season = engine.world.get('environment.season.season');
   const range = region.temperature.seasonal[season];
-  const target = range.target;
 
   const samples = [];
   for (let i = 0; i < 200; i++) {
-    weather.weatherChangesAtGameTime = engine.getModule('time').gameTime - 1;
-    engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
-    samples.push(weather.temperatureC);
+    forceCycle(engine);
+    const value = truth(engine, 'temperatureC');
+    samples.push(value);
     assert.ok(
-      weather.temperatureC >= range.min - 20 && weather.temperatureC <= range.max + 20,
-      `rolled ${weather.temperatureC}, expected within sanity range [${range.min - 20}, ${range.max + 20}]`
+      value >= range.min - 20 && value <= range.max + 20,
+      `rolled ${value}, expected within sanity range [${range.min - 20}, ${range.max + 20}]`
     );
   }
 
   const average = samples.reduce((sum, v) => sum + v, 0) / samples.length;
   assert.ok(
-    Math.abs(average - target) < range.max - range.min,
-    `average temperature ${average} should trend near the seasonal target ${target}`
+    Math.abs(average - range.target) < range.max - range.min,
+    `average temperature ${average} should trend near the seasonal target ${range.target}`
   );
 });
 
-// forecastPending (build-plan step 10): a boolean only, never the
-// upcoming weather itself. Mechanism unchanged by the axis redesign --
-// still paced by the region's minDurationHours/maxDurationHours cadence.
+// forecastPending: a boolean only, never the upcoming weather itself, and
+// never the raw deadline. Still paced by the region's
+// minDurationHours/maxDurationHours cadence -- which now lives in the
+// engine's scheduler rather than in this module.
 
 test('forecastPending is false right after mount, well before the first scheduled change', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
-  assert.equal(weather.forecastPending(), false);
+  assert.equal(w(engine, 'forecastPending'), false);
 });
 
 test('forecastPending becomes true once the scheduled change is inside the threshold', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
-  const time = engine.getModule('time');
 
-  weather.weatherChangesAtGameTime = time.gameTime + 30 * 60 * 1000;
-  assert.equal(weather.forecastPending(), true);
-
-  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
-  assert.equal(weather.forecastPending(), true);
-});
-
-test('forecastPending is false again once the change threshold has passed (and the cycle already rerolled)', () => {
-  const engine = buildEngine();
-  const weather = engine.getModule('weather');
-  const time = engine.getModule('time');
-
-  weather.weatherChangesAtGameTime = time.gameTime - 1;
+  engine.world.set('engine', `schedule.${CYCLE_KEY}`, engine.gameTime + 30 * 60 * 1000);
   engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
 
-  assert.equal(weather.forecastPending(), false);
+  assert.equal(w(engine, 'forecastPending'), true);
 });
 
-test("forecastPending never appears alongside a raw schedule or a next-weather preview in serialize()", () => {
+test('forecastPending is false again once the change threshold has passed and the cycle has rerolled', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
-  const serialized = weather.serialize();
-  assert.equal(typeof serialized.forecastPending, 'boolean');
-  assert.equal('weatherChangesAtGameTime' in serialized, false);
-  assert.equal('nextWeather' in serialized, false);
+
+  forceCycle(engine);
+
+  assert.equal(w(engine, 'forecastPending'), false);
+});
+
+test('the broadcast carries forecastPending but never a raw schedule or a next-weather preview', () => {
+  const engine = buildEngine();
+  const weather = engine.serialize().world.environment.weather;
+
+  assert.equal(typeof weather.forecastPending, 'boolean');
+  assert.equal('weatherChangesAtGameTime' in weather, false);
+  assert.equal('nextWeather' in weather, false);
+});
+
+test('the cadence deadline is ordinary world state, so it survives a restart', () => {
+  const engine = buildEngine();
+  const due = engine.world.get(`schedule.${CYCLE_KEY}`);
+  assert.ok(Number.isFinite(due) && due > engine.gameTime);
+
+  const restarted = new GameEngine({ documentDirs: tempDocumentDirs() });
+  restarted.loadSnapshot(engine.serialize());
+  restarted.registerModule(new ClockModule());
+  restarted.registerModule(new SeasonModule());
+  restarted.registerModule(new RegionModule());
+  restarted.registerModule(new WeatherModule());
+
+  assert.equal(
+    restarted.world.get(`schedule.${CYCLE_KEY}`),
+    due,
+    'the scheduler should adopt the saved deadline rather than rolling a fresh one'
+  );
 });
 
 test('switching region resets all five manual locks', () => {
@@ -488,165 +499,110 @@ test('switching region resets all five manual locks', () => {
   engine.handleMessage({ type: 'weather.setLightning', active: true });
   engine.handleMessage({ type: 'weather.lockPhenomenon' });
 
-  const weather = engine.getModule('weather');
-  assert.equal(weather.manualTemperatureLock, true);
-  assert.equal(weather.manualCloudLock, true);
-  assert.equal(weather.manualWindLock, true);
-  assert.equal(weather.manualLightningLock, true);
-  assert.equal(weather.manualPhenomenonLock, true);
+  const locks = ['manualTemperatureLock', 'manualCloudLock', 'manualWindLock', 'manualLightningLock', 'manualPhenomenonLock'];
+  locks.forEach((lock) => assert.equal(w(engine, lock), true, `${lock} should be set`));
 
   engine.handleMessage({ type: 'region.setRegion', regionId: 'coastal' });
 
-  assert.equal(weather.manualTemperatureLock, false);
-  assert.equal(weather.manualCloudLock, false);
-  assert.equal(weather.manualWindLock, false);
-  assert.equal(weather.manualLightningLock, false);
-  assert.equal(weather.manualPhenomenonLock, false);
-});
-
-// TODO.md item 8: locking all four axis controls previously still let
-// fog/sandstorm reroll and flip the displayed weather out from under a GM
-// mid-scene, with no control to stop it. lockPhenomenon is the fifth lock
-// that closes that gap by freezing whatever activePhenomenonId is current.
-
-test('lockPhenomenon freezes the current phenomenon so it survives a cycle that would otherwise reroll it away', () => {
-  const wm = new WeatherModule();
-  const region = {
-    phenomena: {
-      seasonal: {
-        Winter: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }]
-      }
-    }
-  };
-  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
-  wm.windLevel = 'calm';
-
-  wm._rollPhenomena(region, 'Winter');
-  assert.equal(wm.activePhenomenonId, 'fog');
-
-  wm.lockPhenomenon();
-  region.phenomena.seasonal.Winter = [];
-  wm._rollPhenomena(region, 'Winter');
-  assert.equal(wm.activePhenomenonId, 'fog', 'locked phenomenon should not be cleared even though it is no longer in the list');
-
-  wm.releasePhenomenonLock();
-  wm._rollPhenomena(region, 'Winter');
-  assert.equal(wm.activePhenomenonId, null, 'once released, the next cycle rolls normally again');
-});
-
-test('lockPhenomenon can also freeze "no phenomenon active" in place', () => {
-  const wm = new WeatherModule();
-  const region = {
-    phenomena: {
-      seasonal: {
-        Winter: [{ id: 'fog', label: 'Fog', icon: 'fog', chancePerCycle: 1 }]
-      }
-    }
-  };
-  wm.precipitation = { rainFraction: 0, snowFraction: 0, intensity: 0 };
-  wm.windLevel = 'calm';
-  wm.activePhenomenonId = null;
-
-  wm.lockPhenomenon();
-  wm._rollPhenomena(region, 'Winter');
-  assert.equal(wm.activePhenomenonId, null, 'locking "none" should prevent fog from rolling in even at chancePerCycle 1');
+  locks.forEach((lock) => assert.equal(w(engine, lock), false, `${lock} should have been cleared`));
 });
 
 test('the weather.lockPhenomenon/releasePhenomenonLock messages round-trip through the engine', () => {
   const engine = buildEngine();
-  const weather = engine.getModule('weather');
 
   engine.handleMessage({ type: 'weather.lockPhenomenon' });
-  assert.equal(weather.manualPhenomenonLock, true);
+  assert.equal(w(engine, 'manualPhenomenonLock'), true);
 
   engine.handleMessage({ type: 'weather.releasePhenomenonLock' });
-  assert.equal(weather.manualPhenomenonLock, false);
+  assert.equal(w(engine, 'manualPhenomenonLock'), false);
 });
 
-// Broadcast axes ease between checkins instead of snapping
-// (`todos/done-2026-08-17-gradual-weather-transitions.md`): ground truth
-// (wm.temperatureC etc.) still jumps atomically when a cycle rolls, but
-// serialize() exposes a value eased toward it, quantized to 15-in-game-
-// minute steps of the ramp's span, landing on target exactly at `end`.
+// Broadcast axes ease between checkins instead of snapping. Ground truth
+// (environment.weather.truth.*) still jumps atomically when a cycle rolls;
+// the published value (environment.weather.*) is eased toward it, quantized
+// to 15-in-game-minute steps of the ramp's span, landing on target exactly
+// at the ramp's end.
 
-test('_easedAxisValue holds, steps every 15 in-game minutes, and lands exactly on target at the ramp\'s end', () => {
-  const wm = new WeatherModule();
-  wm._axisTransitions.temperatureC = { from: 15, to: 25, start: 0, end: 4 * 3600 * 1000 };
-
-  assert.equal(wm._easedAxisValue('temperatureC', 0), 15, 'no time elapsed yet');
-  assert.equal(wm._easedAxisValue('temperatureC', 10 * 60 * 1000), 15, 'under one 15-minute step, still holding');
-  assert.ok(
-    Math.abs(wm._easedAxisValue('temperatureC', 20 * 60 * 1000) - 15.625) < 1e-9,
-    'one 15-minute step elapsed (quantized from 20 down to 15) out of the 240-minute span'
-  );
-  assert.equal(wm._easedAxisValue('temperatureC', 4 * 3600 * 1000), 25, 'exactly at end, lands on target');
-  assert.equal(wm._easedAxisValue('temperatureC', 5 * 3600 * 1000), 25, 'past end, clamped to target');
-});
-
-test('_easedAxisValue falls back to the raw ground-truth value when no transition has been recorded yet', () => {
-  const wm = new WeatherModule();
-  wm.temperatureC = 7;
-  assert.equal(wm._easedAxisValue('temperatureC', 12345), 7);
-});
-
-test('a cadence reroll eases the displayed temperature from its old value toward the new one, not snapping', () => {
+test("the eased value holds, steps every 15 in-game minutes, and lands exactly on target at the ramp's end", () => {
   const engine = buildEngine();
   const weather = engine.getModule('weather');
-  const before = weather.serialize().temperatureC;
+  const ctx = { world: engine.world.forModule('weather') };
+  weather._axisTransitions.temperatureC = { from: 15, to: 25, start: 0, end: 4 * 3600 * 1000 };
 
-  weather.weatherChangesAtGameTime = engine.getModule('time').gameTime - 1;
-  engine.handleMessage({ type: 'time.jumpMs', ms: 1 });
+  const at = (gameTime) => weather._easedAxisValue(ctx, 'temperatureC', gameTime);
 
-  const displayedRightAfterRoll = weather.serialize().temperatureC;
+  assert.equal(at(0), 15, 'no time elapsed yet');
+  assert.equal(at(10 * 60 * 1000), 15, 'under one 15-minute step, still holding');
   assert.ok(
-    Math.abs(displayedRightAfterRoll - before) < 1e-9,
-    'displayed value should not have jumped yet -- no in-game time has passed since the roll'
+    Math.abs(at(20 * 60 * 1000) - 15.625) < 1e-9,
+    'one 15-minute step elapsed (quantized from 20 down to 15) out of the 240-minute span'
+  );
+  assert.equal(at(4 * 3600 * 1000), 25, 'exactly at end, lands on target');
+  assert.equal(at(5 * 3600 * 1000), 25, 'past end, clamped to target');
+});
+
+test('the eased value falls back to ground truth when no ramp has been recorded yet', () => {
+  const engine = buildEngine();
+  const weather = engine.getModule('weather');
+  const ctx = { world: engine.world.forModule('weather') };
+  weather._axisTransitions.temperatureC = null;
+  engine.world.set('weather', 'environment.weather.truth.temperatureC', 7);
+
+  assert.equal(weather._easedAxisValue(ctx, 'temperatureC', 12345), 7);
+});
+
+test('a cadence reroll eases the published temperature from its old value toward the new one, not snapping', () => {
+  const engine = buildEngine();
+  const before = w(engine, 'temperatureC');
+
+  forceCycle(engine);
+
+  assert.ok(
+    Math.abs(w(engine, 'temperatureC') - before) < 1e-9,
+    'published value should not have jumped yet -- no in-game time has passed since the roll'
   );
   assert.notEqual(
-    weather.temperatureC,
-    displayedRightAfterRoll,
-    'ground truth should already hold the rolled value, ahead of the still-easing display value'
+    truth(engine, 'temperatureC'),
+    w(engine, 'temperatureC'),
+    'ground truth should already hold the rolled value, ahead of the still-easing published one'
   );
 });
 
-test('a manual override reads back immediately in serialize(), with no easing lag', () => {
+test('a manual override reads back immediately, with no easing lag', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -3 });
 
-  const weather = engine.getModule('weather');
-  assert.ok(Math.abs(weather.serialize().temperatureC - -3) < 1e-9);
+  assert.ok(Math.abs(w(engine, 'temperatureC') - -3) < 1e-9);
 });
 
-test('switching region does not leave a stale ramp -- serialize() matches ground truth immediately', () => {
+test('switching region does not leave a stale ramp -- the published values match ground truth immediately', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'region.setRegion', regionId: 'coastal' });
 
-  const weather = engine.getModule('weather');
-  const serialized = weather.serialize();
-  assert.ok(Math.abs(serialized.temperatureC - weather.temperatureC) < 1e-9);
-  assert.ok(Math.abs(serialized.cloudCover - weather.cloudCover) < 1e-9);
-  assert.ok(Math.abs(serialized.windPct - weather.windPct) < 1e-9);
+  ['temperatureC', 'cloudCover', 'windPct'].forEach((key) => {
+    assert.ok(Math.abs(w(engine, key) - truth(engine, key)) < 1e-9, `${key} should not be mid-ramp after a switch`);
+  });
 });
 
-test('editing the active region\'s data (region.saveRegion, identityChanged:false) leaves locks and current axis values untouched -- contrasted with the reset above', () => {
+test("editing the active region's data (region.saveRegion, identityChanged:false) leaves locks and current axis values untouched -- contrasted with the reset above", () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -20 });
   engine.handleMessage({ type: 'weather.setWind', windPct: 90 });
 
-  const weather = engine.getModule('weather');
   const region = engine.getModule('region');
-  const before = { temperatureC: weather.temperatureC, windPct: weather.windPct };
+  const regionId = engine.world.get('environment.region.regionId');
+  const before = { temperatureC: truth(engine, 'temperatureC'), windPct: truth(engine, 'windPct') };
 
   // A same-region save (a tweak to some other field, e.g. its name) should
   // NOT be treated like a region switch.
   engine.handleMessage({
     type: 'region.saveRegion',
-    regionId: region.regionId,
-    region: Object.assign({}, region.region(), { name: 'Retuned Interior' })
+    regionId,
+    region: Object.assign({}, engine.documents.get('region', regionId), { name: 'Retuned Interior' })
   });
 
-  assert.equal(weather.manualTemperatureLock, true, 'a data-only edit must not clear locks');
-  assert.equal(weather.manualWindLock, true);
-  assert.equal(weather.temperatureC, before.temperatureC, 'locked temperature must survive a data-only edit');
-  assert.equal(weather.windPct, before.windPct, 'locked wind must survive a data-only edit');
+  assert.equal(w(engine, 'manualTemperatureLock'), true, 'a data-only edit must not clear locks');
+  assert.equal(w(engine, 'manualWindLock'), true);
+  assert.equal(truth(engine, 'temperatureC'), before.temperatureC, 'locked temperature must survive a data-only edit');
+  assert.equal(truth(engine, 'windPct'), before.windPct, 'locked wind must survive a data-only edit');
 });

@@ -28,7 +28,7 @@
     },
 
     renderDisplay(state) {
-      const accumulation = state.weather.snowAccumulation ?? 0;
+      const accumulation = state.world.environment.weather.snowAccumulation ?? 0;
       const heightVmin = Math.min(PILE_MAX_VMIN, Math.max(0, accumulation) * PILE_VMIN_PER_CM);
       this.root.style.height = `${heightVmin}vmin`;
     },
