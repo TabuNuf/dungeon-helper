@@ -401,6 +401,10 @@
     return el;
   }
 
+  function clamp(n, lo, hi) {
+    return Math.max(lo, Math.min(hi, n));
+  }
+
   function clamp01(n) {
     const v = Number(n);
     if (!Number.isFinite(v)) return 0;
@@ -453,6 +457,22 @@
     const last = points[points.length - 1];
     d += ` L${last[0].toFixed(1)},${bottomY} L${points[0][0].toFixed(1)},${bottomY} Z`;
     return d;
+  }
+
+  // The same crest, but with a foliage edge instead of a smooth one. Used
+  // where the band *is* the canopy rather than the ground the canopy
+  // stands on: a jungle's hills have no visible surface, so drawing a
+  // separate canopy silhouette over a smooth band was paying twice for
+  // one edge — and the two tones ended up so close that the silhouette
+  // was invisible anyway. This costs nothing: it is the same one path per
+  // band, with its top edge drawn as arcs.
+  function bumpyCrestPath(points, bottomY, radius, rng) {
+    const yAt = (x) => crestYAt(points, x);
+    const x0 = -radius * 3;
+    const x1 = VIEW_W + radius * 3;
+    return `M${x0.toFixed(1)},${yAt(x0).toFixed(1)}` +
+      bumpRun(x0, x1, yAt, radius, rng, radius * 0.7) +
+      `L${x1.toFixed(1)},${bottomY} L${x0.toFixed(1)},${bottomY} Z`;
   }
 
   function crestYAt(points, x) {
@@ -775,7 +795,7 @@
   // not interleave with anything: unlike the mountains, the whole middle
   // ground is in front of every cloud and the whole foreground is in front
   // of the middle ground.
-  function buildBandPlane(className, bands, backPct, frontPct, rng, onBand) {
+  function buildBandPlane(className, bands, backPct, frontPct, rng, onBand, bumpRadius) {
     const host = document.createElement('div');
     host.className = `landscape-plane ${className} landscape-part`;
     const svg = svgEl('svg', {
@@ -790,14 +810,21 @@
       const points = crestPoints(baseY, band.amp, band.bumps, rng, pctY(VANISH_PCT));
       crests.push(points);
 
+      // One shape, used for both the fill and the clip, so anything drawn
+      // on this band can never spill past the edge it is supposed to stop
+      // at — including the arcs of a foliage edge.
+      const bandD = bumpRadius
+        ? bumpyCrestPath(points, VIEW_H, bumpRadius * (1 + i * 0.24), rng)
+        : crestPath(points, VIEW_H);
+
       const clipId = `landscape-band-clip-${className}-${i}-${Math.floor(rng() * 1e6)}`;
       const defs = svgEl('defs', {});
       const clip = svgEl('clipPath', { id: clipId });
-      clip.appendChild(svgEl('path', { d: crestPath(points, VIEW_H) }));
+      clip.appendChild(svgEl('path', { d: bandD }));
       defs.appendChild(clip);
       svg.appendChild(defs);
 
-      svg.appendChild(svgEl('path', { d: crestPath(points, VIEW_H), fill: band.fill }));
+      svg.appendChild(svgEl('path', { d: bandD, fill: band.fill }));
 
       const shade = svgEl('polygon', {
         points: shadeWedge(points, VIEW_H, rng),
@@ -1226,81 +1253,112 @@
   }
 
   // A jungle has no forest *line*. The canopy is the middle ground and
-  // the foreground both: an unbroken mottled sea of crowns covering every
-  // band from the vanishing line down to the leaves in front of the lens.
+  // the foreground both: an unbroken mottled sea covering every band from
+  // the vanishing line down to the leaves in front of the lens.
   //
-  // Crowns are scattered over the strip of the band that stays visible —
-  // from its own crest down to where the next band's crest will cover it
-  // — rather than sitting on the crest line the way a forest line does.
-  // On the crest line they were almost entirely buried by the next band,
-  // and the canopy came out as a row of scallops along each edge.
+  // It is drawn as arc chains, not as crowns. The first version scattered
+  // one <circle> per tree and needed 2,215 of them across the seven bands
+  // before the canopy stopped reading as shrubs dotted on a lawn. That
+  // holds 100fps on a desktop and is the wrong shape of cost for a tablet,
+  // where the whole layer has to re-rasterise on every frame the wind
+  // skews it.
   //
-  // Each crown is one bare <circle>, positioned by cx/cy, with no group of
-  // its own. Going through crownShape() cost three nodes each — a crown
-  // group, a translate holder and the shape — and at canopy density that
-  // was four thousand extra nodes and a drop from 100fps to 58 for an
-  // edge nobody can resolve. Nothing here sways individually, so nothing
-  // here needs an element of its own to sway with.
+  // What a row of overlapping circles actually produces is one specific
+  // top edge: a chain of upward bulges meeting at cusps. That edge can be
+  // drawn directly, as a path of `A` arc commands with jittered radii, and
+  // it is almost all of what you can see — the next band forward covers
+  // the rest of each band, so the hundreds of crown interiors underneath
+  // were being painted over. Nine paths a band give the same read as three
+  // hundred circles.
   //
-  // Colour comes from the band the crowns grow on, in three tones. One
-  // scene-wide foliage colour cannot serve bands running from hazy mint
-  // at the vanishing line to near-black green at the bottom of the frame:
-  // at the back the crowns glared and on the near plane they were within
-  // a few percent of the band under them and vanished. Three tones rather
-  // than one because a canopy of identical greens reads as a texture
-  // swatch, where a real one is mottled — some crowns catching the light,
-  // others in the shade of the ones beside them.
+  // Colour comes from the band the canopy grows on, in three tones. One
+  // scene-wide foliage colour cannot serve bands running from hazy mint at
+  // the vanishing line to near-black green at the bottom of the frame: at
+  // the back it glared and on the near plane it was within a few percent
+  // of the band under it and vanished. Three tones because a canopy of one
+  // green reads as a texture swatch, where a real one is mottled — some of
+  // it catching the light, some in the shade of what is beside it.
   //
-  // The cost of tying colour to the band is that a jungle canopy no
-  // longer turns with the season. That is the right answer anyway: it is
+  // The cost of tying colour to the band is that a jungle canopy no longer
+  // turns with the season. That is the right answer anyway: it is
   // evergreen.
+
+  // One chain of arcs from fromX to toX, following whatever line `yAt`
+  // returns. Left to right with sweep-flag 1 puts every arc above its
+  // chord; right to left with the same flag puts it below — which is how
+  // one function gives a blob both a lumpy top and a lumpy underside.
+  //
+  // Radius and step are rolled per arc and the step is kept under 2r, so
+  // neighbouring arcs meet at a cusp the way two overlapping circles do.
+  // Equal steps give a scalloped border; unequal ones give foliage.
+  function bumpRun(fromX, toX, yAt, radius, rng, jitter) {
+    const dir = toX > fromX ? 1 : -1;
+    let x = fromX;
+    let d = '';
+    // The loop is bounded as well as conditioned: a rounding case that
+    // stopped advancing would otherwise hang the display on mount.
+    for (let guard = 0; guard < 500 && dir * (toX - x) > 0.5; guard++) {
+      const r = radius * (0.55 + rng() * 0.95);
+      let nx = x + dir * r * (0.8 + rng() * 0.9);
+      if (dir * (nx - toX) > 0) nx = toX;
+      const ny = yAt(nx) + (rng() - 0.5) * jitter;
+      d += `A${r.toFixed(1)},${r.toFixed(1)} 0 0 1 ${nx.toFixed(1)},${ny.toFixed(1)}`;
+      x = nx;
+    }
+    return d;
+  }
+
+  // A closed lump of canopy: bumpy over the top, bumpy underneath, and
+  // tapering to nothing at both ends. The taper is the part that matters
+  // — run at a constant height the two edges are joined by a vertical
+  // line at each end and the patch reads as a rectangle with a textured
+  // top, which is what the first pass drew.
+  function canopyBlob(x0, x1, centreAt, halfHeight, radius, rng) {
+    const span = x1 - x0 || 1;
+    const swell = (x) => halfHeight * Math.sin(Math.PI * clamp01((x - x0) / span));
+    const yTop = (x) => centreAt(x) - swell(x);
+    const yBot = (x) => centreAt(x) + swell(x);
+    return `M${x0.toFixed(1)},${centreAt(x0).toFixed(1)}` +
+      bumpRun(x0, x1, yTop, radius, rng, radius * 0.45) +
+      bumpRun(x1, x0, yBot, radius * 0.85, rng, radius * 0.35) +
+      'Z';
+  }
+
   function buildCanopy(svg, crest, index, clipId, visibleDepth, band, pack, species, rng) {
     // The clip sits on the outer group and the sway on the inner one. Both
     // on the same element and the skew would drag the already-clipped
-    // crowns up past the crest in a high wind.
+    // canopy up past the crest in a high wind.
     const clip = svgEl('g', { 'clip-path': `url(#${clipId})` });
     const g = svgEl('g', { class: 'landscape-forest' });
     clip.appendChild(g);
 
-    // Signed: one tone below the band and two above. All three lighter
-    // and the canopy washes the band out wherever it covers it, which is
-    // everywhere — the whole plane drifted pale and the jungle came out
-    // mint. Shade in a canopy is what gives it depth anyway.
-    const tones = [-0.16, 0.04, 0.16].map((t) => {
-      const rgb = hexRgb(band.fill);
-      const tone = svgEl('g', { fill: t < 0 ? darken(rgb, -t) : lighten(rgb, t) });
-      g.appendChild(tone);
-      return tone;
-    });
-
-    const count = Math.round(pack.forestDensity * Math.max(0.5, 1 - index * 0.09));
+    const rgb = hexRgb(band.fill);
     const depth = visibleDepth + 20;
-    const spire = species.crownShape === 'spire';
-    // Nearer bands get bigger crowns, which is the only perspective cue a
+    // Nearer bands get bigger lobes, which is the only perspective cue a
     // canopy has: it is the same trees all the way back.
-    const size = 13 * (1 + index * 0.22);
+    const radius = 11 * (1 + index * 0.24);
 
-    for (let i = 0; i < count; i++) {
-      const x = ((i + 0.5) / count + (rng() - 0.5) * 1.6 / count) * VIEW_W;
-      const y = crestYAt(crest, x) + 4 + rng() * depth;
-      // A wide size range, not a narrow one. Crowns within a few percent
-      // of each other tile into a dot pattern however many there are;
-      // what breaks the pattern is small ones filling the gaps between
-      // big ones.
-      const r = size * (0.26 + rng() * 0.7);
-      const tone = tones[Math.floor(rng() * tones.length)];
-      if (spire) {
-        tone.appendChild(svgEl('polygon', {
-          points: pts([[x, y - r * 2.6], [x + r * 0.8, y], [x - r * 0.8, y]])
-        }));
-      } else {
-        tone.appendChild(svgEl('circle', {
-          cx: x.toFixed(1),
-          cy: (y - r * 0.85).toFixed(1),
-          r: r.toFixed(1)
-        }));
+    // The band's own edge is already the canopy's silhouette (see
+    // bumpyCrestPath), so all that is left here is the mottling: patches
+    // of light and shade lying over it. Not full-width layers of tone —
+    // three of those stack into stripes, and what a canopy has is
+    // irregular masses.
+    [[lighten(rgb, 0.16), 7, 0.02], [darken(rgb, 0.15), 6, 0.3]].forEach(
+      ([fill, patches, downBias]) => {
+        for (let i = 0; i < patches; i++) {
+          const w = VIEW_W * (0.08 + rng() * 0.18);
+          const x0 = (rng() * 1.15 - 0.1) * VIEW_W;
+          const centre = depth * (downBias + rng() * 0.45);
+          const centreAt = (x) => crestYAt(crest, x) + centre;
+          const half = depth * (0.12 + rng() * 0.22);
+          g.appendChild(svgEl('path', {
+            fill,
+            d: canopyBlob(x0, x0 + w, centreAt, half, radius * 0.8, rng)
+          }));
+        }
       }
-    }
+    );
+
     svg.appendChild(clip);
   }
 
@@ -1425,7 +1483,8 @@
         pack.canopyEverywhere
           ? (svg, crest, i, clipId, depth, band) =>
             buildCanopy(svg, crest, i, clipId, depth, band, pack, canopySpecies, rng)
-          : null
+          : null,
+        pack.canopyEverywhere ? 11 : 0
       );
       if (!pack.canopyEverywhere) {
         buildForestLine(mid.svg, mid.crests[0], pack, canopySpecies, rng, pack.forestDensity);
@@ -1444,7 +1503,8 @@
         pack.canopyEverywhere
           ? (svg, crest, i, clipId, depth, band) =>
             buildCanopy(svg, crest, i + pack.mid.length, clipId, depth, band, pack, canopySpecies, rng)
-          : null
+          : null,
+        pack.canopyEverywhere ? 11 * (1 + pack.mid.length * 0.24) : 0
       );
       if (pack.foreground === 'fronds') buildUndergrowth(near.svg, rng);
       else buildBushes(near.svg, near.crests, rng);
