@@ -168,12 +168,14 @@
       // things standing out of it are palms.
       species: 'palm',
       canopySpecies: 'broadleaf',
-      midTrees: 14,
-      // Four times what a temperate forest line needs. Below about three
-      // hundred a band the crowns stay visibly separate and the canopy
-      // reads as shrubs dotted on a lawn rather than as closed jungle.
-      // Affordable only because a canopy crown is one bare node.
-      forestDensity: 430,
+      // Palms standing out of the canopy, per band. They are planted
+      // inside the band rather than over the finished plane, so the band
+      // in front buries their feet.
+      // Two a band, not three: fewer and larger reads as a jungle with
+      // emergents standing out of it, where more and smaller reads as a
+      // field of sticks.
+      emergentsPerBand: 2,
+      emergentFill: '#63b45c',
       canopyEverywhere: true,
       foreground: 'fronds'
     }
@@ -466,12 +468,33 @@
   // one edge — and the two tones ended up so close that the silhouette
   // was invisible anyway. This costs nothing: it is the same one path per
   // band, with its top edge drawn as arcs.
-  function bumpyCrestPath(points, bottomY, radius, rng) {
-    const yAt = (x) => crestYAt(points, x);
-    const x0 = -radius * 3;
-    const x1 = VIEW_W + radius * 3;
+  // Vegetation stands higher at the sides of the frame than in the middle,
+  // so the scene is looked at through an arch of it rather than over a
+  // level hedge. It is what the reference does and it is most of why that
+  // image feels like being inside a jungle instead of looking at one: the
+  // eye is caged. Zero at the centre of the frame, full at both edges, and
+  // stronger on the nearer bands, which is what turns a flat bow into
+  // depth.
+  const ARCH_FALLOFF = 2.6;
+
+  function archLift(x, amount) {
+    // Raised to a power, so the lift is concentrated in the outer sixth of
+    // the frame instead of bowing the whole width. A plain sine bow was
+    // the first attempt and it did nothing visible: it lifted the near
+    // bands only as far as the middle bands already sat, so the silhouette
+    // against the sky never changed. Confined to the edges, the same
+    // amount of lift can be several times larger — which is what puts a
+    // wall of vegetation up each side of the frame rather than a gentle
+    // curve under everything.
+    return amount * Math.pow(1 - Math.sin(Math.PI * clamp01(x / VIEW_W)), ARCH_FALLOFF);
+  }
+
+  function bumpyCrestPath(points, bottomY, size, rng, arch) {
+    const yAt = (x) => crestYAt(points, x) - archLift(x, arch);
+    const x0 = -size * 3;
+    const x1 = VIEW_W + size * 3;
     return `M${x0.toFixed(1)},${yAt(x0).toFixed(1)}` +
-      bumpRun(x0, x1, yAt, radius, rng, radius * 0.7) +
+      leafRun(x0, x1, yAt, size, rng, 1) +
       `L${x1.toFixed(1)},${bottomY} L${x0.toFixed(1)},${bottomY} Z`;
   }
 
@@ -795,7 +818,7 @@
   // not interleave with anything: unlike the mountains, the whole middle
   // ground is in front of every cloud and the whole foreground is in front
   // of the middle ground.
-  function buildBandPlane(className, bands, backPct, frontPct, rng, onBand, bumpRadius) {
+  function buildBandPlane(className, bands, backPct, frontPct, rng, onBand, bumpRadius, archBase) {
     const host = document.createElement('div');
     host.className = `landscape-plane ${className} landscape-part`;
     const svg = svgEl('svg', {
@@ -813,8 +836,18 @@
       // One shape, used for both the fill and the clip, so anything drawn
       // on this band can never spill past the edge it is supposed to stop
       // at — including the arcs of a foliage edge.
+      // The arch grows toward the front, so the sides close in as the
+      // vegetation gets nearer.
+      // Counted across both planes, not restarted on each. Restarting it
+      // gave the foreground the weakest arch of anything on screen, which
+      // is exactly backwards: the nearest vegetation is what closes in.
+      const bandArch = bumpRadius ? (archBase || 0) + i * (archBase > 100 ? 160 : 40) : 0;
+      // Everything that sits on this band reads its height through this,
+      // not through crestYAt directly, or it will sit below the arched
+      // edge at the sides of the frame and the lift will look like a gap.
+      const crestAt = (x) => crestYAt(points, x) - archLift(x, bandArch);
       const bandD = bumpRadius
-        ? bumpyCrestPath(points, VIEW_H, bumpRadius * (1 + i * 0.24), rng)
+        ? bumpyCrestPath(points, VIEW_H, bumpRadius * (1 + i * 0.24), rng, bandArch)
         : crestPath(points, VIEW_H);
 
       const clipId = `landscape-band-clip-${className}-${i}-${Math.floor(rng() * 1e6)}`;
@@ -838,7 +871,7 @@
       // strip down to the next crest is ever visible, which is why the
       // depth is handed over rather than left to the caller to guess.
       if (onBand) {
-        onBand(svg, points, i, clipId, pctY((frontPct - backPct) / Math.max(1, bands.length - 1)), band);
+        onBand(svg, crestAt, i, clipId, pctY((frontPct - backPct) / Math.max(1, bands.length - 1)), band);
       }
 
       // Snow settles along the crest, where it would actually lie:
@@ -850,7 +883,7 @@
       // the whole point of giving each its own threshold.
       const snow = snowPatches(
         22 + i * 4,
-        (x) => crestYAt(points, x) + 3,
+        (x) => crestAt(x) + 3,
         rng,
         VIEW_W * 0.034,
         6,
@@ -1166,8 +1199,18 @@
         fill: 'var(--foliage-trunk)'
       }));
     } else if (species.crownShape === 'palm') {
-      const h = 52 * scale;
-      const frondLen = 21 * scale;
+      // The crown has to be wide against the stem, not proportional to a
+      // real palm's. At 40% of the stem's height the fronds read as a
+      // knob on a stick from any distance at all, and eighteen of those
+      // in a canopy are eighteen sticks.
+      // Tall, because an emergent has to clear the band drawn in front of
+      // it as well as its own. Its foot is planted well below its own
+      // crest so the canopy buries it, and the band in front then covers
+      // roughly another crest's worth on top of that — at 46 units of
+      // stem the crown was being swallowed along with the trunk on every
+      // band but the nearest.
+      const h = 72 * scale;
+      const frondLen = 38 * scale;
       // The stem leans, and the whorl sits on top of it rather than at the
       // origin, so a stand of palms doesn't read as a row of identical
       // uprights.
@@ -1186,7 +1229,7 @@
         // their fronds in the same places.
         const angle = -168 + (i / (count - 1)) * 156 + (rng() - 0.5) * 16;
         crown.appendChild(svgEl('path', {
-          d: frondPath(frondLen * (0.78 + rng() * 0.44), 5.5 * scale),
+          d: frondPath(frondLen * (0.78 + rng() * 0.44), 8 * scale),
           fill: 'var(--foliage)',
           transform: `rotate(${angle.toFixed(1)})`
         }));
@@ -1308,23 +1351,58 @@
     return d;
   }
 
-  // A closed lump of canopy: bumpy over the top, bumpy underneath, and
-  // tapering to nothing at both ends. The taper is the part that matters
-  // — run at a constant height the two edges are joined by a vertical
-  // line at each end and the patch reads as a rectangle with a textured
-  // top, which is what the first pass drew.
-  function canopyBlob(x0, x1, centreAt, halfHeight, radius, rng) {
+  // The same idea as bumpRun, but the lobes are leaves rather than circle
+  // tops: each one rises to a point instead of curving over. Two
+  // quadratics per leaf, up one side and down the other, with the control
+  // points pushed outward so the flanks are convex and the apex is a
+  // cusp. A chain of circular arcs gives a row of dots, which is what a
+  // jungle canopy is exactly not — from above it is all leaf tips, and
+  // the tips are what the eye reads.
+  //
+  // Heights vary by a factor of six across the run, not by a few percent.
+  // Even lobes read as a decorative border however leafy each one is; the
+  // raggedness is the whole thing.
+  function leafRun(fromX, toX, yAt, size, rng, lean) {
+    const dir = toX > fromX ? 1 : -1;
+    let x = fromX;
+    let d = '';
+    for (let guard = 0; guard < 600 && dir * (toX - x) > 0.5; guard++) {
+      const w = size * (0.5 + rng() * 1.0);
+      let nx = x + dir * w;
+      if (dir * (nx - toX) > 0) nx = toX;
+      const y0 = yAt(x);
+      const y1 = yAt(nx);
+      // Up is negative y for a top edge and positive for an underside,
+      // which is what `lean` carries along with the sideways tilt.
+      const h = size * (0.35 + rng() * 2.0) * lean;
+      const midX = (x + nx) / 2 + (rng() - 0.5) * w * 0.5;
+      const apexY = (y0 + y1) / 2 - h;
+      d += `Q${(x + (midX - x) * 0.35).toFixed(1)},${(y0 - h * 0.62).toFixed(1)} ` +
+        `${midX.toFixed(1)},${apexY.toFixed(1)}` +
+        `Q${(nx - (nx - midX) * 0.35).toFixed(1)},${(y1 - h * 0.62).toFixed(1)} ` +
+        `${nx.toFixed(1)},${y1.toFixed(1)}`;
+      x = nx;
+    }
+    return d;
+  }
+
+  // A closed clump of vegetation: leaf tips over the top, a softer lumpy
+  // underside, tapering to nothing at both ends. The taper is the part
+  // that matters — run at a constant height the two edges are joined by a
+  // vertical line at each end and the clump reads as a rectangle with a
+  // textured top.
+  function canopyClump(x0, x1, centreAt, halfHeight, size, rng) {
     const span = x1 - x0 || 1;
     const swell = (x) => halfHeight * Math.sin(Math.PI * clamp01((x - x0) / span));
     const yTop = (x) => centreAt(x) - swell(x);
     const yBot = (x) => centreAt(x) + swell(x);
     return `M${x0.toFixed(1)},${centreAt(x0).toFixed(1)}` +
-      bumpRun(x0, x1, yTop, radius, rng, radius * 0.45) +
-      bumpRun(x1, x0, yBot, radius * 0.85, rng, radius * 0.35) +
+      leafRun(x0, x1, yTop, size, rng, 1) +
+      bumpRun(x1, x0, yBot, size * 0.7, rng, size * 0.3) +
       'Z';
   }
 
-  function buildCanopy(svg, crest, index, clipId, visibleDepth, band, pack, species, rng) {
+  function buildCanopy(svg, crestAt, index, clipId, visibleDepth, band, pack, species, rng) {
     // The clip sits on the outer group and the sway on the inner one. Both
     // on the same element and the skew would drag the already-clipped
     // canopy up past the crest in a high wind.
@@ -1334,30 +1412,76 @@
 
     const rgb = hexRgb(band.fill);
     const depth = visibleDepth + 20;
-    // Nearer bands get bigger lobes, which is the only perspective cue a
-    // canopy has: it is the same trees all the way back.
-    const radius = 11 * (1 + index * 0.24);
+    // Nearer bands get bigger leaves, which is the only perspective cue a
+    // canopy has: it is the same plants all the way back.
+    const size = 11 * (1 + index * 0.24);
 
     // The band's own edge is already the canopy's silhouette (see
-    // bumpyCrestPath), so all that is left here is the mottling: patches
-    // of light and shade lying over it. Not full-width layers of tone —
-    // three of those stack into stripes, and what a canopy has is
-    // irregular masses.
-    [[lighten(rgb, 0.16), 7, 0.02], [darken(rgb, 0.15), 6, 0.3]].forEach(
-      ([fill, patches, downBias]) => {
-        for (let i = 0; i < patches; i++) {
-          const w = VIEW_W * (0.08 + rng() * 0.18);
-          const x0 = (rng() * 1.15 - 0.1) * VIEW_W;
-          const centre = depth * (downBias + rng() * 0.45);
-          const centreAt = (x) => crestYAt(crest, x) + centre;
-          const half = depth * (0.12 + rng() * 0.22);
+    // bumpyCrestPath), so what is left here is the mass under it. You
+    // cannot see the ground in a jungle — only the tops of the plants —
+    // so this is not a scatter of highlights over a visible surface, it
+    // is enough overlapping clumps that no band fill shows through
+    // anywhere. Fourteen a band, in light and shade, at every size from a
+    // tenth of the frame to a third of it.
+    [[lighten(rgb, 0.17), 8, 0.0], [darken(rgb, 0.16), 6, 0.22]].forEach(
+      ([fill, clumps, downBias]) => {
+        for (let i = 0; i < clumps; i++) {
+          const w = VIEW_W * (0.1 + rng() * 0.24);
+          // Spread past both edges, so the run of clumps has no seam at
+          // the sides of the frame.
+          const x0 = (rng() * 1.3 - 0.15) * VIEW_W;
+          const centre = depth * (downBias + rng() * 0.5);
+          const centreAt = (x) => crestAt(x) + centre;
+          const half = depth * (0.16 + rng() * 0.28);
           g.appendChild(svgEl('path', {
             fill,
-            d: canopyBlob(x0, x0 + w, centreAt, half, radius * 0.8, rng)
+            d: canopyClump(x0, x0 + w, centreAt, half, size * 0.8, rng)
           }));
         }
       }
     );
+
+    // The emergent palms go in here rather than over the finished plane,
+    // and they are drawn with the pack's own `species`, not its
+    // `canopySpecies`. The two used to be handed to this function the
+    // other way round, which drew every emergent as a broadleaf crown:
+    // eighteen small round bushes where the palms should have been, and
+    // no palm anywhere in the jungle but the corner fronds.
+    // and that is the whole difference between a palm standing in a
+    // jungle and a palm standing on a lawn. Planted deep in the band, they
+    // are buried to the waist by the band in front before the scene is
+    // finished: what shows is a crown and a stub of stem coming out of the
+    // greenery, which is all you ever see of an emergent. Drawn over the
+    // plane afterwards, the whole stem showed down to a hard line on a
+    // flat surface.
+    if (pack.emergentsPerBand && index < pack.mid.length + pack.near.length - 1) {
+      for (let i = 0; i < pack.emergentsPerBand; i++) {
+        const x = ((i + 0.5) / pack.emergentsPerBand + (rng() - 0.5) * 1.2 / pack.emergentsPerBand) * VIEW_W;
+        // Well below the crest: the deeper the foot, the less stem shows.
+        const y = crestAt(x) + depth * (0.3 + rng() * 0.4);
+        const scale = (1.6 + rng() * 1.0) * (1 + index * 0.2);
+        const palm = placeCrown(species, x, y, scale, CROWN_SWAY_MULT, rng);
+        // Toned from the band it stands in, like the canopy, but pushed
+        // well past the canopy's lightest tone. An emergent is only
+        // readable as one if it separates from the mass behind it, and on
+        // the scene-wide foliage colour every palm sat at the same green
+        // as the canopy and disappeared into it. The stem goes the other
+        // way, darker than anything around it, which is what a slim trunk
+        // against a lit canopy actually looks like.
+        // Mixed from the band toward the pack's own emergent green, more
+        // of it on the nearer bands. Lightening the band was not enough
+        // on its own: 45% toward white off a near band that is already
+        // near-black green still lands inside the canopy's own range, and
+        // 55% lands on grey. A colour of its own with the band's haze
+        // mixed back in separates at every depth without going chalky.
+        palm.style.setProperty(
+          '--foliage',
+          mix(rgb, hexRgb(pack.emergentFill), Math.min(0.85, 0.5 + index * 0.07))
+        );
+        palm.style.setProperty('--foliage-trunk', darken(rgb, 0.35));
+        g.appendChild(palm);
+      }
+    }
 
     svg.appendChild(clip);
   }
@@ -1482,14 +1606,18 @@
         'landscape-plane--mid', pack.mid, VANISH_PCT, MID_FRONT_PCT, rng,
         pack.canopyEverywhere
           ? (svg, crest, i, clipId, depth, band) =>
-            buildCanopy(svg, crest, i, clipId, depth, band, pack, canopySpecies, rng)
+            buildCanopy(svg, crest, i, clipId, depth, band, pack, species, rng)
           : null,
-        pack.canopyEverywhere ? 11 : 0
+        pack.canopyEverywhere ? 11 : 0,
+        pack.canopyEverywhere ? 30 : 0
       );
       if (!pack.canopyEverywhere) {
         buildForestLine(mid.svg, mid.crests[0], pack, canopySpecies, rng, pack.forestDensity);
+        // The jungle's emergents are planted inside each band by
+        // buildCanopy, so that the band in front buries their feet. Trees
+        // added here are drawn over the finished plane and stand on it.
+        buildMidTrees(mid.svg, mid.crests, pack, species, rng);
       }
-      buildMidTrees(mid.svg, mid.crests, pack, species, rng);
       this.root.appendChild(mid.host);
       parts.push(mid.host);
 
@@ -1502,9 +1630,10 @@
         'landscape-plane--near', pack.near, MID_FRONT_PCT, NEAR_FRONT_PCT, rng,
         pack.canopyEverywhere
           ? (svg, crest, i, clipId, depth, band) =>
-            buildCanopy(svg, crest, i + pack.mid.length, clipId, depth, band, pack, canopySpecies, rng)
+            buildCanopy(svg, crest, i + pack.mid.length, clipId, depth, band, pack, species, rng)
           : null,
-        pack.canopyEverywhere ? 11 * (1 + pack.mid.length * 0.24) : 0
+        pack.canopyEverywhere ? 11 * (1 + pack.mid.length * 0.24) : 0,
+        pack.canopyEverywhere ? 240 : 0
       );
       if (pack.foreground === 'fronds') buildUndergrowth(near.svg, rng);
       else buildBushes(near.svg, near.crests, rng);
