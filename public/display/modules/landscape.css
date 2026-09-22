@@ -313,6 +313,12 @@
   transition: opacity 2.5s ease, transform 2.5s ease;
 }
 
+/* The emergents' own layer, between the two ground planes. Same z-index
+   as everything else in the scenery group; DOM order is what puts it in
+   front of the middle ground and behind the foreground. Its SVG must not
+   clip, since a palm's crown reaches well above the layer's own box. */
+.landscape-plane--emergent svg { overflow: visible; }
+
 /* ------------------------------------------------ the jungle foreground */
 
 /* The fronds hanging into the top corners, which frame the jungle the way

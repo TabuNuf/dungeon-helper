@@ -171,11 +171,16 @@
       // Palms standing out of the canopy, per band. They are planted
       // inside the band rather than over the finished plane, so the band
       // in front buries their feet.
-      // Two a band, not three: fewer and larger reads as a jungle with
-      // emergents standing out of it, where more and smaller reads as a
-      // field of sticks.
-      emergentsPerBand: 2,
-      emergentFill: '#63b45c',
+      // Palms standing out of the canopy, in a layer of their own. Nine
+      // rather than the eighteen the per-band version planted: fewer and
+      // larger reads as a jungle with emergents in it, where more and
+      // smaller reads as a field of sticks.
+      emergents: 8,
+      // Darker than the canopy, not lighter. An emergent up against the
+      // hazy middle distance is a silhouette against it, which is what
+      // the reference shows; a bright green one reads as something
+      // growing in the foreground that has been put in the wrong place.
+      emergentFill: '#2d6b39',
       canopyEverywhere: true,
       foreground: 'fronds'
     }
@@ -1177,7 +1182,7 @@
   // than as branch chains. At that size a full chain is a few hundred
   // invisible nodes per tree, and the wind still has to be legible, so
   // each crown is one mass with one rotation about its own foot.
-  function crownShape(species, scale, rng) {
+  function crownShape(species, scale, rng, stemUnits) {
     const g = svgEl('g', { class: 'landscape-crown' });
     if (species.crownShape === 'spire') {
       const h = 46 * scale;
@@ -1209,8 +1214,13 @@
       // roughly another crest's worth on top of that — at 46 units of
       // stem the crown was being swallowed along with the trunk on every
       // band but the nearest.
-      const h = 72 * scale;
-      const frondLen = 38 * scale;
+      // Trunk length and crown size are separate knobs, because on a palm
+      // they are unrelated: an emergent is a long bare stem with a modest
+      // crown on the end of it. Tied together, making the crown reach high
+      // enough to clear the foreground also made it enormous, and the
+      // palms came out as giant leaves floating over the canopy.
+      const h = stemUnits || 46 * scale;
+      const frondLen = 30 * scale;
       // The stem leans, and the whorl sits on top of it rather than at the
       // origin, so a stand of palms doesn't read as a row of identical
       // uprights.
@@ -1225,11 +1235,14 @@
       const crown = svgEl('g', { transform: `translate(${lean.toFixed(1)}, ${(-h).toFixed(1)})` });
       const count = 6 + Math.floor(rng() * 3);
       for (let i = 0; i < count; i++) {
-        // A fan across the upper half, jittered, so no two palms have
-        // their fronds in the same places.
-        const angle = -168 + (i / (count - 1)) * 156 + (rng() - 0.5) * 16;
+        // The fan runs past horizontal at both ends, so the outer fronds
+        // hang below the crown instead of standing up with the rest. An
+        // upward-only fan is a burst of spikes, which reads as a grass
+        // tuft or a sea urchin at any size — the droop is what makes the
+        // silhouette a palm.
+        const angle = -200 + (i / (count - 1)) * 220 + (rng() - 0.5) * 14;
         crown.appendChild(svgEl('path', {
-          d: frondPath(frondLen * (0.78 + rng() * 0.44), 8 * scale),
+          d: frondPath(frondLen * (0.78 + rng() * 0.44), 9 * scale, frondLen * 0.42),
           fill: 'var(--foliage)',
           transform: `rotate(${angle.toFixed(1)})`
         }));
@@ -1266,9 +1279,9 @@
   // group that is positioned: the animation's first frame would snap it
   // back to the origin. The inner group pivots on its own fill box's
   // bottom centre, which is where the trunk meets the ground.
-  function placeCrown(species, x, y, scale, mult, rng) {
+  function placeCrown(species, x, y, scale, mult, rng, stemUnits) {
     const holder = svgEl('g', { transform: `translate(${x.toFixed(1)}, ${y.toFixed(1)})` });
-    const crown = crownShape(species, scale, rng);
+    const crown = crownShape(species, scale, rng, stemUnits);
     crown.style.setProperty('--crown-mult', String(mult));
     holder.appendChild(crown);
     return holder;
@@ -1441,49 +1454,73 @@
       }
     );
 
-    // The emergent palms go in here rather than over the finished plane,
-    // and they are drawn with the pack's own `species`, not its
-    // `canopySpecies`. The two used to be handed to this function the
-    // other way round, which drew every emergent as a broadleaf crown:
-    // eighteen small round bushes where the palms should have been, and
-    // no palm anywhere in the jungle but the corner fronds.
-    // and that is the whole difference between a palm standing in a
-    // jungle and a palm standing on a lawn. Planted deep in the band, they
-    // are buried to the waist by the band in front before the scene is
-    // finished: what shows is a crown and a stub of stem coming out of the
-    // greenery, which is all you ever see of an emergent. Drawn over the
-    // plane afterwards, the whole stem showed down to a hard line on a
-    // flat surface.
-    if (pack.emergentsPerBand && index < pack.mid.length + pack.near.length - 1) {
-      for (let i = 0; i < pack.emergentsPerBand; i++) {
-        const x = ((i + 0.5) / pack.emergentsPerBand + (rng() - 0.5) * 1.2 / pack.emergentsPerBand) * VIEW_W;
-        // Well below the crest: the deeper the foot, the less stem shows.
-        const y = crestAt(x) + depth * (0.3 + rng() * 0.4);
-        const scale = (1.6 + rng() * 1.0) * (1 + index * 0.2);
-        const palm = placeCrown(species, x, y, scale, CROWN_SWAY_MULT, rng);
-        // Toned from the band it stands in, like the canopy, but pushed
-        // well past the canopy's lightest tone. An emergent is only
-        // readable as one if it separates from the mass behind it, and on
-        // the scene-wide foliage colour every palm sat at the same green
-        // as the canopy and disappeared into it. The stem goes the other
-        // way, darker than anything around it, which is what a slim trunk
-        // against a lit canopy actually looks like.
-        // Mixed from the band toward the pack's own emergent green, more
-        // of it on the nearer bands. Lightening the band was not enough
-        // on its own: 45% toward white off a near band that is already
-        // near-black green still lands inside the canopy's own range, and
-        // 55% lands on grey. A colour of its own with the band's haze
-        // mixed back in separates at every depth without going chalky.
-        palm.style.setProperty(
-          '--foliage',
-          mix(rgb, hexRgb(pack.emergentFill), Math.min(0.85, 0.5 + index * 0.07))
-        );
-        palm.style.setProperty('--foliage-trunk', darken(rgb, 0.35));
-        g.appendChild(palm);
-      }
+    svg.appendChild(clip);
+  }
+
+  // The emergents get a layer of their own, between the middle ground and
+  // the foreground, and that placement is the whole point of them.
+  //
+  // They were first planted inside each band, so the band in front would
+  // bury their feet — which is what stops a palm standing on a lawn, and
+  // it worked. What it also did was bury most of the palm: the bands
+  // overlap heavily, so everything drawn on band 1 sits behind bands 2, 3
+  // and the entire near plane, and only the nearest two or three
+  // emergents read at all. Taller stems and a colour of their own both
+  // helped and neither fixed it, because the problem was the stacking
+  // order rather than the drawing.
+  //
+  // Drawn here, an emergent is occluded by the near plane and by nothing
+  // else. Its feet go *below* the near plane's own back edge, so they are
+  // still buried — the near plane does the job all four middle bands were
+  // doing — and everything above that is free. It can be as large as it
+  // needs to be.
+  const EMERGENT_FOOT_BACK_PCT = 80;
+  const EMERGENT_FOOT_FRONT_PCT = 96;
+
+  function buildEmergents(pack, species, rng) {
+    const host = document.createElement('div');
+    host.className = 'landscape-plane landscape-plane--emergent landscape-part';
+    const svg = svgEl('svg', {
+      viewBox: `0 0 ${VIEW_W} ${VIEW_H}`,
+      preserveAspectRatio: 'none'
+    });
+
+    const count = pack.emergents;
+    const hazeTo = hexRgb(pack.mid[0].fill);
+    const own = hexRgb(pack.emergentFill);
+
+    for (let i = 0; i < count; i++) {
+      const x = ((i + 0.5) / count + (rng() - 0.5) * 1.3 / count) * VIEW_W;
+      // Height and foot depth are rolled separately, and that is the
+      // whole reason these read as individual palms. Derived from one
+      // roll they moved in lockstep: a deeper foot came with a longer
+      // stem and the two cancelled, so all nine crowns landed within two
+      // percent of the same height and merged into a dark stripe along
+      // the canopy. Real emergents vary enormously in height, and it is
+      // the variation that makes them countable.
+      const t = rng();
+      const footDepth = rng();
+      const footPct = EMERGENT_FOOT_BACK_PCT +
+        (EMERGENT_FOOT_FRONT_PCT - EMERGENT_FOOT_BACK_PCT) * footDepth;
+      // The crown is modest — nine to fourteen percent of the frame across
+      // — and the stem is whatever it takes to lift it clear. The foot is
+      // planted inside the foreground so it is buried, and the
+      // foreground's own leaf tips reach to about 65% of the scene, so
+      // that is a sixth to a third of the scene's height of trunk. A
+      // deeper foot gets a longer stem, so every crown lands in the band
+      // between 60% and 73% whatever its depth.
+      const scale = 1.5 + t * 0.8;
+      const stemPct = 15 + footDepth * 9 + rng() * 9;
+      const palm = placeCrown(
+        species, x, pctY(footPct), scale, CROWN_SWAY_MULT, rng, pctY(stemPct)
+      );
+      palm.style.setProperty('--foliage', mix(hazeTo, own, 0.45 + t * 0.5));
+      palm.style.setProperty('--foliage-trunk', mix(hazeTo, darken(own, 0.5), 0.55 + t * 0.4));
+      svg.appendChild(palm);
     }
 
-    svg.appendChild(clip);
+    host.appendChild(svg);
+    return host;
   }
 
   // The handful of trees standing on the middle-ground crests — the ones
@@ -1620,6 +1657,15 @@
       }
       this.root.appendChild(mid.host);
       parts.push(mid.host);
+
+      // Between the two ground planes: after the middle ground, so no
+      // middle band can bury them, and before the foreground, so the
+      // foreground still buries their feet.
+      if (pack.emergents) {
+        const emergents = buildEmergents(pack, species, rng);
+        this.root.appendChild(emergents);
+        parts.push(emergents);
+      }
 
       // In the jungle the near plane carries canopy as well. There is no
       // grass anywhere in a rainforest: the green runs unbroken from the
