@@ -4,16 +4,22 @@
 
 /* NightTintUI. A flat overlay rather than a filter -- see the module's
    own comment for why composing with ThemeUI's #scene filter isn't
-   viable. Shares z-index 2 with Horizon/SeasonalTree/GroundSnow but is
+   viable. Shares z-index 4 with Horizon/SeasonalTree/GroundSnow but is
    mounted last of that group (index.html), so DOM order puts it on top
    of all three -- the same "shared z-index, DOM order breaks the tie"
-   convention #horizon-line already uses. Sits below Clouds/Precipitation
-   (z-index 3) on purpose: weather effects keep their own established
-   coloring regardless of time of day. */
+   convention #horizon-line already uses.
+   
+   It covers the sky, the sun and moon and the clouds (1 to 3) and stays
+   below precipitation, fog and the lightning flash (5). Rain and snow
+   are between the viewer and the scene, so they keep their own coloring
+   regardless of time of day; clouds no longer do, because they're part
+   of the sky at the same distance as everything else this dims, and an
+   undimmed white cloud over a tinted midnight scene read as a hole in
+   the night. */
 #night-tint {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 500;
   pointer-events: none;
   background: rgba(15, 25, 55, 0.45);
   opacity: 0;

@@ -46,3 +46,30 @@
   background-repeat: no-repeat;
 }
 #stars.visible { opacity: 0.9; }
+
+/* The overcast veil. A flat grey sheet whose opacity is cloud cover, sat
+   between the celestial bodies (z-index 1) and the cloud layer (3), so as
+   cover rises the sky loses its gradient and the sun goes behind the
+   weather instead of in front of it. Flat rather than a gradient for the
+   same reason #night-tint is flat: a plain colour's opacity animates on
+   its own, where two gradients can't be interpolated between. Night is
+   not its problem -- #night-tint sits above this at z-index 4 and darkens
+   it along with everything else in the scene. */
+#overcast-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  /* A vertical ramp, not one flat grey. The single strongest thing in a
+     photograph of a heavy overcast is the tone running dark overhead to
+     pale just above the horizon: you are looking at the underside of the
+     cloud deck above you and edge-on through it at distance, so it thins
+     and brightens as it recedes. A flat fill throws that away and reads
+     as fog rather than as weather. The gradient itself never changes --
+     only the layer's opacity animates, since CSS can't interpolate
+     between two gradient images -- so a light overcast is a faint wash
+     of this same ramp and a total one is the whole thing. */
+  background: linear-gradient(to bottom, #5c6672 0%, #7c8794 32%, #98a3b0 62%, #c2ccd6 100%);
+  opacity: 0;
+  transition: opacity 4s linear;
+}

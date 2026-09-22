@@ -12,7 +12,7 @@
   position: fixed;
   left: 0;
   bottom: 0;
-  z-index: 5;
+  z-index: 800;
   padding: 3vmin 4vmin;
   padding-left: max(4vmin, env(safe-area-inset-left));
   padding-bottom: max(3vmin, env(safe-area-inset-bottom));

@@ -1,8 +1,13 @@
 // ThemeUI (GM panel) — shows the active theme and whether it's following
 // the region automatically, with a dropdown override and a button to
 // hand control back to the region.
+//
+// The list of themes comes from public/shared/themes.js, not from here.
+// It used to be a literal in this file, and it was missing
+// `tropical-jungle` — the theme `content/regions/tropical-basin.json`
+// ships with — so the one dropdown in the app that offered any themes
+// could not offer that one.
 (function () {
-  const KNOWN_THEMES = ['northern-pine', 'arid-highland', 'coastal-mediterranean', 'temperate-inland'];
 
   const ThemeUI = {
     id: 'theme',
@@ -24,14 +29,14 @@
           <span id="theme-follow-badge" class="badge"></span>
         </div>
         <div class="row">
-          <select id="theme-select">
-            ${KNOWN_THEMES.map((t) => `<option value="${t}">${t}</option>`).join('')}
-          </select>
+          <select id="theme-select"></select>
           <button id="theme-set-btn">Set</button>
           <button id="theme-follow-btn">Follow region</button>
         </div>
       `;
       container.appendChild(section);
+
+      window.WT.fillThemeSelect(section.querySelector('#theme-select'));
 
       this.activeLabel = section.querySelector('#theme-active-label');
       this.followBadge = section.querySelector('#theme-follow-badge');
@@ -51,7 +56,10 @@
 
     renderGM(state, send) {
       this.send = send;
-      this.activeLabel.textContent = state.world.presentation.theme.activeThemeId || '-';
+      const activeId = state.world.presentation.theme.activeThemeId;
+      const active = activeId ? window.WT.themeFor(activeId) : null;
+      this.activeLabel.textContent = active ? window.WT.themeOptionLabel(active) : (activeId || '-');
+      if (activeId) this.themeSelect.value = activeId;
       this.followBadge.textContent = state.world.presentation.theme.followRegion ? 'following region' : 'manually set';
     },
 

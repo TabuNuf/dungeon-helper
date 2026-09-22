@@ -1,0 +1,78 @@
+/* DevOverlayUI — the Ctrl+D perspective grid.
+
+   z-index 1100, above every other layer including the treasure reveal:
+   it is a measuring tool, and a measuring tool that something can cover
+   is not one. `pointer-events: none` so it never intercepts a tap on the
+   display underneath. */
+#dev-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1100;
+  pointer-events: none;
+  font-family: 'SFMono-Regular', Menlo, monospace;
+}
+#dev-overlay.hidden { display: none; }
+
+#dev-overlay svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Stroke widths are in viewBox units against a "none" aspect ratio, so a
+   plain stroke-width comes out as a different thickness horizontally and
+   vertically. vector-effect keeps every line one screen pixel whatever
+   the window shape. */
+.dev-grid-lines line {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+.dev-ray { stroke: rgba(120, 220, 255, 0.28); stroke-width: 1; }
+.dev-band { stroke: rgba(120, 220, 255, 0.55); stroke-width: 1; stroke-dasharray: 6 5; }
+.dev-centre { stroke: rgba(120, 220, 255, 0.35); stroke-width: 1; stroke-dasharray: 3 6; }
+.dev-vanish { stroke: rgba(255, 210, 90, 0.95); stroke-width: 2; }
+
+/* Labels are positioned HTML rather than SVG text, so they aren't
+   stretched by the grid's "none" aspect ratio and can't be clipped off
+   the top edge. Each sits on its line's percentage and lifts itself clear
+   of it, or drops below when there's no room above. */
+.dev-labels, .dev-ranges {
+  position: absolute;
+  inset: 0;
+}
+.dev-label {
+  position: absolute;
+  left: 1vmin;
+  transform: translateY(-115%);
+  white-space: nowrap;
+  font-size: 1.5vmin;
+  color: rgba(150, 230, 255, 0.92);
+  text-shadow: 0 0 0.4vmin rgba(0, 0, 0, 0.9), 0 0 0.9vmin rgba(0, 0, 0, 0.7);
+}
+.dev-label.below { transform: translateY(15%); }
+.dev-label-vanish { color: rgba(255, 215, 110, 1); }
+.dev-label-range {
+  left: auto;
+  right: 1vmin;
+  color: rgba(180, 255, 190, 0.95);
+}
+.dev-range-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed rgba(150, 255, 170, 0.6);
+}
+
+.dev-legend {
+  position: absolute;
+  top: 1vmin;
+  right: 1.5vmin;
+  padding: 0.8vmin 1.2vmin;
+  border-radius: 0.6vmin;
+  background: rgba(0, 0, 0, 0.62);
+  color: rgba(160, 235, 255, 0.95);
+  font-size: 1.6vmin;
+  line-height: 1.45;
+  text-align: right;
+}

@@ -1,0 +1,378 @@
+/* LandscapeUI — the region's whole visual appearance, in three planes.
+   Loaded by the <link> next to this module's <script> in index.html.
+
+   Replaces horizon.css, groundSnow.css, seasonalTree.css and
+   mountains.css, which each styled one slice of the same picture. */
+
+/* No z-index on the layer itself, deliberately, and the same reason
+   #mountains-layer never had one: the far plane's ranges interleave with
+   the clouds by depth -- a mountain is in front of the clouds on the
+   horizon beyond it and behind the clouds overhead -- and a layer with a
+   z-index of its own would create a stacking context and flatten every
+   range into one slot the whole sky could only sit wholly in front of or
+   wholly behind. Each range carries its own z from WT.sceneDepth, and
+   this element exists only to hold them. */
+#landscape-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A pack change crossfades. Each piece fades on its own opacity rather
+   than the layer doing it as a group, for exactly the stacking-context
+   reason above: a group at opacity 0.5 would flatten the ranges for the
+   length of the fade and the clouds would jump in front of the
+   mountains and back. */
+.landscape-part {
+  transition: opacity 1.2s ease;
+}
+.landscape-part.is-fading {
+  opacity: 0;
+}
+
+/* ---------------------------------------------------- the far plane */
+
+/* Stretched to the full width with preserveAspectRatio "none", so the
+   skyline spans the scene at any window shape rather than being
+   letterboxed with sky either side of it. Distortion isn't a concern: a
+   mountain profile has no correct aspect ratio to violate. */
+.mountain-range {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.mountain-range svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------- the two ground planes */
+
+/* Both planes, the two big trees and the drift all sit at z-index 500 and
+   let DOM order break the tie, the same convention the scenery group has
+   always used (see Specification/display-shell.md). The order that
+   matters: middle ground, then foreground, then the trees standing in it,
+   then the snow drift over their feet. NightTintUI is also 500 and mounts
+   after all of it, so the whole landscape dims at night. */
+.landscape-plane {
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+}
+.landscape-plane svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------ snow on the planes */
+
+/* Each patch switches on at its own depth of accumulation (the module
+   gives it a threshold and writes opacity and scale when the bucket
+   moves), so snow arrives as scattered spots that spread and join rather
+   than as one sheet fading up. transform-box is stated rather than left
+   to the initial value, since transform-origin is set in user units. */
+.landscape-snow-patch {
+  fill: #f6fafd;
+  opacity: 0;
+  transform-box: view-box;
+  transition: opacity 3s ease, transform 3s ease;
+}
+
+/* The foreground drift, unchanged from GroundSnowUI: full width, because
+   snowAccumulation is scene-wide state and not something that should only
+   show up wherever a tree happens to be standing. Still below the
+   precipitation layer (600), so falling snow visibly passes in front of
+   what has already landed. */
+.landscape-drift {
+  position: absolute;
+  left: -1vmin;
+  right: -1vmin;
+  bottom: 0;
+  height: 0;
+  z-index: 500;
+  background: linear-gradient(to bottom, #fbfdff, #e9eef3);
+  box-shadow: 0 -0.4vmin 1.2vmin rgba(255, 255, 255, 0.45);
+  transition: height 3s ease, opacity 1.2s ease;
+}
+/* A row of shallow scalloped mounds along the top edge instead of a flat
+   line, so the layer reads as a drift rather than as a solid bar once
+   it's stretched across the whole width of the screen. */
+.landscape-drift::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1.6vmin;
+  height: 3.2vmin;
+  background-image: radial-gradient(circle at 50% 100%, #fbfdff 62%, transparent 64%);
+  background-size: 7vmin 3.2vmin;
+  background-repeat: repeat-x;
+  background-position: bottom;
+}
+
+/* ------------------------------------------- middle-ground vegetation */
+
+/* One rotation each, about the foot of the crown's own fill box, which is
+   where its trunk meets the ground. These are single masses rather than
+   branch chains: at this size a full chain is a few hundred nodes nobody
+   can resolve, but the wind still has to be legible, so the whole crown
+   leans instead. --crown-mult is what separates a wood (barely moves)
+   from a tree standing alone on a ridge. */
+/* The whole wood leans together, and leans by a skew rather than a
+   rotation. Rotating a strip that spans the screen about its own bottom
+   centre would swing the trees at the edges a hundred times as far as the
+   ones in the middle; a skew about the same edge leans every trunk by the
+   same angle and moves no base at all. */
+.landscape-forest {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-name: landscape-forest-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(4.6s * var(--wind-rush, 1));
+}
+@keyframes landscape-forest-sway {
+  from { transform: skewX(calc(var(--wind-sway, 0.12) * 3deg)); }
+  to   { transform: skewX(calc(var(--wind-sway, 0.12) * -3deg)); }
+}
+
+.landscape-crown {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-name: landscape-crown-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(var(--sway-dur, 3.5s) * var(--wind-rush, 1));
+}
+@keyframes landscape-crown-sway {
+  from { transform: rotate(calc(-1 * var(--crown-mult, 0.3) * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+  to   { transform: rotate(calc(var(--crown-mult, 0.3) * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+}
+
+/* The foliage colour is one custom property on the plane, written by the
+   module from season and snow together, so a season change animates
+   rather than cutting. */
+.landscape-plane--mid {
+  --foliage: #3b7a33;
+  --foliage-trunk: #241a12;
+}
+/* Scrub leans the way the crowns do, just faster and less far: a bush is
+   a small light thing close to the ground. */
+.landscape-bush {
+  transform-box: view-box;
+  animation-name: landscape-bush-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(var(--sway-dur, 3s) * var(--wind-rush, 1));
+}
+@keyframes landscape-bush-sway {
+  from { transform: rotate(calc(-0.35 * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+  to   { transform: rotate(calc(0.35 * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+}
+
+.landscape-plane--near {
+  --bush: #2c6b38;
+}
+
+.landscape-bush ellipse,
+.landscape-crown polygon,
+.landscape-crown circle,
+.landscape-crown rect {
+  transition: fill 4s ease;
+}
+
+/* ------------------------------------------- the two foreground trees */
+
+/* Sized off viewport height rather than a fixed vmin box, so they rescale
+   with the window. Mirrored rather than independently generated: it is
+   the same tree seen from the other side of the frame. */
+.landscape-tree {
+  position: absolute;
+  bottom: 0;
+  width: 42vh;
+  height: 54vh;
+  z-index: 500;
+  pointer-events: none;
+}
+.landscape-tree--left { left: 0; }
+.landscape-tree--right { right: 0; transform: scaleX(-1); }
+
+.tree-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Branches and canopy may spread past the box; only the screen edge
+     itself should ever clip them. */
+  overflow: visible;
+}
+.tree-trunk, .tree-branch {
+  fill: none;
+  stroke: var(--bark, #241a12);
+  stroke-linecap: round;
+}
+
+/* Each branch generation gets its own rotation, nested inside its
+   parent's <g> -- so a twig's sway compounds on top of its branch's, on
+   top of its limb's, on top of the trunk's. transform-box: view-box lets
+   the module set transform-origin in plain viewBox units (that branch's
+   own start point) instead of the element's own bounding-box centre.
+   That nesting is the whole root-and-chain behaviour; there is no
+   inverse-kinematics math anywhere. */
+.tree-branch-group {
+  transform-box: view-box;
+  animation-name: tree-branch-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(var(--sway-dur, 2s) * var(--wind-rush, 1));
+}
+@keyframes tree-branch-sway {
+  from { transform: rotate(calc(-1 * var(--depth-mult, 0) * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+  to   { transform: rotate(calc(var(--depth-mult, 0) * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+}
+
+.tree-canopy, .tree-litter, .tree-branch-snow {
+  position: absolute;
+  inset: 0;
+}
+.tree-litter { z-index: 0; }
+.tree-canopy { z-index: 1; }
+.tree-branch-snow { z-index: 1; }
+
+/* The two overlays that sit at branch anchors but aren't children of the
+   branch groups, so they'd otherwise hang motionless while the tree
+   whips. One rotation each, as a single mass, about the foot of the trunk
+   (transform-origin and --sway-dur are set per element by the module).
+   The litter layer is deliberately not in here: it's leaves already on
+   the ground. */
+.tree-canopy, .tree-branch-snow {
+  animation-name: tree-canopy-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(var(--sway-dur, 4.2s) * var(--wind-rush, 1));
+}
+@keyframes tree-canopy-sway {
+  from { transform: rotate(calc(-1 * var(--canopy-mult, 0) * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+  to   { transform: rotate(calc(var(--canopy-mult, 0) * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+}
+
+/* --leaf-r and --leaf-aspect come from the species, so a conifer's
+   foliage hangs in narrow flat sprays and a broadleaf's in round
+   clusters without a second rendering path. */
+.leaf-cluster {
+  position: absolute;
+  width: calc(var(--leaf-r, 4.25vh) * 2);
+  height: calc(var(--leaf-r, 4.25vh) * 2 * var(--leaf-aspect, 1));
+  margin: calc(var(--leaf-r, 4.25vh) * -1 * var(--leaf-aspect, 1)) 0 0 calc(var(--leaf-r, 4.25vh) * -1);
+  border-radius: 50%;
+  background: var(--leaf-color, #3f8f34);
+  transform-origin: 50% 100%;
+  animation: tree-leaf-rustle 1.9s ease-in-out infinite alternate;
+  animation-duration: calc(1.9s * var(--wind-rush, 1));
+  transition: background-color 4s ease;
+}
+.leaf-cluster.falling {
+  animation: tree-leaf-fall 1.4s ease-in forwards;
+}
+@keyframes tree-leaf-rustle {
+  from { transform: rotate(calc(-4deg - var(--wind-sway, 0.12) * 21deg)) scale(var(--leaf-scale, 1)); }
+  to   { transform: rotate(calc(4deg + var(--wind-sway, 0.12) * 21deg)) scale(var(--leaf-scale, 1)); }
+}
+@keyframes tree-leaf-fall {
+  from { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  to   { transform: translate(var(--fall-x, 4vh), var(--fall-y, 45vh)) rotate(var(--fall-rot, 200deg)); opacity: 0.85; }
+}
+
+.litter-leaf {
+  position: absolute;
+  bottom: 0;
+  width: 3.4vh;
+  height: 3.4vh;
+  margin-left: -1.7vh;
+  border-radius: 60% 40% 55% 45%;
+  background: var(--leaf-color, #a8622f);
+  opacity: 0.9;
+}
+
+.branch-snow {
+  position: absolute;
+  width: 4.6vh;
+  height: 2.6vh;
+  margin: -1.3vh 0 0 -2.3vh;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.4);
+  transition: opacity 2.5s ease, transform 2.5s ease;
+}
+
+/* ------------------------------------------------ the jungle foreground */
+
+/* The fronds hanging into the top corners, which frame the jungle the way
+   the two big trees frame the temperate packs. Square, and sized off
+   viewport height like the trees, so they rescale with the window. Pulled
+   back past the corner so the whorl they radiate from is off-screen and
+   no stem is ever visible. */
+.landscape-fronds {
+  position: absolute;
+  top: -7vh;
+  width: 56vh;
+  height: 56vh;
+  z-index: 500;
+  pointer-events: none;
+}
+.landscape-fronds--left { left: -7vh; }
+.landscape-fronds--right { right: -7vh; transform: scaleX(-1); }
+.landscape-fronds svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Each frond pivots at the corner it grows from. Floppier than anything
+   else in the scene: a palm leaf is a big light thing on a long stem, and
+   it is the first part of a jungle to show that the wind has got up. */
+.landscape-frond {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation-name: landscape-frond-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(var(--sway-dur, 3.5s) * var(--wind-rush, 1));
+}
+@keyframes landscape-frond-sway {
+  from { transform: rotate(calc(-0.55 * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+  to   { transform: rotate(calc(0.55 * var(--wind-sway, 0.12) * var(--sway-base, 12deg))); }
+}
+
+/* The leaves standing out of the bottom edge. They lean as one mass, by
+   the same skew the forest line uses and for the same reason: rotating a
+   screen-wide row about its centre would swing the ends far further than
+   the middle. */
+.landscape-undergrowth {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-name: landscape-undergrowth-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: calc(3.4s * var(--wind-rush, 1));
+}
+@keyframes landscape-undergrowth-sway {
+  from { transform: skewX(calc(var(--wind-sway, 0.12) * 4deg)); }
+  to   { transform: skewX(calc(var(--wind-sway, 0.12) * -4deg)); }
+}
+
+.landscape-undergrowth path,
+.landscape-frond path {
+  transition: fill 4s ease;
+}

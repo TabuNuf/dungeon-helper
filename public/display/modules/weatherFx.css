@@ -2,27 +2,116 @@
    Split out of style.css (todos/archive/done-2026-09-05-per-module-css-files.md);
    loaded by the <link> next to this module's <script> in index.html. */
 
-#clouds-layer, #precip-layer, #fog-layer, #flash-layer {
+/* The cloud layer no longer shares a depth with the rest of the weather
+   effects. Clouds are sky, so they sit at z-index 3, *behind* the
+   horizon/tree/ground-snow/night-tint group (4). Rain, snow, sand, fog
+   and the lightning flash stay at 5, in front of that group, because
+   those are between the viewer and the scene rather than part of it.
+   See Specification/display-shell.md for the full stack. */
+/* No z-index, for the same reason #mountains-layer has none: the clouds
+   and the mountain ranges interleave by depth, and a stacking context
+   here would flatten every cloud, band and wisp into one slot that the
+   ranges could only sit wholly in front of or wholly behind. Each child
+   carries its own z from WT.sceneDepth, inside the range that file
+   reserves for the sky and the landscape. */
+#clouds-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 3;
+}
+#precip-layer, #fog-layer, #flash-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 600;
 }
 
+/* One cloud: a wrapper carrying the drift animation and this cloud's
+   depth, with a flat vector silhouette inside it (built in weatherFx.js).
+   `--depth` is 0 for the nearest band and 1 at the vanishing line;
+   `--cloud-haze` is set on the layer from cloudCover. Multiplying the two
+   is the aerial perspective: with a clear sky nothing fades, and as cover
+   rises the far bands wash out into the grey before the near ones do, so
+   distance stops being visible first. */
 .cloud {
   position: absolute;
-  background: rgba(255, 255, 255, 0.75);
-  border-radius: 50%;
-  filter: blur(2px);
-  opacity: 0.85;
+  left: 0;
+  opacity: calc(1 - var(--depth, 0) * var(--cloud-haze, 0));
+  /* Distance softens, and only once there's weather to soften: at a clear
+     sky --cloud-softness is 0px and every cloud is a crisp vector shape.
+     Both properties are driven the same way, from the cloud's own --depth
+     against a layer-level amount, so the far bands lose edge definition
+     and contrast together rather than fading while staying sharp. */
+  filter: blur(calc(var(--depth, 0) * var(--cloud-softness, 0px)));
+  /* No mask on a discrete cloud. Feathering the underside out with a
+     gradient was tried and reverted: it softened the flat bottom, but it
+     also dissolved the cloud into nothing at its base, so the shapes
+     stopped reading as objects with a defined underside and the shading
+     that lives in that band went with them. The flat bottom is the
+     cartoon base it is meant to be. The deck bands keep their mask --
+     those are a surface rather than an object, and have no underside to
+     lose. */
+  transition: opacity 3s linear, filter 3s linear;
 }
-.cloud::before, .cloud::after {
-  content: '';
+/* overflow: hidden is the initial value for an outermost <svg>, but it is
+   load-bearing here rather than incidental -- it's what cuts the lobes off
+   into the cloud's flat underside (see cloudSvg in weatherFx.js), so it's
+   stated rather than relied on. */
+.cloud svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+/* A cloud being removed while it still has most of a lap to run dissolves
+   where it stands instead of drifting off (see retireCloud in
+   weatherFx.js). Two class selectors, so this beats `.cloud`'s own
+   depth-and-haze opacity rather than losing to it. */
+.cloud.fading { opacity: 0; }
+/* And the same going the other way: a cloud added because cover rose
+   fades up where it stands rather than sliding in from offscreen. */
+.cloud.forming { opacity: 0; }
+
+/* A deck band: one element per depth carrying a seamlessly repeating
+   strip of cloud, stretched across the scene and drifting its own tile
+   width per lap so the loop has no seam to see. Same feathered bottom,
+   same depth blur and same depth tone as the discrete clouds, so the two
+   read as one sky rather than as two systems. `--band-strength` is what
+   cover moves; the depth/haze term is shared with `.cloud`. */
+.cloud-band {
   position: absolute;
-  background: inherit;
-  border-radius: 50%;
+  left: 0;
+  pointer-events: none;
+  opacity: calc(var(--band-strength, 0) * (1 - var(--depth, 0) * var(--cloud-haze, 0)));
+  filter: blur(calc(var(--depth, 0) * var(--cloud-softness, 0px)));
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, rgba(0, 0, 0, 0.72) 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 58%, rgba(0, 0, 0, 0.72) 80%, transparent 100%);
+  transition: opacity 4s linear, filter 3s linear;
+  animation-name: band-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
-.cloud.dark { background: rgba(70, 75, 90, 0.75); }
+.cloud-band svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+/* A wisp is a band blown up and blurred past recognition: no edge in it
+   should resolve into a cloud. The blur is flat rather than depth-scaled,
+   because a wisp's job is to lie across the scene rather than to sit at a
+   distance in it, and the mask feathers both ends so it has no top or
+   bottom edge either. */
+.cloud-wisp {
+  filter: blur(2.6vmin);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 34%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 34%, #000 62%, transparent 100%);
+}
+
+@keyframes band-drift {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(-1 * var(--tile-w, 0px))); }
+}
 
 .cloud-drift {
   animation-name: drift;

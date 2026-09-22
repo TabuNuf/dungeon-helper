@@ -271,6 +271,18 @@ four (`moonModule.js:29`, `seasonModule.js:30`, `encounterModule.js:58`,
 `weatherModule.js:177`). This deletes both copies of the duplicated
 scheduler.
 
+`in()` stores `minHours`/`maxHours` on the job at registration, and every
+later roll of that key uses the stored pair. A module whose interval is not
+a constant — `modules/weather`, whose cadence is per region *and* per
+season — has to call `in()` again with the new bounds when its inputs
+change. `reroll()` is not that: it throws the current deadline away and
+rolls a fresh one against the bounds already stored, which is what
+`modules/encounter` wants (a fixed interval, invalidated by a region
+change) and not what a changed interval needs. Re-registering is safe
+mid-cycle: `in()` runs the same `_adoptable` check it uses on a restored
+deadline, so a pending deadline the new bounds could still have produced is
+kept and one further out than the new maximum is rerolled.
+
 ### EventBus, message routing, persistence (unchanged)
 
 `emit`/`on` stay as they are — they are the right shape and cost nothing.

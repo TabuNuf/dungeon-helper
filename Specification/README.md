@@ -20,9 +20,9 @@ That's also why the forecast is staged the way it is (see `forecast.md`), and wh
 
 `regions-and-weather.md` covers the Region data shape, the five starter region templates, and how temperature, cloud cover, wind, and lightning combine as independent mean-reverting axes into a weather state.
 
-`seasonal-tree.md` covers the seasonal tree's behavior across the year and how it gets built.
+`landscape.md` covers everything the scene draws between the sky and the bottom of the screen: the three depth planes, the per-region landscape packs and how one is selected, the mountains' geometry, how wind moves the vegetation, and how snow arrives differently on each plane. It replaced `seasonal-tree.md` when the four scenery modules were absorbed into one.
 
-`display-shell.md` covers the day/night crossfade and the fullscreen/responsive layout work, including the two root causes already found (a transition on a property CSS can't interpolate, and a `100vh` sizing bug).
+`display-shell.md` covers the cloud field, the scene's layering stack, the day/night crossfade and the fullscreen/responsive layout work, including the two root causes already found (a transition on a property CSS can't interpolate, and a `100vh` sizing bug).
 
 `forecast.md` covers the two-stage forecast plan.
 

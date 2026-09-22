@@ -39,6 +39,12 @@ Start with `npm start`, open `http://localhost:3000/gm` on the computer, and `ht
 - [ ] Nothing is cut off at the bottom of the tablet screen (from step 4 onward).
 - [ ] Double-click toggles fullscreen in and out (from step 4 onward).
 - [ ] Day and night change gradually, with no visible snap (from step 5 onward).
+- [ ] All three landscape planes are there: mountains behind the vanishing line, hills with a wood on the far ridge, and a foreground with trees.
+- [ ] Ctrl+D's vanishing line lands on the back edge of the middle ground, and every mountain range is labelled.
+- [ ] Raising the wind moves the foreground trees, the trees on the ridges, the wood and the bushes, all of them.
+- [ ] Accumulating snow whitens the mountain ridges and the hill crests before it buries the foreground, not all at once.
+- [ ] Switching region fades one landscape into the next, and the trees change species with it.
+- [ ] The jungle (`tropical-jungle`) draws limestone towers, a closed canopy with no grass showing anywhere, and fronds in both top corners.
 
 ## Boundary check
 

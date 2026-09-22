@@ -1,8 +1,7 @@
 {
   "version": 1,
-  "updated": "2026-09-06",
+  "updated": "2026-09-21",
   "order": [
-    "2026-09-04-pixel-ground-graphics",
     "2026-08-18-individual-leaves-falling-in-autumn",
     "2026-08-17-battle-tile-redesign",
     "2026-08-17-treasure-generator",
@@ -11,6 +10,7 @@
     "2026-08-18-track-party-size-and-level",
     "2026-08-19-secret-stat-roll",
     "2026-09-06-seed-regions-and-fix-region-save",
-    "2026-09-06-clouds-behind-trees"
+    "2026-09-20-quick-preset-locks-every-axis",
+    "2026-09-20-region-edit-does-not-move-weather"
   ]
 }

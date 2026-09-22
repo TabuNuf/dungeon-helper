@@ -92,13 +92,7 @@ class WeatherModule {
     ctx.on('region-changed', (payload) => this._onRegionChanged(payload, ctx));
     ctx.on('season-changed', () => this._onSeasonChanged(ctx));
 
-    // The cadence, now one scheduler registration instead of a hand-rolled
-    // deadline plus a time-jump repair handler plus a restore branch. The
-    // scheduler adopts a restored deadline rather than rolling a fresh one,
-    // so a save resumes mid-cycle -- which the old version could not do,
-    // since it never persisted its deadline at all.
-    const cadence = this._cadence(ctx);
-    ctx.schedule.in(CYCLE_KEY, cadence.minDurationHours, cadence.maxDurationHours, () => this._rollCycle(ctx));
+    this._scheduleCycle(ctx);
 
     this._initWeather(ctx);
   }
@@ -166,6 +160,27 @@ class WeatherModule {
     );
   }
 
+  // The cadence, one scheduler registration instead of a hand-rolled
+  // deadline plus a time-jump repair handler plus a restore branch. The
+  // scheduler adopts a restored deadline rather than rolling a fresh one,
+  // so a save resumes mid-cycle -- which the old version could not do,
+  // since it never persisted its deadline at all.
+  //
+  // Called again whenever the region or the season changes, because the
+  // bounds are per-region *and* per-season and `schedule.in` stores them at
+  // registration time: registering once in init() froze the cycle at
+  // whatever the boot-time region and season happened to be, so a region
+  // capped at 14 hours kept producing 18-hour gaps. `reroll` cannot fix
+  // that -- it re-rolls against the stored bounds -- so the key has to be
+  // re-registered. `in`'s own _adoptable check then handles the pending
+  // deadline: one further out than the new maximum is rerolled, a
+  // plausible one is kept, so an ordinary cadence change doesn't restart
+  // the cycle the GM is already halfway through.
+  _scheduleCycle(ctx) {
+    const cadence = this._cadence(ctx);
+    ctx.schedule.in(CYCLE_KEY, cadence.minDurationHours, cadence.maxDurationHours, () => this._rollCycle(ctx));
+  }
+
   _initWeather(ctx) {
     const region = this._region(ctx);
     const season = this._season(ctx);
@@ -211,6 +226,12 @@ class WeatherModule {
   // axes' new thresholds now are, the same light path the manual setters
   // already use.
   _onRegionChanged(payload, ctx) {
+    // Ahead of the identityChanged branch, and ahead of _initWeather below
+    // (which rolls a cycle whose ramp ends at nextAt(CYCLE_KEY)): both
+    // kinds of change can move the cadence -- a different region brings its
+    // own, and an edit of the active one can rewrite the numbers in place.
+    this._scheduleCycle(ctx);
+
     if (payload && payload.identityChanged === false) {
       this._refresh(ctx);
       return;
@@ -245,6 +266,11 @@ class WeatherModule {
   // halfway nudge avoids that without abandoning the walk -- stepping still
   // governs everything within a season.
   _onSeasonChanged(ctx) {
+    // Cadence is per-season within one region too, so it moves at a season
+    // boundary even when the region does not. Ahead of the early return,
+    // which only skips the axis nudge.
+    this._scheduleCycle(ctx);
+
     if (ctx.world.get(WEATHER.truth.temperatureC) === null || ctx.world.get(WEATHER.truth.cloudCover) === null) {
       return;
     }

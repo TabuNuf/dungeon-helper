@@ -407,9 +407,25 @@ snapping, and why the few exceptions are deliberate and opt-in.</p>
 
 <h3>What the players see</h3>
 
-<p>An animated sky with the sun or moon tracking across it, clouds that thicken
-and thin, precipitation, wind, a seasonal tree on the horizon, and the in-world
-time and date. Two things appear only when you choose:</p>
+<p>An animated sky with the sun or moon tracking across it, passing behind the
+clouds as it goes. Clouds thicken and thin with the weather, drawn in layers
+that get smaller and slower toward the horizon, and the sky greys as the cover
+builds &mdash; at a full overcast the blue and the sun are gone behind it.</p>
+
+<p>Under it is a landscape in three layers: mountain ranges receding into the
+distance, rolling hills with a wood along the far ridge and stands of trees on
+the near ones, and a foreground of grass, bushes, rocks and a big tree at each
+side. Everything growing in it leans and sways with the wind, and the trees
+come into leaf, turn, drop and go bare with the seasons. Snow settles
+differently on each layer: caps on the mountain ridges, patches spreading down
+the hills, and a drift along the bottom of the screen that deepens as more
+falls.</p>
+
+<p>The landscape changes with the region &mdash; see the Theme tile below.
+Switching region fades one landscape into the next rather than cutting.</p>
+
+<p>Over all of it: precipitation, wind, and the in-world time and date. Two
+things appear only when you choose:</p>
 
 <ul>
   <li><strong>The current battle turn</strong> &mdash; whose turn it is, plus a
@@ -420,6 +436,11 @@ time and date. Two things appear only when you choose:</p>
 
 <p>The forecast hint ("change coming soon") is GM-only and never reaches the
 display.</p>
+
+<p><strong>Ctrl+D</strong> on the display toggles a perspective grid over the
+scene: the vanishing line, the depth each cloud band sits at, and where each
+mountain range stands. It's a tool for checking the scene's layering looks
+right, not something players should see &mdash; press it again to hide it.</p>
 
 <h2>The tiles</h2>
 
@@ -475,7 +496,10 @@ missing on your screen, or vice versa, that's why.</p>
     <strong>Reset to default</strong> restores the built-in values.</li>
     <li><strong>Open region editor &rarr;</strong> opens the same data in a
     full page of its own, which is easier for a long retuning session than the
-    tile.</li>
+    tile. <strong>It is also the only place a region's visuals are set</strong>
+    &mdash; the <strong>Visuals</strong> dropdown at the top of that page,
+    which the tile deliberately leaves out along with the region's ID and
+    name.</li>
   </ul>
   <p>Editing the active region's numbers changes what the weather drifts toward
   without resetting the weather you have right now.</p>
@@ -602,12 +626,24 @@ missing on your screen, or vice versa, that's why.</p>
 
 <div class="panel" id="t-theme">
   <h3>Theme</h3>
-  <p>The display's visual palette and its tree: <code>northern-pine</code>,
-  <code>arid-highland</code>, <code>coastal-mediterranean</code>, or
-  <code>temperate-inland</code>.</p>
+  <p>Which landscape the display draws, and the colour grade over the whole
+  scene: <code>northern-pine</code>, <code>arid-highland</code>,
+  <code>coastal-mediterranean</code>, or <code>temperate-inland</code>.</p>
+  <p>Three landscapes are built so far. <code>temperate-inland</code> is a
+  British Isles look, with broadleaf trees and bright greens, and it is what
+  every theme without a landscape of its own falls back to.
+  <code>northern-pine</code> is the same country with conifers and a colder
+  palette. <code>tropical-jungle</code> is limestone towers behind a closed
+  rainforest canopy, with palm fronds hanging into the top corners.
+  <code>arid-highland</code> and <code>coastal-mediterranean</code> currently
+  change the colour grade but not the landscape.</p>
   <p>By default the theme <strong>follows the region</strong>, so changing
-  region changes the look. Pick one and press <strong>Set</strong> to pin it;
+  region changes the look. Pick one here and press <strong>Set</strong> to pin
+  it for this session without touching the region;
   <strong>Follow region</strong> returns it to automatic.</p>
+  <p>To change what a region looks like <em>permanently</em>, set it on the
+  region itself: open the region editor and use the <strong>Visuals</strong>
+  dropdown at the top. Both dropdowns offer the same list.</p>
 </div>
 
 <div class="panel" id="t-display">
@@ -622,10 +658,11 @@ missing on your screen, or vice versa, that's why.</p>
 <p>For retuning an existing region, use the Region tile or the region editor
 page &mdash; no code involved.</p>
 
-<p>To add a brand new region, copy an existing entry in
-<code>state/regions.js</code> and adjust it; nothing else needs to change. Each
-region names a theme, some wildlife and food, and the flavored labels used for
-its weather &mdash; and then keeps almost everything else inside a
+<p>To add a brand new region, use <strong>+ New region</strong> in the region
+editor, or copy one of the JSON files in <code>content/regions/</code> and
+adjust it; nothing else needs to change. Each region picks its visuals from the
+<strong>Visuals</strong> dropdown, and names some wildlife and food and the
+flavored labels used for its weather &mdash; and then keeps almost everything else inside a
 <code>seasonal</code> block, so a region behaves differently in summer than in
 winter.</p>
 

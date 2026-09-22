@@ -11,6 +11,27 @@
 (function () {
   const PHASES = ['sky-night', 'sky-dawn', 'sky-day', 'sky-dusk'];
 
+  // How grey the sky goes with cloud cover. `environment.weather.cloudCover`
+  // is the same 0-1 axis WeatherFxUI builds the cloud field from, so the
+  // sky greys and fills up together off one number instead of two
+  // independent guesses at "cloudy".
+  //
+  // Nothing happens below OVERCAST_ONSET: a few fair-weather clouds in an
+  // otherwise blue sky should leave the blue alone, and the engine calls
+  // anything under 0.15 'clear'. From there the veil ramps to fully
+  // opaque at cover 1, where it hides the gradient, the stars and the sun
+  // outright -- a total overcast is a grey ceiling, not a dimmed sky.
+  // The exponent above 1 holds the middle of the range back so 'overcast'
+  // reads as overcast rather than as already-solid.
+  const OVERCAST_ONSET = 0.12;
+  const OVERCAST_EXP = 1.15;
+
+  function overcastOpacity(cloudCover) {
+    const cover = Math.max(0, Math.min(1, Number(cloudCover) || 0));
+    const above = Math.max(0, (cover - OVERCAST_ONSET) / (1 - OVERCAST_ONSET));
+    return Math.pow(above, OVERCAST_EXP);
+  }
+
   const SkyUI = {
     id: 'sky',
     root: null,
@@ -19,6 +40,8 @@
     visibleLayer: null,
     currentPhase: null,
     stars: null,
+    overcast: null,
+    lastCoverBucket: null,
 
     mount(container) {
       this.root = document.createElement('div');
@@ -35,6 +58,13 @@
       this.stars = document.createElement('div');
       this.stars.id = 'stars';
       this.root.appendChild(this.stars);
+
+      // Above the sun and moon (z-index 1) and below the clouds (3), so a
+      // thickening sky swallows the disc rather than leaving it hanging in
+      // front of the overcast.
+      this.overcast = document.createElement('div');
+      this.overcast.id = 'overcast-veil';
+      this.root.appendChild(this.overcast);
 
       container.appendChild(this.root);
       return this.root;
@@ -68,12 +98,25 @@
       }
       this.crossfadeTo(phase);
       this.stars.classList.toggle('visible', !info.isDaytime);
+
+      // Bucketed to the nearest percent so a drifting cover axis doesn't
+      // write a style every frame; the CSS transition does the smoothing
+      // between buckets.
+      const weather = state.world && state.world.environment && state.world.environment.weather;
+      const cover = weather ? weather.cloudCover : 0;
+      const bucket = Math.round(Math.max(0, Math.min(1, Number(cover) || 0)) * 100);
+      if (bucket !== this.lastCoverBucket) {
+        this.lastCoverBucket = bucket;
+        this.overcast.style.opacity = String(overcastOpacity(cover));
+      }
     },
 
     destroy() {
       if (this.root) this.root.remove();
       this.root = this.layerA = this.layerB = this.visibleLayer = this.stars = null;
+      this.overcast = null;
       this.currentPhase = null;
+      this.lastCoverBucket = null;
     }
   };
 

@@ -181,7 +181,20 @@ Two consequences worth knowing:
   (`public/shared/<name>.css`) and are linked by every page that loads the
   script. `public/shared/wind.js` is shared the same way but draws
   nothing — it is one scale (`windPct` to m/s and a Beaufort name) that two
-  modules on two different pages must agree on, so it has no stylesheet. `regionForm.css` is loaded by both `gm/index.html` and
+  modules on two different pages must agree on, so it has no stylesheet.
+  `public/shared/themes.js` is the same shape of thing again: the theme
+  catalogue, read by the GM panel's Theme tile, the region editor's
+  Visuals dropdown and `LandscapeUI`'s pack lookup. Before it existed the
+  first of those carried a hard-coded list missing a shipped theme, the
+  second asked for the id as free text, and the third decided on its own
+  which ids it had artwork for — three answers to one question.
+  `public/shared/sceneDepth.js` is the same shape of thing for the display
+  alone: the scene's vanishing line, its depth curve and the slice of the
+  stacking order that the sky and the landscape share. `WeatherFxUI`,
+  `LandscapeUI` and `DevOverlayUI` all build off it, and the moment two of
+  them held their own copy of the vanishing line the mountains would stand
+  on a horizon the clouds weren't converging to, with nothing on screen
+  pointing at the cause. `regionForm.css` is loaded by both `gm/index.html` and
   `gm/region-editor.html`; page-specific markup stays with the page, which
   is why the region editor's own `<fieldset>` layout is in
   `gm/region-editor.css`.

@@ -106,9 +106,13 @@
           <input id="region-name-input" type="text" />
         </div>
         <div class="row">
-          <span class="row-label">Theme ID:</span>
-          <input id="region-theme-input" type="text" />
+          <span class="row-label">Visuals:</span>
+          <select id="region-theme-select"></select>
         </div>
+        <p class="region-form-reference">What the tablet draws for this region:
+        its landscape and the colour grade over the whole scene. The display
+        follows this whenever the GM screen's Theme tile is set to follow the
+        region, which is the default.</p>
 
         <div id="axes-form-container"></div>
 
@@ -155,7 +159,12 @@
   const formBody = document.getElementById('editor-form-body');
   const idInput = document.getElementById('region-id-input');
   const nameInput = document.getElementById('region-name-input');
-  const themeInput = document.getElementById('region-theme-input');
+  // Populated from the shared catalogue (public/shared/themes.js), the same
+  // one the GM panel's Theme tile reads. This was a free-text "Theme ID"
+  // box, which meant the only way to change a region's visuals was to
+  // already know the exact id string -- so in practice it could not be
+  // found at all.
+  const themeSelect = window.WT.fillThemeSelect(document.getElementById('region-theme-select'));
   const axesContainer = document.getElementById('axes-form-container');
   const wildlifeRowsEl = document.getElementById('wildlife-rows');
   const wildlifeAddBtn = document.getElementById('wildlife-add-btn');
@@ -270,7 +279,11 @@
     idInput.value = regionId || '';
     idInput.disabled = !isNew;
     nameInput.value = sourceRecord.name || '';
-    themeInput.value = sourceRecord.themeId || '';
+    // A record can name a theme this build doesn't have (hand-edited, or
+    // saved by a later version). Assigning it to a <select> with no such
+    // option silently selects nothing, so it falls back visibly instead.
+    const recordTheme = sourceRecord.themeId || window.WT.DEFAULT_THEME_ID;
+    themeSelect.value = window.WT.themeFor(recordTheme) ? recordTheme : window.WT.DEFAULT_THEME_ID;
 
     axesContainer.innerHTML = '';
     formHandle = window.WT.buildRegionAxesForm(axesContainer, sourceRecord);
@@ -371,7 +384,7 @@
     }
 
     const name = nameInput.value.trim() || id;
-    const themeId = themeInput.value.trim() || 'temperate-inland';
+    const themeId = themeSelect.value || window.WT.DEFAULT_THEME_ID;
     const axes = formHandle.read();
 
     const region = Object.assign({ id, name, themeId }, axes, {

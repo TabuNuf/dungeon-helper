@@ -491,6 +491,89 @@ test('the cadence deadline is ordinary world state, so it survives a restart', (
   );
 });
 
+// The cadence bounds are per region *and* per season, but Scheduler#in
+// stores them at registration time -- so registering once in init() froze
+// the cycle at whatever region and season the engine booted with, and a
+// region capped at 14 hours went on producing 18-hour gaps. The weather
+// module re-registers the key whenever either changes.
+
+const HOURS = 3600 * 1000;
+const EPSILON_HOURS = 1e-6;
+
+function pendingGapHours(engine) {
+  return (engine.world.get(`schedule.${CYCLE_KEY}`) - engine.gameTime) / HOURS;
+}
+
+function editedRegion(id, edit) {
+  const region = JSON.parse(JSON.stringify(regions[id]));
+  edit(region);
+  return region;
+}
+
+test('switching region rerolls a pending deadline the new cadence could not have produced', () => {
+  const engine = buildEngine(); // temperate-inland, 3-18h
+  // Plausible for the region the engine booted with, impossible under
+  // tropical-basin's 14-hour cap.
+  engine.world.set('engine', `schedule.${CYCLE_KEY}`, engine.gameTime + 17 * HOURS);
+
+  engine.handleMessage({ type: 'region.setRegion', regionId: 'tropical-basin' });
+
+  const gap = pendingGapHours(engine);
+  assert.ok(gap <= 14 + EPSILON_HOURS, `pending deadline ${gap}h is beyond tropical-basin's 14-hour maximum`);
+});
+
+test('every cycle after a region switch is paced by the new region, not the boot-time one', () => {
+  const engine = buildEngine();
+
+  engine.handleMessage({ type: 'region.setRegion', regionId: 'tropical-basin' });
+
+  for (let i = 0; i < 40; i += 1) {
+    forceCycle(engine);
+    const gap = pendingGapHours(engine);
+    assert.ok(
+      gap >= 3 - EPSILON_HOURS && gap <= 14 + EPSILON_HOURS,
+      `cycle ${i} scheduled ${gap}h out, outside tropical-basin's 3-14h`
+    );
+  }
+});
+
+test("crossing a season boundary picks up that season's cadence within the same region", () => {
+  const engine = buildEngine();
+  const region = editedRegion('temperate-inland', (r) => {
+    r.cadence.seasonal.Summer = { minDurationHours: 3, maxDurationHours: 4 };
+    r.cadence.seasonal.Autumn = { minDurationHours: 30, maxDurationHours: 31 };
+  });
+  engine.handleMessage({ type: 'region.saveRegion', regionId: 'temperate-inland', region });
+
+  engine.handleMessage({ type: 'time.setGameTime', gameTime: Date.UTC(2026, 6, 1, 12) }); // Summer
+  forceCycle(engine);
+  const summerGap = pendingGapHours(engine);
+  assert.ok(summerGap >= 3 - EPSILON_HOURS && summerGap <= 4 + EPSILON_HOURS, `Summer cycle ${summerGap}h outside 3-4h`);
+
+  engine.handleMessage({ type: 'time.setGameTime', gameTime: Date.UTC(2026, 9, 1, 12) }); // Autumn
+  forceCycle(engine);
+  const autumnGap = pendingGapHours(engine);
+  assert.ok(
+    autumnGap >= 30 - EPSILON_HOURS && autumnGap <= 31 + EPSILON_HOURS,
+    `Autumn cycle ${autumnGap}h outside 30-31h`
+  );
+});
+
+test("editing the active region's cadence takes effect without a region switch", () => {
+  const engine = buildEngine();
+  const region = editedRegion('temperate-inland', (r) => {
+    for (const season of ['Winter', 'Spring', 'Summer', 'Autumn']) {
+      r.cadence.seasonal[season] = { minDurationHours: 1, maxDurationHours: 2 };
+    }
+  });
+
+  engine.handleMessage({ type: 'region.saveRegion', regionId: 'temperate-inland', region });
+
+  forceCycle(engine);
+  const gap = pendingGapHours(engine);
+  assert.ok(gap >= 1 - EPSILON_HOURS && gap <= 2 + EPSILON_HOURS, `cycle scheduled ${gap}h out, outside the edited 1-2h`);
+});
+
 test('switching region resets all five manual locks', () => {
   const engine = buildEngine();
   engine.handleMessage({ type: 'weather.setTemperature', temperatureC: -20 });

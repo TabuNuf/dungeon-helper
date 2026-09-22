@@ -17,7 +17,7 @@
   top: 50%;
   transform: translate(-50%, -50%);
   transition: left 1.2s linear, top 1.2s linear, opacity 1s linear;
-  z-index: 2;
+  z-index: 100;
 }
 .celestial-body.sun {
   background: radial-gradient(circle at 35% 35%, #fff7d6, #ffd257 55%, #ffb23e 100%);

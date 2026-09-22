@@ -34,9 +34,8 @@
 
   // The arc is a half sine wave from horizon to horizon. Its baseline (the
   // y value at progress 0 and 1, where sin is 0) has to sit below both the
-  // visible frame and HorizonUI's fixture (horizon.js) so the body is
-  // actually hidden at each end, not just low on screen -- see TODO.md
-  // item 1. Peak is unchanged from the original formula (highest point in
+  // visible frame and the landscape (landscape.js) so the body is actually
+  // hidden at each end, not just low on screen -- see TODO.md item 1. Peak is unchanged from the original formula (highest point in
   // the sky at progress 0.5). Shared by both bodies.
   const ARC_PEAK_YPCT = 18;
   const ARC_HIDDEN_YPCT = 115;
