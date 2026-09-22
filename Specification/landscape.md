@@ -86,6 +86,38 @@ Up close a frond has to be **pinnate** or it is a green blob: a curved spine wit
 
 **Canopy colour comes from the band, not from the season.** One scene-wide foliage colour cannot serve bands running from hazy mint at the vanishing line to near-black green at the bottom of the frame: at the back it glared, and on the near plane it was within a few percent of the band under it and simply vanished. Each band's canopy is toned from its own fill. The cost is that a jungle canopy does not turn with the season, which is the right answer anyway: it is evergreen.
 
+### Never animate a clipped element
+
+The one hard rule in this module, learned the expensive way. A clipped
+group that is *also* being transformed is the combination a browser cannot
+composite: the clip has to be re-applied and the region re-painted on the
+main thread every frame, over whatever area the clip covers.
+
+Every jungle band was originally both — clipped to its own shape and
+skewed by the wind. Seven of those across a full-screen display is far
+more per-frame painting than the compositor can keep up with, and what it
+looks like is the whole surface tearing: every layer flickering, including
+things drawn well above the landscape, like the clock. It does not show in
+a small window, because the area is a fraction of the size, and it is not
+a question of how *many* things are animated — the temperate packs animate
+four hundred and twenty three elements to the jungle's thirty without
+trouble, because theirs are small and none of them is clipped.
+
+So: only the furthest band is clipped, and the clipped one is the only one
+that does not sway. Every other band has another band behind it, where a
+leaf tip crossing the crest reads as vegetation poking up rather than as a
+mistake, so none of them needs a clip — and unclipped, their sway is a
+plain compositor transform again.
+
+**The snow patches are the remaining instance of this pattern.** They are
+clipped to their band, and their opacity and scale are on a three-second
+CSS transition, so while accumulation is changing there are 1,120 clipped
+ellipses animating at once. That cannot be fixed by dropping the clip the
+way the canopy was — white spilling above a crest onto the hillside behind
+is very visible where green on green is not — so if flicker turns up
+during snowfall specifically, the answer is to shorten or remove the
+transition and let the patches step instead.
+
 **The wind is one shear, not a simulation.** `.landscape-forest` skews about its own bottom edge, so the tops of the vegetation move and the bases stay planted — one transform on one group for the whole plane. Nothing in the canopy sways individually and nothing in it needs an element of its own to sway with, which is what makes the arc-chain representation possible: there is nothing left that needs to be an individual tree.
 
 A pack change **crossfades** rather than cutting, over 1.2s. Each element fades on its own opacity rather than the layer doing it as a group, and that is not a stylistic choice: a group at opacity below 1 creates a stacking context, which would flatten the mountain ranges into one slot and make the clouds jump in front of the mountains and back for the length of the fade.

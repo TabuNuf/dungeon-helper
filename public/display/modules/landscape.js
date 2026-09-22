@@ -1416,12 +1416,31 @@
   }
 
   function buildCanopy(svg, crestAt, index, clipId, visibleDepth, band, pack, species, rng) {
-    // The clip sits on the outer group and the sway on the inner one. Both
-    // on the same element and the skew would drag the already-clipped
-    // canopy up past the crest in a high wind.
-    const clip = svgEl('g', { 'clip-path': `url(#${clipId})` });
-    const g = svgEl('g', { class: 'landscape-forest' });
-    clip.appendChild(g);
+    // Only the furthest band is clipped, and the clipped one is the only
+    // one that does not sway.
+    //
+    // Every band used to be both, and a clipped group that is also being
+    // transformed is the one combination a browser cannot composite: the
+    // clip has to be re-applied and the region re-painted on the main
+    // thread every frame, over an area the size of the band. Seven of
+    // those across a full-screen display is far more per-frame painting
+    // than the compositor can keep up with, and what that looks like is
+    // the whole surface tearing — including anything drawn above it, like
+    // the clock. It does not show at a small window because the area is a
+    // fraction of the size, and it does not happen in the temperate packs
+    // even though they animate four hundred elements to the jungle's
+    // thirty, because theirs are small and none of them is clipped.
+    //
+    // Only the furthest band has sky above it, so only that one has
+    // anything to spill into. The rest have another band behind them,
+    // where a leaf tip crossing the crest reads as vegetation poking up
+    // rather than as a mistake, so they need no clip at all — and once
+    // they are unclipped their sway is a plain compositor transform.
+    const outer = index === 0
+      ? svgEl('g', { 'clip-path': `url(#${clipId})` })
+      : svgEl('g', {});
+    const g = index === 0 ? outer : svgEl('g', { class: 'landscape-forest' });
+    if (index !== 0) outer.appendChild(g);
 
     const rgb = hexRgb(band.fill);
     const depth = visibleDepth + 20;
@@ -1443,7 +1462,10 @@
           // Spread past both edges, so the run of clumps has no seam at
           // the sides of the frame.
           const x0 = (rng() * 1.3 - 0.15) * VIEW_W;
-          const centre = depth * (downBias + rng() * 0.5);
+          // Kept far enough below the crest that an unclipped clump's
+          // leaf tips only just cross it, rather than a whole clump
+          // floating above the band it belongs to.
+          const centre = Math.max(size * 1.2, depth * (downBias + rng() * 0.5));
           const centreAt = (x) => crestAt(x) + centre;
           const half = depth * (0.16 + rng() * 0.28);
           g.appendChild(svgEl('path', {
@@ -1454,7 +1476,7 @@
       }
     );
 
-    svg.appendChild(clip);
+    svg.appendChild(outer);
   }
 
   // The emergents get a layer of their own, between the middle ground and
