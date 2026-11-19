@@ -12,6 +12,8 @@ That's also why the forecast is staged the way it is (see `forecast.md`), and wh
 
 `ARCHITECTURE.md` is the module system as built: the `GameModule`/`UIModule` contract in both of the shapes currently in the code, world state and the engine's other primitives, the class diagrams, and how to add or remove a module. Read this first.
 
+`ARCHITECTURE.md` also has the access-control section (the optional GM login, the display's secret link, and which messages a display connection may send) and the no-third-party-packages section (what `lib/http.js` and `lib/websocket.js` replace).
+
 `architecture-class-diagram.mermaid` is the server-side class diagram as a standalone file, same content as embedded in `ARCHITECTURE.md`, kept separate so it can be opened directly in a mermaid viewer.
 
 `engine-and-modules.md` is the design behind moving state out of the modules and into the engine: the four kinds of state and where each lives, what replaced `serialize`/`deserialize` and `ctx.getModule()`, and the phased migration that got there. It is **fully built** as of 6 September 2026 — read `ARCHITECTURE.md` for what the result looks like, and this for why. Its `## Validation` section is the measured record of every stage, including the places the design cost more than it predicted. `engine-and-modules-class-diagram.mermaid` is its class diagram as a standalone file.

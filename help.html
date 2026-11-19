@@ -206,16 +206,51 @@
 <h2>Starting it up</h2>
 
 <p>Your computer is the server. You need
-<a href="https://nodejs.org">Node.js</a> 18 or newer on it. From the project
-folder:</p>
+<a href="https://nodejs.org">Node.js</a> 18 or newer on it, and nothing else:
+the app uses no npm packages, so there is no <code>npm install</code> step.</p>
 
-<pre><code>npm install
-npm start</code></pre>
+<h3>With the launcher (Mac)</h3>
 
-<p>It prints the addresses it serves:</p>
+<p>Build the launcher once, from the project folder in Terminal:</p>
+
+<pre><code>launcher/build.sh</code></pre>
+
+<p>That makes <code>launcher/Weather And Time.app</code>. Drag it to the Dock
+if you like. The Dock icon still points at the copy in the project folder.
+If you move the project folder, run <code>build.sh</code> again.</p>
+
+<p>Double-click it to start. It:</p>
+
+<ol>
+  <li>updates the code with <code>git pull</code>, but only when the project
+  folder has no uncommitted changes. If you're offline, or the pull fails, it
+  starts the code you already have.</li>
+  <li>starts the server and opens the GM control panel in your browser.</li>
+  <li>stays in the Dock while the server runs. Clicking the Dock icon opens
+  the GM panel again.</li>
+</ol>
+
+<p>Quit the launcher (<kbd>Cmd+Q</kbd>, or Quit from its Dock icon) to stop
+the server. It saves on the way out. If a server is already running when you
+double-click, the launcher only opens the page and quits; it leaves that
+server alone.</p>
+
+<p>The server's output goes to <code>server.log</code> in the data folder
+(see <a href="#saving">How state is saved</a>), overwritten on each launch. If
+the server fails to start, or stops on its own, the launcher shows the end of
+that log in a dialog.</p>
+
+<h3>From a terminal</h3>
+
+<p>From the project folder:</p>
+
+<pre><code>npm start</code></pre>
+
+<p>It prints the addresses it serves and where it keeps its data:</p>
 
 <pre><code>GM control panel: http://localhost:3000/gm
-Tablet display:   http://localhost:3000/display
+Data folder:      /Users/you/Library/Application Support/Weather And Time
+Tablet display:   http://192.168.1.42:3000/display
 Backlog editor:   http://localhost:3000/gm/todos.html</code></pre>
 
 <p>Open the <strong>GM control panel</strong> on the computer running the
@@ -224,8 +259,9 @@ server. That's the page you drive the session from. Stop the server with
 
 <div class="note">
   <strong>Working on the code?</strong> <code>npm run dev</code> runs the same
-  server under nodemon, restarting it whenever a file changes.
-  <code>npm test</code> runs the test suite.
+  server with Node's <code>--watch</code>, restarting it whenever a server file
+  changes. <code>npm test</code> runs the test suite (the WebSocket tests need
+  Node 22 or newer and are skipped on older versions).
 </div>
 
 <h2>Connecting the tablet</h2>
@@ -236,18 +272,29 @@ tablet itself.</p>
 
 <ol>
   <li>Put the computer and the tablet on the same Wi-Fi network.</li>
-  <li>Find the computer's IP. On a Mac, in Terminal:
-    <pre><code>ipconfig getifaddr en0</code></pre>
-    If that prints nothing, try <code>en1</code>. You'll get something like
-    <code>192.168.1.42</code>. (Or: System Settings &rarr; Wi-Fi &rarr;
-    Details.)</li>
-  <li>On the tablet, open <code>http://192.168.1.42:3000/display</code>, using
-  your own address.</li>
+  <li>Read the address off the top right of the GM panel, next to the
+  connection badge: something like <code>Tablet: 192.168.1.42:3000/display</code>.
+  It's there on every page; click it to copy the full link. The
+  <strong>Tablet Display</strong> tile on the Setup page shows the same
+  address. When the panel is open as <code>localhost</code>, both show the
+  computer's local network address instead. The server also prints it at
+  startup.</li>
+  <li>Open that address on the tablet.</li>
 </ol>
 
-<p>The GM panel's <strong>Tablet Display</strong> tile shows this URL with a
-Copy button, already filled in with the address it thinks the tablet should
-use. Double-check the IP matches your network.</p>
+<p>If the computer is on more than one network (Wi-Fi and a cable, say), the
+tile shows the first address it finds, which may not be the one the tablet
+is on. To check the Wi-Fi address on a Mac, in Terminal:</p>
+
+<pre><code>ipconfig getifaddr en0</code></pre>
+
+<div class="note warn">
+  <strong>The first start asks about the firewall.</strong> If the macOS
+  firewall is on, the first time the server starts macOS asks whether
+  <code>node</code> may accept incoming network connections. Choose
+  <strong>Allow</strong>, or the tablet can't connect. The GM panel on the
+  same computer works either way.
+</div>
 
 <p>Put the tablet's browser into full-screen mode so no browser chrome shows
 &mdash; in Safari, the address bar's &ldquo;&hellip;&rdquo; menu, or add the
@@ -267,6 +314,52 @@ it. If a remote player's screen should connect over the internet rather than
 local Wi-Fi, the two usual routes are port-forwarding on your router, or a
 tunnelling tool like Tailscale or ngrok that skips router configuration
 entirely. Neither needs any change to the app itself.</p>
+
+<h3>Choosing a host</h3>
+
+<p>To run it on a website of your own, the host has to keep a Node.js program
+running all the time and allow WebSocket connections to it. Ordinary web
+hosting plans (a &ldquo;webhotel&rdquo;) only serve files and run PHP, so they
+can't run this app, even when the plan lists Node.js: on those, Node is there
+to build static sites, not to run a server. What works is a small virtual
+server (VPS) with Node.js installed. A domain bought anywhere can point at
+it.</p>
+
+<h3>Turning on the login</h3>
+
+<p>Once the server can be reached from the internet, anyone who finds the
+address can open the GM panel and change the game. Turn on the login before
+that happens. It is off unless you set three environment variables when
+starting the server:</p>
+
+<pre><code>GM_PASSWORD='your password' \
+SESSION_SECRET='any long random string' \
+DISPLAY_KEY='another long random string' \
+npm start</code></pre>
+
+<p><code>SESSION_SECRET</code> and <code>DISPLAY_KEY</code> must be at least 16
+characters; the server refuses to start otherwise. One way to make one:
+<code>openssl rand -hex 24</code>. On a hosting service you set these in its
+settings instead of typing them on the command line.</p>
+
+<p>With the login on:</p>
+
+<ul>
+  <li><strong>The GM panel</strong> asks for <code>GM_PASSWORD</code> and
+  remembers you for 30 days.</li>
+  <li><strong>The display</strong> has no password. It needs the secret link
+  from the GM panel's <strong>Tablet Display</strong> tile, which ends in
+  <code>?key=&hellip;</code>. Open it once on the tablet; the tablet stays
+  allowed for a year. The display can still press the battle
+  <strong>Done</strong> button, but nothing else on it can change the
+  game.</li>
+  <li><strong>The backlog editor</strong> is switched off, because it edits
+  files on the server.</li>
+</ul>
+
+<p>To lock out every tablet that has the old link, change
+<code>DISPLAY_KEY</code> and restart. Changing <code>GM_PASSWORD</code> logs
+out every GM browser the same way.</p>
 
 <h2>Running a session</h2>
 
@@ -288,14 +381,26 @@ the tablet within the second. The controls you'll reach for most:</p>
 
 <p>Every tile is described in detail on the <strong>The app</strong> tab.</p>
 
-<h2>How state is saved</h2>
+<h2 id="saving">How state is saved</h2>
+
+<p>Everything the app saves lives in a data folder outside the project
+folder, so updating the code never touches a campaign. On a Mac that is
+<code>~/Library/Application Support/Weather And Time/</code>. The server
+prints the exact path at startup. To put it somewhere else, start the server
+with <code>WT_DATA_DIR</code> set to another folder.</p>
+
+<p>Before 19 November 2026 these files lived in the project folder. The first
+start after updating moves them into the data folder. If the data folder
+already has its own copy, the old one is left where it is, and the server
+says so at startup.</p>
 
 <p>Two kinds of thing get saved, in two different places, because they are
 worth different amounts to you.</p>
 
 <p><strong>The session</strong> &mdash; the clock, the weather, food,
 encounters, the current fight &mdash; goes to <code>save-state.json</code>
-every 30 seconds, and again when you stop the server with <kbd>Ctrl+C</kbd>.
+every 30 seconds, and again when you stop the server (<kbd>Ctrl+C</kbd>, or
+quitting the launcher).
 Restarting picks up where you left off. Only an ungraceful crash loses
 anything, and at most the last 30 seconds. Deleting this file starts a fresh
 session from the defaults, and costs you nothing else.</p>
@@ -327,19 +432,60 @@ if you want to resume mid-session rather than starting fresh.</p>
   </tr>
   <tr>
     <td>Worked yesterday, not today</td>
-    <td>The computer's local IP almost certainly changed. Re-run
-    <code>ipconfig getifaddr en0</code> and use the new one.</td>
+    <td>The computer's local IP almost certainly changed. Reload the GM panel
+    and use the address in its header.</td>
+  </tr>
+  <tr>
+    <td>Tablet won't connect, but the GM panel works</td>
+    <td>The macOS firewall is blocking <code>node</code>. System Settings
+    &rarr; Network &rarr; Firewall &rarr; Options, and set <code>node</code>
+    to allow incoming connections.</td>
+  </tr>
+  <tr>
+    <td>Launcher says &ldquo;The server could not be started&rdquo; and the
+    log says Node.js was not found</td>
+    <td>Install Node.js from <a href="https://nodejs.org">nodejs.org</a>. The
+    launcher looks in Homebrew's and nvm's usual places as well as the
+    system ones.</td>
+  </tr>
+  <tr>
+    <td>Launcher does nothing, or can't find the project</td>
+    <td>The project folder moved since the launcher was built. Run
+    <code>launcher/build.sh</code> again.</td>
+  </tr>
+  <tr>
+    <td>Launcher didn't pick up the latest code</td>
+    <td>It skips <code>git pull</code> when the project folder has
+    uncommitted changes, and when the pull can't run (offline, or a merge
+    would be needed). <code>server.log</code> in the data folder says
+    which.</td>
+  </tr>
+  <tr>
+    <td>Tablet shows &ldquo;No access&rdquo;</td>
+    <td>The login is on and the tablet doesn't have the display link, or has
+    one from before <code>DISPLAY_KEY</code> changed. Copy the link from the
+    GM panel's Tablet Display tile again.</td>
+  </tr>
+  <tr>
+    <td>Server stops at startup with &ldquo;GM_PASSWORD is set, so login is
+    on&rdquo;</td>
+    <td><code>SESSION_SECRET</code> or <code>DISPLAY_KEY</code> is missing or
+    shorter than 16 characters.</td>
   </tr>
   <tr>
     <td>Header badge is red</td>
-    <td>The panel lost the server. Check the terminal is still running
-    <code>npm start</code>, then reload the page.</td>
+    <td>The panel lost the server. Check the launcher is still in the Dock,
+    or the terminal is still running <code>npm start</code>, then reload the
+    page.</td>
   </tr>
   <tr>
     <td><code>EADDRINUSE</code> on start</td>
     <td>Something is already on port 3000 &mdash; probably an older copy of
-    this server. Stop it, or use another port with
-    <code>PORT=3001 npm start</code>.</td>
+    this server, possibly one the launcher started. Quit the launcher, or
+    stop the other server, or use another port with
+    <code>PORT=3001 npm start</code>. The launcher itself always uses port
+    3000: if something already answers there, it opens that instead of
+    starting a server.</td>
   </tr>
   <tr>
     <td>Weather won't change on its own</td>
@@ -364,8 +510,15 @@ if you want to resume mid-session rather than starting fresh.</p>
     file and into their own files under <code>user-content/</code>. Anything
     written before that date did not come across. Check
     <code>user-content/characters/</code> and
-    <code>user-content/regions/</code> &mdash; if it isn't there, it will need
-    re-entering, once.</td>
+    <code>user-content/regions/</code> in the data folder &mdash; if it isn't
+    there, it will need re-entering, once.</td>
+  </tr>
+  <tr>
+    <td>Session or characters missing after the 19 November 2026 update</td>
+    <td>They moved into the data folder at the first start. If the server
+    said &ldquo;Not moved, the data folder already has its own copy&rdquo;,
+    the old files are still in the project folder: copy the ones you want
+    into the data folder by hand, with the server stopped.</td>
   </tr>
   <tr>
     <td><code>World state has undeclared paths</code> on start</td>
@@ -416,7 +569,14 @@ builds &mdash; at a full overcast the blue and the sun are gone behind it.</p>
 distance, rolling hills with a wood along the far ridge and stands of trees on
 the near ones, and a foreground of grass, bushes, rocks and a big tree at each
 side. Everything growing in it leans and sways with the wind, and the trees
-come into leaf, turn, drop and go bare with the seasons. Snow settles
+come into leaf, turn, drop and go bare with the seasons. Autumn follows
+the date rather than a fixed animation: the two foreground trees turn
+patch by patch, so the canopy is yellow, orange, red and still green at
+once, and they shed leaf by leaf at whatever pace the calendar runs, ending
+bare the day winter starts. Run the clock fast through autumn and the
+leaves come off in bulk instead of one at a time, which is the only way
+the tree can keep up. Fallen leaves carpet the ground and then break down,
+so a long autumn does not end in a permanent layer of them. Snow settles
 differently on each layer: caps on the mountain ridges, patches spreading down
 the hills, and a drift along the bottom of the screen that deepens as more
 falls.</p>
@@ -523,6 +683,12 @@ missing on your screen, or vice versa, that's why.</p>
     in the wind speed the display is showing your table &mdash; 50% is a
     near gale at 16.5 m/s, 100% is a hurricane at 33 m/s. It updates as you
     type, before you press <em>Set</em>.</li>
+    <li>The built-in regions keep wind very low, so on its own the weather
+    stays calm and you will not see <em>Thunderstorm</em>, <em>Blizzard</em>
+    or <em>Sandstorm</em> arrive by itself &mdash; all three need strong or
+    gale wind. Set wind by hand (50% and up) when you want one, or raise that
+    season's wind Target in the region editor to let them happen on their
+    own.</li>
     <li><strong>Precipitation</strong> and <strong>snow depth</strong> are
     readouts, not controls &mdash; they follow from temperature, cloud, and
     time.</li>
@@ -648,7 +814,12 @@ missing on your screen, or vice versa, that's why.</p>
 
 <div class="panel" id="t-display">
   <h3>Tablet Display</h3>
-  <p>The address to open on the tablet, with a <strong>Copy</strong> button. The
+  <p>The address to open on the tablet, with a <strong>Copy</strong> button.
+  When the panel is open as <code>localhost</code>, it shows the computer's
+  local network address instead, since <code>localhost</code> would point the
+  tablet at itself. With the login on, this is the secret display link, key
+  included. The same address, without the key, sits in the page header on
+  every page; clicking it copies the full link. The
   badge in the page header shows the connection state &mdash; green when the
   panel is talking to the server, red when it isn't.</p>
 </div>
@@ -674,7 +845,10 @@ winter.</p>
   <code>max</code>, a <code>target</code> it's pulled toward, a
   <code>maxStep</code>, and a <code>reversionStrength</code>. The target is set
   explicitly rather than derived from the range, so a season can sit near the
-  top of its range while still occasionally plunging.</li>
+  top of its range while still occasionally plunging. For cloud and wind the
+  range is only a hint to the eye &mdash; both always run the full 0 to 100%,
+  and it's the target, the max step and the reversion strength that decide
+  what a season actually looks like.</li>
   <li><strong>precipitation</strong> and <strong>lightning</strong>, each a
   <code>cloudThreshold</code> and a <code>propensity</code> &mdash; they're
   derived from cloud cover rather than walked on their own.</li>
@@ -700,14 +874,25 @@ the model.</p>
   <tr><td><code>engine/</code></td><td>The module engine: world state, documents, scheduling, save/restore</td></tr>
   <tr><td><code>modules/</code></td><td>Server-side game modules, one folder each &mdash; clock, season, moon, region, weather, food, encounters, characters, battle, treasure, sound, theme</td></tr>
   <tr><td><code>content/</code></td><td>The regions the app ships with, one JSON file each</td></tr>
-  <tr><td><code>user-content/</code></td><td>Characters and regions <em>you</em> wrote, one JSON file each</td></tr>
+  <tr><td><code>launcher/</code></td><td>The Mac launcher: its source, <code>build.sh</code>, and the start script it runs</td></tr>
   <tr><td><code>state/</code></td><td>Plain data the app never asks you to edit: encounter types</td></tr>
   <tr><td><code>public/gm/</code></td><td>GM panel, one script per tile under <code>modules/</code>, plus a matching <code>.css</code> for the tiles that need one</td></tr>
   <tr><td><code>public/display/</code></td><td>The tablet display</td></tr>
   <tr><td><code>public/shared/</code></td><td>Helpers used by both pages</td></tr>
   <tr><td><code>todos/</code></td><td>The backlog &mdash; see the next tab</td></tr>
   <tr><td><code>Specification/</code></td><td>The design this is being built toward</td></tr>
-  <tr><td><code>save-state.json</code></td><td>The current session &mdash; clock, weather, fight. Disposable.</td></tr>
+</table>
+</div>
+
+<p>In the data folder (<code>~/Library/Application Support/Weather And
+Time/</code> on a Mac), not the project folder:</p>
+
+<div class="scroll">
+<table>
+  <tr><th>Path</th><th>What it is</th></tr>
+  <tr><td><code>user-content/</code></td><td>Characters and regions <em>you</em> wrote, one JSON file each</td></tr>
+  <tr><td><code>save-state.json</code></td><td>The current session: clock, weather, fight. Disposable.</td></tr>
+  <tr><td><code>server.log</code></td><td>The last launcher start's server output</td></tr>
 </table>
 </div>
 

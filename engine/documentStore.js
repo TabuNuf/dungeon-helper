@@ -34,9 +34,12 @@
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.join(__dirname, '..');
-const DEFAULT_CONTENT_DIR = path.join(ROOT, 'content');
-const DEFAULT_USER_CONTENT_DIR = path.join(ROOT, 'user-content');
+const { DATA_DIR, USER_CONTENT } = require('./dataDir');
+
+// Built-ins ship with the code; what the GM authors lives in the per-user
+// data folder (engine/dataDir.js), so updating the code never touches it.
+const DEFAULT_CONTENT_DIR = path.join(__dirname, '..', 'content');
+const DEFAULT_USER_CONTENT_DIR = path.join(DATA_DIR, USER_CONTENT);
 
 // Document ids become filenames, so they have to survive that trip. Anything
 // with a slash, a dot-segment or a space is rejected rather than sanitised:

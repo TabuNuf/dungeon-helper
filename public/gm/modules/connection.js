@@ -13,14 +13,23 @@
     id: 'connection',
     name: 'Tablet Display',
     badge: null,
+    addr: null,
 
     mount(container) {
+      // The tablet address, in the header so it's on screen whichever page
+      // the GM is on (the tile below lives on Setup). It shows the address
+      // without the display key; clicking copies the full link.
+      this.addr = document.createElement('button');
+      this.addr.type = 'button';
+      this.addr.id = 'tablet-addr';
+      this.addr.title = 'Address to open on the tablet. Click to copy.';
+
       this.badge = document.createElement('div');
       this.badge.id = 'conn-badge';
       this.badge.className = 'badge offline';
       this.badge.textContent = 'connecting…';
       const slot = document.getElementById('header-badge-slot');
-      if (slot) slot.appendChild(this.badge);
+      if (slot) slot.append(this.addr, this.badge);
 
       const section = document.createElement('section');
       section.className = 'panel';
@@ -37,10 +46,39 @@
 
       const displayUrl = section.querySelector('#display-url');
       const copyUrlBtn = section.querySelector('#copy-url-btn');
-      displayUrl.value = `${location.protocol}//${location.host}/display`;
+      const addr = this.addr;
+      const setUrl = (url) => {
+        displayUrl.value = url;
+        // Shown short: no scheme, no ?key=..., which is long and secret.
+        addr.textContent = `Tablet: ${url.replace(/^https?:\/\//, '').replace(/\?.*$/, '')}`;
+      };
+      setUrl(`${location.protocol}//${location.host}/display`);
+      // When the server has login on, the real link carries the display
+      // key, which only the server knows; see auth.js. When this page was
+      // opened as localhost (the desktop launcher does that), localhost is
+      // useless to the tablet, so the server's LAN address is used instead.
+      const onThisMachine = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+      fetch('/gm/display-link.json')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((link) => {
+          if (!link || !link.path) return;
+          const lan = Array.isArray(link.lanOrigins) ? link.lanOrigins : [];
+          const origin = onThisMachine && lan.length ? lan[0] : `${location.protocol}//${location.host}`;
+          setUrl(`${origin}${link.path}`);
+        })
+        .catch(() => {});
       copyUrlBtn.addEventListener('click', () => {
         displayUrl.select();
         navigator.clipboard?.writeText(displayUrl.value).catch(() => {});
+      });
+      addr.addEventListener('click', () => {
+        const label = addr.textContent;
+        navigator.clipboard?.writeText(displayUrl.value)
+          .then(() => {
+            addr.textContent = 'Copied';
+            setTimeout(() => { if (addr.textContent === 'Copied') addr.textContent = label; }, 1200);
+          })
+          .catch(() => {});
       });
 
       this.root = section;
@@ -55,9 +93,10 @@
     },
 
     destroy() {
+      if (this.addr) this.addr.remove();
       if (this.badge) this.badge.remove();
       if (this.root) this.root.remove();
-      this.badge = this.root = null;
+      this.addr = this.badge = this.root = null;
     }
   };
 

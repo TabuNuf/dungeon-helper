@@ -8,6 +8,26 @@
   min-width: 200px;
 }
 
+/* The tablet address in the header, next to the badge. A button so it can
+   copy on click, styled to sit beside the badge rather than look like one
+   of the tile buttons. */
+#header-badge-slot { display: flex; align-items: center; gap: 0.6rem; }
+#tablet-addr {
+  font-size: 0.8rem;
+  font-family: ui-monospace, Menlo, monospace;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: #2a2d38;
+  border: 1px solid #3a3d4a;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 45vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#tablet-addr:hover { background: #343846; }
+
 /* The two connection states of the shared .badge; .badge itself stays
    in style.css, where todos.html and the other modules reach it. */
 .badge.offline { background: #5a2020; color: #f5c6c6; }

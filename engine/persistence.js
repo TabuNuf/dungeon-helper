@@ -5,10 +5,14 @@
 // format -- it's the exact same shape GameEngine.serialize() already
 // produces for the WebSocket broadcast, so there's only one state shape to
 // keep in sync, not two.
+//
+// The file lives in the per-user data folder, not the code folder; see
+// engine/dataDir.js.
 const fs = require('fs');
 const path = require('path');
+const { DATA_DIR, SAVE_FILE } = require('./dataDir');
 
-const DEFAULT_SAVE_PATH = path.join(__dirname, '..', 'save-state.json');
+const DEFAULT_SAVE_PATH = path.join(DATA_DIR, SAVE_FILE);
 
 function loadSnapshot(savePath = DEFAULT_SAVE_PATH) {
   try {
@@ -27,6 +31,7 @@ function loadSnapshot(savePath = DEFAULT_SAVE_PATH) {
 // succeeds.
 function saveSnapshot(snapshot, savePath = DEFAULT_SAVE_PATH) {
   const tmpPath = `${savePath}.tmp`;
+  fs.mkdirSync(path.dirname(savePath), { recursive: true });
   fs.writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2));
   fs.renameSync(tmpPath, savePath);
 }

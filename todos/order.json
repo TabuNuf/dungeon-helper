@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updated": "2026-09-21",
+  "updated": "2026-11-19",
   "order": [
-    "2026-08-18-individual-leaves-falling-in-autumn",
+    "2026-11-19-desktop-launcher-app",
     "2026-08-17-battle-tile-redesign",
     "2026-08-17-treasure-generator",
     "2026-08-18-custom-environmental-conditions",
@@ -11,6 +11,7 @@
     "2026-08-19-secret-stat-roll",
     "2026-09-06-seed-regions-and-fix-region-save",
     "2026-09-20-quick-preset-locks-every-axis",
-    "2026-09-20-region-edit-does-not-move-weather"
+    "2026-09-20-region-edit-does-not-move-weather",
+    "2026-09-22-swappack-orphans-fast-second-swap"
   ]
 }

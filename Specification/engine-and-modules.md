@@ -511,6 +511,19 @@ Three directories, in practice:
   another GM.
 - `save-state.json` — world state only, and nothing else. Disposable.
 
+The last two live in a per-user **data folder**, not the code folder
+(`engine/dataDir.js`): `~/Library/Application Support/Weather And Time/` on a
+Mac, `%APPDATA%\Weather And Time\` on Windows, `$XDG_DATA_HOME/weather-and-time/`
+(default `~/.local/share/`) elsewhere. `WT_DATA_DIR` overrides it, for a
+hosted server's persistent volume. Only `content/` stays with the code, since
+it ships with it. The point is that updating the code (the launcher's
+`git pull`, or a packaged app replacing itself later) can never touch a
+campaign. On startup `server.js` calls `migrateLegacyData(__dirname)`, which
+moves a pre-data-folder `save-state.json` and `user-content/` out of the code
+folder once. An item the data folder already has is left behind and logged
+rather than overwritten. Tests never touch the data folder: they pass temp
+paths to `loadSnapshot`/`saveSnapshot` and `documentDirs` to `GameEngine`.
+
 **Measured:** `save-state.json` went from 46KB to **3.7KB**, and deleting it
 now loses the session — the clock, the weather, the current fight — while
 every authored region and character sheet survives untouched. That is the

@@ -9,7 +9,7 @@
 // todos/order.json is the priority list of ids and the only place order is
 // recorded.
 
-const express = require('express');
+const { jsonBody } = require('../lib/http');
 const fs = require('fs');
 const path = require('path');
 
@@ -98,7 +98,7 @@ function mountTodosApi(app) {
   // never deletes a file that isn't in the payload -- the page has no delete,
   // so nothing legitimately needs removing, and that keeps a stale browser
   // tab from wiping a task added since it loaded.
-  app.put('/api/todos', express.json({ limit: '2mb' }), (req, res) => {
+  app.put('/api/todos', jsonBody(2 * 1024 * 1024), (req, res) => {
     const problem = validate(req.body);
     if (problem) return res.status(400).json({ error: problem });
     try {

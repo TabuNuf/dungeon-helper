@@ -113,7 +113,8 @@ the next broadcast, never saved, and meaningless a second later.
 Authored content — region records, character sheets — lives in the engine's
 `DocumentStore`, one JSON file per document. Built-ins ship under
 `content/<kind>/` and are tracked in git; the GM's own documents live in
-`user-content/<kind>/`, are gitignored, and shadow a built-in of the same id.
+`user-content/<kind>/` in the per-user data folder (outside the code folder),
+and shadow a built-in of the same id.
 Deleting an authored document reveals the shipped one underneath if there is
 one.
 
@@ -568,6 +569,12 @@ method, not a redesign.
 runtime data, not source) on a 30-second interval and on `SIGINT`/`SIGTERM`,
 and reads it back at startup.
 
+That file and `user-content/` live in the per-user data folder resolved by
+`engine/dataDir.js` (`~/Library/Application Support/Weather And Time/` on a
+Mac, `WT_DATA_DIR` to override), not in the code folder, so updating the code
+never touches a campaign. `server.js` moves a pre-data-folder copy across
+once at startup. `engine-and-modules.md`, "Persistence", has the details.
+
 Documents are deliberately absent from it, because the two layers have
 genuinely different lifetimes. `save-state.json` is one campaign in progress
 and is disposable: delete it and you lose a session. A document is a thing
@@ -611,6 +618,85 @@ own maximum interval.
 `engine.verifyDeclarations()` runs last, after every registration. If any
 module declared a read of a path nobody owns, the app refuses to start and
 names both sides.
+
+## No third-party packages
+
+The app has no npm dependencies, runtime or dev. `package.json` lists none,
+and `npm start` needs only Node 18.11+. Two small files stand in for what
+used to be Express and ws:
+
+- `lib/http.js`: `createApp()` returns a request handler with Express-shaped
+  `use(prefix, fn)`, `get`, `post`, `put`, and `(req, res, next)` handlers.
+  It adds `req.path`, `req.query`, `req.subPath` (the path left after a
+  `use` prefix) and `res.status/type/send/json/redirect/append`.
+  `serveStatic(dir)` serves files with `index.html` for directories, a 301
+  to the trailing-slash form, no dotfiles, no paths outside `dir`,
+  `Last-Modified`/304 and single byte ranges (Safari won't play audio
+  without them). `jsonBody(limit)` and `formBody(limit)` read small bodies,
+  413 over the limit.
+- `lib/websocket.js`: an RFC 6455 server. Text messages both ways, ping/pong,
+  fragmented messages, the close handshake, a 1 MB cap on incoming messages
+  (close code 1009), and refusal of unmasked client frames. No compression
+  and no subprotocols. `verifyClient` and the `clients`/`send`/`readyState`
+  surface match what `server.js` used from ws.
+
+`npm run dev` uses `node --watch` instead of nodemon. The WebSocket tests use
+the `WebSocket` client built into Node 22+ and skip themselves on older
+versions.
+
+Adding a package back is a decision to record here, not a convenience.
+
+## Access control
+
+`auth.js` at the repo root, wired in by `server.js`. Not a module: it decides
+who may connect and which messages reach `engine.handleMessage`, and never
+touches game state.
+
+**Off by default.** With `GM_PASSWORD` unset, every HTTP request and every
+socket is treated as the GM, which is the local-network behaviour the app
+always had. With it set, `SESSION_SECRET` and `DISPLAY_KEY` (16+ characters
+each) are required, or `createAuth` throws at startup.
+
+**Two roles, two cookies.**
+
+| Role | How it's granted | Cookie | Lifetime |
+|---|---|---|---|
+| `gm` | `POST /login` with `GM_PASSWORD` | `wt_gm` | 30 days |
+| `display` | opening `/display?key=<DISPLAY_KEY>`, which redirects to `/display/` | `wt_display` | 1 year |
+
+Each cookie value is `HMAC-SHA256(SESSION_SECRET, role + "\n" + password-or-key)`.
+Nothing is stored server side; a request's role is recomputed from its cookie.
+Changing `GM_PASSWORD` or `DISPLAY_KEY` invalidates that role's cookies.
+Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when the request came
+over HTTPS (`X-Forwarded-Proto: https` counts, for hosts that terminate TLS).
+
+**What each role reaches.** `/gm/*` needs `gm`, else a redirect to `/login`.
+`/display/*` and `/shared/*` need either role, else 403. The WebSocket
+upgrade (`verifyClient` in `server.js`) needs either role and, when the
+browser sends an `Origin`, an origin whose host matches `Host`; otherwise the
+upgrade is refused with 401.
+
+**What a display may send.** A `display` connection's messages pass through
+`auth.allowMessage`, which accepts only the types in `DISPLAY_MESSAGES`:
+today just `battle.advanceTurn`, from the display's optional battle Done
+button (see `battle-tracker.md`). Everything else is dropped silently. A new
+display-side control that sends a message has to be added to that set.
+
+**The display link.** `GET /gm/display-link.json` (GM only) returns
+`{ path, lanOrigins }`: `path` is `/display?key=...` with login on, `/display`
+with it off; `lanOrigins` is this machine's non-internal IPv4 addresses as
+`http://<ip>:<port>`. The GM panel's Tablet Display tile
+(`public/gm/modules/connection.js`) fills its address from it, using
+`lanOrigins[0]` instead of the page's own origin when the panel is open as
+`localhost`. The same address, without the key, is shown in the page header
+on every page; clicking it copies the full link.
+
+**The backlog editor** (`tools/todosApi.js`) is not mounted while login is on,
+since it writes files on the server.
+
+Not covered yet: rate limiting beyond a fixed 1-second pause on a failed
+login, and shape checks on the messages a GM sends. Both are tracked in
+`DEPLOYMENT-TODO.md`.
 
 ## The modules, one by one
 
