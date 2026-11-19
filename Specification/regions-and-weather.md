@@ -41,11 +41,15 @@ const regions = {
     // season — set explicitly, NOT derived as (min+max)/2, so a season can
     // have a skewed "typical" value instead of a forced-symmetric one (e.g.
     // Winter here can plunge all the way to -14°C but is normally close to
-    // -2°C, not sitting at the -8°C midpoint). min/max still bound the
-    // range (and, for temperature only, also loosely bound a sanity clamp,
-    // ±20°C beyond either edge). maxStep is the biggest possible change in
-    // one step, at target; reversionStrength is how hard the walk pulls
-    // back once displaced.
+    // -2°C, not sitting at the -8°C midpoint). min/max bound temperature
+    // only, and even there only loosely — the sanity clamp sits ±20°C
+    // beyond either edge. For cloud and wind they bound nothing: both walks
+    // are clamped to 0-1 whatever min/max say, so those two are range hints
+    // for the editor's own display and every shipped region sets them to
+    // the full 0-1. What actually shapes cloud and wind is target, maxStep
+    // and reversionStrength. maxStep is the biggest possible change in one
+    // step, at target; reversionStrength is how hard the walk pulls back
+    // once displaced.
     temperature: {
       seasonal: {
         Winter: { min: -14, max: -2, target: -4, maxStepC: 2.5, reversionStrength: 0.15 },
@@ -56,13 +60,14 @@ const regions = {
     },
 
     cloud: {
-      // 0-1 fractions of cover; target again explicit, not the range's
-      // midpoint.
+      // 0-1 fractions of cover, the walk free to reach either end. target is
+      // what gives a season its sky — this one is grey most of the year and
+      // greyest in autumn.
       seasonal: {
-        Winter: { min: 0.24, max: 0.48, target: 0.36, maxStep: 0.12, reversionStrength: 0.15 },
-        Spring: { min: 0.38, max: 0.62, target: 0.5, maxStep: 0.12, reversionStrength: 0.15 },
-        Summer: { min: 0.33, max: 0.57, target: 0.45, maxStep: 0.12, reversionStrength: 0.15 },
-        Autumn: { min: 0.42, max: 0.66, target: 0.54, maxStep: 0.12, reversionStrength: 0.15 }
+        Winter: { min: 0, max: 1, target: 0.36, maxStep: 0.12, reversionStrength: 0.15 },
+        Spring: { min: 0, max: 1, target: 0.5, maxStep: 0.12, reversionStrength: 0.15 },
+        Summer: { min: 0, max: 1, target: 0.45, maxStep: 0.12, reversionStrength: 0.15 },
+        Autumn: { min: 0, max: 1, target: 0.54, maxStep: 0.12, reversionStrength: 0.15 }
       }
     },
 
@@ -83,12 +88,16 @@ const regions = {
     },
 
     wind: {
-      // 0-1 fractions, banded into calm/breezy/strong/gale for display.
+      // 0-1 fractions, banded into calm/breezy/strong/gale for display
+      // (calm below 0.25, gale from 0.75). Same full 0-1 range as cloud,
+      // with the character carried entirely by a low target: still air is
+      // the normal condition and anything above a breeze is an excursion
+      // the walk has to climb several maxSteps to reach.
       seasonal: {
-        Winter: { min: 0.35, max: 0.65, target: 0.5, maxStep: 0.15, reversionStrength: 0.15 },
-        Spring: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
-        Summer: { min: 0.19, max: 0.49, target: 0.34, maxStep: 0.15, reversionStrength: 0.15 },
-        Autumn: { min: 0.31, max: 0.61, target: 0.46, maxStep: 0.15, reversionStrength: 0.15 }
+        Winter: { min: 0, max: 1, target: 0.04, maxStep: 0.07, reversionStrength: 0.15 },
+        Spring: { min: 0, max: 1, target: 0.03, maxStep: 0.06, reversionStrength: 0.2 },
+        Summer: { min: 0, max: 1, target: 0.02, maxStep: 0.05, reversionStrength: 0.2 },
+        Autumn: { min: 0, max: 1, target: 0.03, maxStep: 0.06, reversionStrength: 0.2 }
       }
     },
 
@@ -149,13 +158,19 @@ const regions = {
 module.exports = { regions };
 ```
 
+### What the shipped wind targets mean for storms
+
+Every shipped region's wind sits between 0.02 and 0.05, with a maxStep of 0.05–0.08 and a reversionStrength of 0.15–0.20. Still air is the normal condition, deliberately: the walk has to climb four or five maxSteps against a reversion that strengthens the whole way just to leave the `calm` band, so over 200,000 simulated steps per region-season the wind reaches `breezy` in well under 1% of them and never once reaches `strong`.
+
+That has a consequence worth stating plainly rather than discovering at the table: **`storm`, `blizzard`, and `sandstorm` can no longer arise on their own.** All three are gated on `strong`-or-`gale` wind — `synthesizeWeather` promotes rain to storm and snow to blizzard only when `windBand` reads `strong` or `gale`, and `arid-highland`'s sandstorm requires `windAtLeast: 'gale'`. With targets this low the simulation never supplies that wind, so those three become GM-triggered weather only: setting wind by hand on the GM screen still produces them exactly as before, and the labels stay in every region's `labels` block for that use. Raising a season's `wind.target` toward 0.3–0.4 is what puts them back on the automatic roll.
+
 ### The five starter regions
 
 **Every number in these templates is an illustrative starting value, not researched climate data.** They exist so there's something to run against on day one and so the shape is obvious; they're meant to be edited until the table feels right, which is a taste question, not an accuracy one (the deferred region-editor page, `todos/done-2026-08-15-gm-screen-rearrangement.md`, is meant to make that retuning easy without hand-editing this file). The names are the placeholders from the interview and are expected to be renamed into your world's own geography.
 
 `northern` — the "Scandinavian" one, written out in full above. Cold, long winters, snow a routine outcome rather than an exception, low winter forage, wolves and worse in the dark half of the year, near-zero `lightning.propensity` (this region essentially never storms).
 
-`arid-highland` — the "Turkish" one. Hot dry summers, cold nights, sharp seasonal swing (Summer 18–38, Winter -3–10), a low `cloud.target` (0.15) and high `precipitation.cloudThreshold` (needs a lot of cloud to rain at all, and even then lightly), `wind.target` the highest of any region, a `sandstorm` phenomenon gated to gale wind, and forage that is decent in spring and close to nothing at the height of summer. Wildlife leans toward jackals, wild goats, raptors.
+`arid-highland` — the "Turkish" one. Hot dry summers, cold nights, sharp seasonal swing (Summer 18–38, Winter -3–10), a low `cloud.target` (0.15) and high `precipitation.cloudThreshold` (needs a lot of cloud to rain at all, and even then lightly), `wind.target` the highest of any region (0.05 in summer), a `sandstorm` phenomenon gated to gale wind, and forage that is decent in spring and close to nothing at the height of summer. Wildlife leans toward jackals, wild goats, raptors.
 
 `coastal` — the "Greek/Italian ocean" one. Mild wet winters and hot dry summers, a narrow annual range (Winter 6–15, Summer 20–33), the lowest `precipitation.cloudThreshold` of any region (rains off the water readily), a `fog` phenomenon, and generous forage nearly year-round. Wildlife leans toward boar, seabirds, whatever you want to put in the water.
 
@@ -237,7 +252,7 @@ Two new `region.*` messages:
 
 **Every category is fully seasonal, and the form is fully collapsible, two levels deep.** `regionForm.js` renders one collapsible `<details>` per season (Winter/Spring/Summer/Autumn), collapsed by default — with seven categories apiece, having all four seasons open at once is a lot of scrolling for a GM tuning just one. Inside each season, every category that touches that season's weather is its own nested `<details>`, open by default (the season-level collapse already does the decluttering a GM wants; category collapse is a within-season tidying convenience, so it starts open rather than costing two clicks to see anything): Weather cadence, Temperature, Cloud cover, Wind, Precipitation, Lightning, and Phenomena. None of these has a global base value living outside the season blocks anymore — cadence (`minDurationHours`/`maxDurationHours`), lightning (`cloudThreshold`/`propensity`), and phenomena (each phenomenon's enable state, chance, and `requires` gate) all moved fully inside, matching how temperature/cloud/wind/precipitation already worked. A season's categories collapse independently of every other season's — closing "Temperature" in Winter has no effect on Spring's. Only `labels` (the 8 flavor-text fields, still not seasonal — deliberately kept out per interview) has no per-season component, and closes the form as its own collapsed `<details>` after the four seasons.
 
-**Temperature, cloud, and wind each expose an explicit Target field, separate from Range.** Range (min to max) still bounds what the walk can reach; Target is what it's actually pulled toward, and a GM sets it directly rather than it being computed as the range's midpoint. This matters for asymmetric seasons — `northern`'s Winter can plunge to -14°C but normally sits around -4°C, not at the -8°C midpoint a pure min/max average would force. `regionForm.js` renders Target as its own row directly under Range in each of those three categories; `seasonTemperatureTarget`/`seasonCloudTarget`/`seasonWindTarget` in `modules/weather/policy.js` read `range.target` directly rather than computing `(range.min + range.max) / 2`. `normalizeSeasonalWalk` in `modules/region/schema.js` falls back to the default shape's own target when a payload omits it — the same fallback-to-default pattern every other field in that normalizer already uses — with a recomputed midpoint only as a last resort if the default shape itself somehow lacks a target. Precipitation and lightning don't get this treatment: neither has a min/max range to begin with (just `cloudThreshold`/`propensity`), so there's no averaging happening there to fix.
+**Temperature, cloud, and wind each expose an explicit Target field, separate from Range.** Target is what the walk is actually pulled toward, and a GM sets it directly rather than it being computed as the range's midpoint. Range only bounds the walk for temperature (and loosely, via a ±20°C sanity clamp): `stepCloud` and `stepWind` clamp to 0-1 and never read `min`/`max` at all, so for those two Range is a display hint and every shipped region leaves it at the full 0-100%. Tuning cloud or wind means moving Target, maxStep and reversionStrength. This matters for asymmetric seasons — `northern`'s Winter can plunge to -14°C but normally sits around -4°C, not at the -8°C midpoint a pure min/max average would force. `regionForm.js` renders Target as its own row directly under Range in each of those three categories; `seasonTemperatureTarget`/`seasonCloudTarget`/`seasonWindTarget` in `modules/weather/policy.js` read `range.target` directly rather than computing `(range.min + range.max) / 2`. `normalizeSeasonalWalk` in `modules/region/schema.js` falls back to the default shape's own target when a payload omits it — the same fallback-to-default pattern every other field in that normalizer already uses — with a recomputed midpoint only as a last resort if the default shape itself somehow lacks a target. Precipitation and lightning don't get this treatment: neither has a min/max range to begin with (just `cloudThreshold`/`propensity`), so there's no averaging happening there to fix.
 
 Phenomena (fog, sandstorm) are a per-season *list* now, not a region-wide array with a seasonal chance bolted on: each season's Phenomena category has its own enable checkbox, chance-per-cycle, and (for sandstorm) `requires` fields per phenomenon, fully independent of every other season. A phenomenon absent from a season's list simply can't roll that season — there's no separate on/off flag layered on top of an empty chance. `WeatherModule._rollPhenomena(region, season)` reads `region.phenomena.seasonal[season]` directly.
 

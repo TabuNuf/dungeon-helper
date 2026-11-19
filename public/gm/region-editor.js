@@ -35,10 +35,10 @@
     },
     cloud: {
       seasonal: {
-        Winter: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
-        Spring: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
-        Summer: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
-        Autumn: { min: 0.28, max: 0.52, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 }
+        Winter: { min: 0, max: 1, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
+        Spring: { min: 0, max: 1, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
+        Summer: { min: 0, max: 1, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 },
+        Autumn: { min: 0, max: 1, target: 0.4, maxStep: 0.12, reversionStrength: 0.15 }
       }
     },
     precipitation: {
@@ -51,10 +51,10 @@
     },
     wind: {
       seasonal: {
-        Winter: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
-        Spring: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
-        Summer: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 },
-        Autumn: { min: 0.27, max: 0.57, target: 0.42, maxStep: 0.15, reversionStrength: 0.15 }
+        Winter: { min: 0, max: 1, target: 0.03, maxStep: 0.06, reversionStrength: 0.2 },
+        Spring: { min: 0, max: 1, target: 0.03, maxStep: 0.06, reversionStrength: 0.2 },
+        Summer: { min: 0, max: 1, target: 0.03, maxStep: 0.06, reversionStrength: 0.2 },
+        Autumn: { min: 0, max: 1, target: 0.03, maxStep: 0.06, reversionStrength: 0.2 }
       }
     },
     lightning: {

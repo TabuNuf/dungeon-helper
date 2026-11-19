@@ -711,16 +711,26 @@
   // has stopped, and a hurricane should tear it across in about a second,
   // which is a ratio of some 500 to 1. windRush only spans 3 to 1.
   //
-  // The shape matters as much as the endpoints. Interpolating linearly
-  // between "still" and "racing" would have the sky already moving briskly
-  // at a light breeze, since the calm end dominates the average. Scaling
-  // the *rate* by a high power of windPct instead keeps clouds nearly
-  // parked until wind is well up, then accelerates hard: a lap takes
-  // 400-700s at windPct 0 (still, to the eye), still 320-560s at 0.15,
-  // 12-22s at 0.5, and 0.8-1.4s at 1.
+  // The shape matters as much as the endpoints, and one power curve cannot
+  // carry the whole range. A single `rate = w^n` that hits 500x at full
+  // wind and the ~32x that makes a half-gale read right is forced to n=4,
+  // and n=4 leaves 5% wind at a rate of 1.003 -- a sky that has visibly
+  // stopped. That is wrong for the shipped regions, whose wind lives at
+  // 2-5% (see Specification/regions-and-weather.md): at a light air the
+  // sky should be slow, not frozen.
+  //
+  // So the rate is two terms added together, each owning one end. The
+  // breeze term uses an exponent below 1, so it rises steeply the moment
+  // wind leaves zero and has spent most of itself by the time wind is
+  // moderate; the gale term keeps the old late, hard acceleration. Neither
+  // endpoint moves: dead calm is still 1x, full wind is still 500x. A lap
+  // takes 400-700s at windPct 0, 67-117s at 0.03, 53-93s at 0.05, 32-56s
+  // at 0.15, 8-14s at 0.5, and 0.8-1.4s at 1.
   const CLOUD_CALM_S = [400, 700];
   const CLOUD_RATE_MAX = 500; // how many times its dead-calm rate a cloud drifts at full wind
-  const CLOUD_RATE_EXP = 4; // how late the acceleration arrives; higher keeps low wind stiller
+  const CLOUD_RATE_BREEZE = 30; // how much of that 500 the low-wind term is responsible for
+  const CLOUD_BREEZE_EXP = 0.5; // below 1, so a light air already moves the sky
+  const CLOUD_GALE_EXP = 4; // how late the hard acceleration arrives
 
   //
   // Depth multiplies the result rather than replacing any of it: the wind
@@ -731,7 +741,10 @@
   // down to about 4x.
   function cloudDuration(roll, windPct, depth) {
     const w = Math.max(0, Math.min(1, Number(windPct) || 0));
-    const rate = 1 + (CLOUD_RATE_MAX - 1) * Math.pow(w, CLOUD_RATE_EXP);
+    const rate =
+      1 +
+      (CLOUD_RATE_BREEZE - 1) * Math.pow(w, CLOUD_BREEZE_EXP) +
+      (CLOUD_RATE_MAX - CLOUD_RATE_BREEZE) * Math.pow(w, CLOUD_GALE_EXP);
     const base = (CLOUD_CALM_S[0] + roll * (CLOUD_CALM_S[1] - CLOUD_CALM_S[0])) / rate;
     return base / Math.pow(cloudScale(clamp01(depth)), CLOUD_PARALLAX_EXP);
   }

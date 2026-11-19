@@ -182,11 +182,35 @@ Broadleaf and conifer differ by parameters rather than by a second rendering pat
 
 ## Season
 
-The big trees carry the full year. In spring and summer they are in full leaf and the canopy rustles with the wind. In autumn leaves detach and blow off, faster and further with more wind, and settle in a litter layer at the bottom of the screen. In winter they are bare and snow gathers on the branches.
+The big trees carry the full year. In spring and summer they are in full leaf and the canopy rustles with the wind. In autumn the canopy turns colour and thins leaf by leaf until the tree is bare. In winter it is bare and snow gathers on the branches. Only a **deciduous** species does any of this: the conifer and the palm keep one canopy all year and never enter the turn or the shed at all.
 
-Season is **resolved from scratch on every change** rather than assumed to arrive one step at a time, because the GM can jump the clock from summer to winter in one message: entering winter drops any still-attached leaves to litter instantly with no per-leaf animation, entering spring or summer clears the litter and regrows a full canopy, entering autumn from a full canopy starts the fall schedule.
+Season is **resolved from scratch on every change** rather than assumed to arrive one step at a time, because the GM can jump the clock from summer to winter in one message: entering winter drops any still-attached leaves to litter instantly with no per-leaf animation, entering spring or summer clears the litter and regrows a full canopy, entering autumn rebuilds the canopy green with a fresh set of turn clocks.
 
-Leaf-fall timing is real time (`setTimeout`), the same convention `WeatherFxUI`'s lightning flash uses: it is ambient, not a simulation, so it does not need to track game-time speed or survive a clock jump frame-accurately. What does need to survive one is the canopy state, which is why that is resolved from scratch.
+### Autumn runs on two clocks
+
+Keeping them apart is the whole of the design, and they answer two different questions.
+
+**How much of the canopy is gone** belongs to the **game calendar**. `autumnProgress()` derives a 0-to-1 fraction from `gameTime` (September to November, matching `seasonForMonth` in `modules/season/index.js`; the server broadcasts the season's *name* and nothing else, so the fraction has to be derived client-side, the same way the sun and moon are placed). `shedFraction()` maps that to a target, reaching exactly 1 at the boundary, so the tree is bare when winter arrives however fast or slow the clock ran through the season. A slow autumn sheds slowly.
+
+**How often a leaf is seen to come off** is **real time** (`setTimeout`), the same convention `WeatherFxUI`'s lightning flash uses, because that part is ambient rather than simulated. The timer never decides how many leaves fall: it only takes off leaves the calendar already owes, and idles when it owes none. Wind shortens the interval, so a gale delivers the same seasonal total in faster bursts.
+
+When the two diverge far enough that the animation cannot catch up (a clock jump, or a display opening halfway through autumn), everything past `SHED_BURST_MAX` comes off without animating and only the tail is played. That is the same trade the winter handler makes, for the same reason: at that speed nobody can follow one leaf.
+
+### A cluster thins, it does not drop
+
+A cluster is a div plus a list of `box-shadow` copies of itself (`clusterDots`). Those copies are **most of what a cluster looks like**, so they are the unit autumn works in: one shed removes one dot, rewrites the shadow from what is left, and spawns a small leaf-sized element that falls. The cluster's own scale draws in with each shed as well, because dropping shadow copies alone thins the edge while leaving the middle as wide as it started, and this has to read as thinning from across the room and not only up close. The last unit is the element itself: the single leaf the cluster has spent the season shrinking down to, replaced by one faller and removed.
+
+Animating the cluster element itself is what the earlier version did, and it is exactly why a detaching cluster read as a lump of foliage sliding down the screen.
+
+### Mottled, not uniform
+
+Each cluster rolls its own colour from `species.autumnPalette` and its own window inside the season (`turnStart`, `turnSpan`) from the tree's seeded rng, then crosses from the summer green to that colour across its window. Starts spread over the first third, so the tree is yellow, orange, red and still-green at once rather than turning as one mass. `species.leaf.Autumn` survives as the single tone for the places where one colour has to stand for the whole canopy: the litter a clock jump dumps, and any species that never turns.
+
+Colour is quantised to `TURN_STEPS` before it is written and written only on a change of step, so a fast-forwarded clock does not restyle two hundred elements a frame; because every cluster sits on its own window those writes spread out rather than arriving as one restyle. A falling leaf dries on the way down, from the colour it was hanging at to a browner one, in the same keyframe that carries it: two custom properties, no per-frame JS.
+
+### Litter expires
+
+Fallen leaves still carpet the ground, but each one breaks down on its own CSS animation and the module drops it from the DOM when that ends, with a hard `LITTER_MAX` cap on top. Concurrent fallers are capped too. Both ceilings exist for the tablet the display actually runs on, not for the development machine.
 
 The middle-ground vegetation is far too small for individual leaves, so it carries the season and the snow as **one colour**: the season's crown tone, mixed toward white as the hills whiten. A wood left summer-green on a snowed-over hillside reads as a mistake, and giving the forest line its own snow patches at that size just makes it noisy. Conifers keep their colour through the year; broadleaf goes green, orange, then a bare grey-brown.
 

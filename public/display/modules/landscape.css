@@ -276,29 +276,64 @@
   transform-origin: 50% 100%;
   animation: tree-leaf-rustle 1.9s ease-in-out infinite alternate;
   animation-duration: calc(1.9s * var(--wind-rush, 1));
-  transition: background-color 4s ease;
-}
-.leaf-cluster.falling {
-  animation: tree-leaf-fall 1.4s ease-in forwards;
+  /* Both, not just the background: the shadow copies are most of what a
+     cluster looks like, so colouring them on a different clock from the
+     element leaves the middle turning while the edge snaps. Autumn feeds
+     --leaf-color in quantised steps, and this smooths between them. */
+  transition: background-color 2.5s ease, box-shadow 2.5s ease;
 }
 @keyframes tree-leaf-rustle {
   from { transform: rotate(calc(-4deg - var(--wind-sway, 0.12) * 21deg)) scale(var(--leaf-scale, 1)); }
   to   { transform: rotate(calc(4deg + var(--wind-sway, 0.12) * 21deg)) scale(var(--leaf-scale, 1)); }
 }
+
+/* One leaf off a cluster, sized like a leaf and not like the blob it came
+   out of. Animating the cluster element itself is what used to send a
+   whole lump of foliage down the screen; the cluster now stays put and
+   thins, and this is what leaves it. It dries on the way down, from the
+   colour it was hanging at to a browner one, in the same keyframe that
+   carries it. */
+.falling-leaf {
+  position: absolute;
+  width: 1.7vh;
+  height: 1.7vh;
+  margin: -0.85vh 0 0 -0.85vh;
+  border-radius: 60% 40% 55% 45%;
+  background: var(--fall-from, #c97a2e);
+  animation: tree-leaf-fall 2s ease-in forwards;
+}
 @keyframes tree-leaf-fall {
-  from { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-  to   { transform: translate(var(--fall-x, 4vh), var(--fall-y, 45vh)) rotate(var(--fall-rot, 200deg)); opacity: 0.85; }
+  from {
+    transform: translate(0, 0) rotate(0deg);
+    background-color: var(--fall-from, #c97a2e);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--fall-x, 4vh), var(--fall-y, 45vh)) rotate(var(--fall-rot, 200deg));
+    background-color: var(--fall-to, #8a5a24);
+    opacity: 0.85;
+  }
 }
 
 .litter-leaf {
   position: absolute;
   bottom: 0;
-  width: 3.4vh;
-  height: 3.4vh;
-  margin-left: -1.7vh;
+  width: 1.7vh;
+  height: 1.7vh;
+  margin-left: -0.85vh;
   border-radius: 60% 40% 55% 45%;
   background: var(--leaf-color, #a8622f);
-  opacity: 0.9;
+  animation: tree-litter-life 90s linear forwards;
+}
+/* Litter carpets the ground but does not lie there for the rest of the
+   year: each leaf breaks down on its own clock and the module drops it
+   from the DOM when this ends. Opacity only, so it never fights the
+   rotation the module sets inline. */
+@keyframes tree-litter-life {
+  0%   { opacity: 0; }
+  3%   { opacity: 0.9; }
+  78%  { opacity: 0.9; }
+  100% { opacity: 0; }
 }
 
 .branch-snow {

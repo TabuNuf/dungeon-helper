@@ -57,29 +57,29 @@
   "cloud": {
     "seasonal": {
       "Winter": {
-        "min": 0.06,
-        "max": 0.3,
+        "min": 0,
+        "max": 1,
         "target": 0.18,
         "maxStep": 0.12,
         "reversionStrength": 0.15
       },
       "Spring": {
-        "min": 0.09,
-        "max": 0.33,
+        "min": 0,
+        "max": 1,
         "target": 0.21,
         "maxStep": 0.12,
         "reversionStrength": 0.15
       },
       "Summer": {
         "min": 0,
-        "max": 0.17,
+        "max": 1,
         "target": 0.085,
         "maxStep": 0.12,
         "reversionStrength": 0.15
       },
       "Autumn": {
-        "min": 0.08,
-        "max": 0.32,
+        "min": 0,
+        "max": 1,
         "target": 0.2,
         "maxStep": 0.12,
         "reversionStrength": 0.15
@@ -109,31 +109,31 @@
   "wind": {
     "seasonal": {
       "Winter": {
-        "min": 0.24,
-        "max": 0.6,
-        "target": 0.42,
-        "maxStep": 0.18,
-        "reversionStrength": 0.15
+        "min": 0,
+        "max": 1,
+        "target": 0.03,
+        "maxStep": 0.06,
+        "reversionStrength": 0.2
       },
       "Spring": {
-        "min": 0.34,
-        "max": 0.7,
-        "target": 0.52,
-        "maxStep": 0.18,
+        "min": 0,
+        "max": 1,
+        "target": 0.04,
+        "maxStep": 0.07,
         "reversionStrength": 0.15
       },
       "Summer": {
-        "min": 0.5,
-        "max": 0.86,
-        "target": 0.68,
-        "maxStep": 0.18,
+        "min": 0,
+        "max": 1,
+        "target": 0.05,
+        "maxStep": 0.08,
         "reversionStrength": 0.15
       },
       "Autumn": {
-        "min": 0.34,
-        "max": 0.7,
-        "target": 0.52,
-        "maxStep": 0.18,
+        "min": 0,
+        "max": 1,
+        "target": 0.04,
+        "maxStep": 0.07,
         "reversionStrength": 0.15
       }
     }

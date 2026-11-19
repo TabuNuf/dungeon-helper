@@ -227,6 +227,13 @@
         Autumn: '#c97a2e',
         Winter: '#3f8f34'
       },
+      // Autumn is not one colour. Each cluster picks one of these at build
+      // time and turns toward it on its own clock, which is what makes the
+      // canopy mottled instead of turning as one orange mass. `leaf.Autumn`
+      // above stays the species' single "this tree is in autumn" tone, for
+      // the places where one colour has to stand for the whole canopy: the
+      // litter a clock jump dumps, and any species that never turns.
+      autumnPalette: ['#d8a821', '#e08b2a', '#c9541f', '#a8341a', '#b4712a', '#8f6b1e'],
       // What the middle-ground forest line and the small ridge trees are
       // drawn as at a size where individual leaves mean nothing.
       crownShape: 'round',
@@ -352,6 +359,47 @@
   const MID_SNOW_FULL_CM = 14;
   const FAR_SNOW_FULL_CM = 10;
 
+  // -------------------------------------------------------------- autumn
+
+  // Autumn runs September to November, months 8-10, matching
+  // `seasonForMonth` in modules/season/index.js. If that rule ever
+  // changes this has to change with it: the server broadcasts the
+  // season's *name* and nothing else, and a canopy that has to be bare
+  // exactly when winter arrives needs to know how far through the season
+  // the clock is, so the fraction is derived here from the same gameTime
+  // the sun and moon are placed from.
+  const AUTUMN_FIRST_MONTH = 8;
+  const AUTUMN_MONTHS = 3;
+  // Nothing falls in the first stretch of September. After that the shed
+  // fraction runs to exactly 1 at the winter boundary, so the tree ends
+  // up bare however fast or slow the clock ran through the season, and
+  // accelerates toward the end rather than trickling out.
+  const SHED_START = 0.12;
+  const SHED_EXP = 1.5;
+  // Each cluster turns over its own window inside the season. Starts are
+  // spread across the first third so the tree is yellow, orange and green
+  // at once; spans are long enough that no cluster snaps between colours.
+  const TURN_START_MAX = 0.3;
+  const TURN_SPAN_MIN = 0.18;
+  const TURN_SPAN_RANGE = 0.22;
+  // A cluster's colour is quantised to this many steps before it is
+  // written, so a fast clock only rewrites a style when the step actually
+  // moves. Because every cluster sits on its own window, those writes
+  // spread out instead of arriving as one restyle of the whole canopy.
+  const TURN_STEPS = 20;
+  // How far behind the calendar the animated shed may fall before it
+  // stops animating and simply takes the leaves off. This is the
+  // clock-jump path: a GM skipping a month should not queue five hundred
+  // animations, and at that speed nobody can follow a single leaf anyway.
+  const SHED_BURST_MAX = 10;
+  const SHED_PER_TICK = 3;
+  // Ceilings, for the tablet the display actually runs on.
+  const FALL_MAX_CONCURRENT = 16;
+  const LITTER_MAX = 90;
+  // Steps of autumn progress the frame loop reacts to. Four hundred
+  // across three months is finer than a leaf.
+  const AUTUMN_BUCKETS = 400;
+
   // ------------------------------------------------------------- helpers
 
   // Seeded, so a pack always builds the same landscape: swapping to the
@@ -416,6 +464,25 @@
     const v = Number(n);
     if (!Number.isFinite(v)) return 0;
     return Math.max(0, Math.min(1, v));
+  }
+
+  // How far the clock is through autumn: 0 on the first of September, 1
+  // at the stroke of winter, null outside the season entirely.
+  function autumnProgress(gameTime) {
+    const d = new Date(gameTime);
+    if (!Number.isFinite(d.getTime())) return null;
+    const month = d.getUTCMonth() - AUTUMN_FIRST_MONTH;
+    if (month < 0 || month >= AUTUMN_MONTHS) return null;
+    const days = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const within = (d.getUTCDate() - 1 + d.getUTCHours() / 24) / days;
+    return clamp01((month + within) / AUTUMN_MONTHS);
+  }
+
+  // What fraction of the canopy should be gone by a given point in the
+  // season. Hits 1 exactly at the boundary, which is what makes "bare by
+  // winter" true without the winter handler having to force it.
+  function shedFraction(progress) {
+    return Math.pow(clamp01((progress - SHED_START) / (1 - SHED_START)), SHED_EXP);
   }
 
   // ------------------------------------------------------- ground crests
@@ -1086,20 +1153,33 @@
   // A handful of same-colour offset circles via box-shadow, so one div
   // reads as a lumpy cluster of foliage rather than a perfect blob —
   // cheap, and it matches the reference canopy's scalloped edge.
-  function clusterShadow(rng, taper) {
+  //
+  // Kept as data rather than baked straight into a string because autumn
+  // takes them off one at a time: a cluster thins by dropping entries
+  // from this list and rewriting the shadow from what is left, which is
+  // what lets a blob shrink leaf by leaf instead of falling as one lump.
+  function clusterDots(rng, taper) {
     const n = 3 + Math.floor(rng() * 3);
-    const parts = [];
+    const dots = [];
     for (let i = 0; i < n; i++) {
       // Scaled by the same taper the cluster's own radius is. Left at
       // fixed offsets these swamp it: the shadow copies, not the element,
       // are most of what a cluster looks like, so tapering the radius
       // alone changed nothing visible and a conifer's crown stayed as
       // wide at the tip as at the foot.
-      const dx = (rng() - 0.5) * 5.2 * taper;
-      const dy = (rng() - 0.5) * 4.6 * taper;
-      parts.push(`${dx.toFixed(2)}vh ${dy.toFixed(2)}vh 0 ${(0.5 * taper).toFixed(2)}vh var(--leaf-color)`);
+      dots.push({
+        dx: (rng() - 0.5) * 5.2 * taper,
+        dy: (rng() - 0.5) * 4.6 * taper,
+        r: 0.5 * taper
+      });
     }
-    return parts.join(', ');
+    return dots;
+  }
+
+  function shadowFor(dots) {
+    return dots
+      .map((d) => `${d.dx.toFixed(2)}vh ${d.dy.toFixed(2)}vh 0 ${d.r.toFixed(2)}vh var(--leaf-color)`)
+      .join(', ');
   }
 
   // One leaf, drawn along +x from the origin so a caller only has to
@@ -1621,6 +1701,7 @@
     fading: null,
     lastThemeId: null,
     lastSeason: null,
+    lastAutumnBucket: null,
     lastWindPct: null,
     lastSnowBucket: null,
     lastCoverBucket: null,
@@ -1793,6 +1874,16 @@
         branchSnowLayer,
         anchors,
         canopyLeaves: [],
+        // Autumn bookkeeping. A "unit" is one sheddable leaf: every
+        // box-shadow copy in a cluster, plus the cluster element itself
+        // as the last one. `shedTarget` is set by the calendar,
+        // `shedDone` by the animation, and the gap between them is the
+        // whole of what the fall scheduler does.
+        shedUnits: 0,
+        shedDone: 0,
+        shedTarget: 0,
+        falling: 0,
+        litter: [],
         fallTimer: null,
         season: null
       };
@@ -1866,7 +1957,40 @@
 
     _applySeason(season) {
       this.build.trees.forEach((tree) => this._onSeasonChange(tree, season));
+      // Autumn's canopy is a gradient through the season rather than a
+      // state, so a fresh canopy has to be told where in the season it
+      // landed. Dropping the cache makes the next frame do that.
+      this.lastAutumnBucket = null;
       this._applyFoliage();
+    },
+
+    // Autumn, per point in the season rather than per season change. The
+    // calendar owns the two things that have to be true by the boundary:
+    // every cluster has finished turning, and the whole canopy is gone.
+    _applyAutumnProgress(progress) {
+      this.build.trees.forEach((tree) => {
+        if (tree.season !== 'Autumn' || !tree.species.deciduous) return;
+        tree.shedTarget = Math.round(tree.shedUnits * shedFraction(progress));
+        this._applyTurn(tree, progress);
+        if (!tree.fallTimer && tree.shedDone < tree.shedUnits) this._scheduleNextFall(tree);
+      });
+    },
+
+    // Each cluster crosses from the tree's summer green to its own autumn
+    // colour over its own window, which is what leaves the tree yellow,
+    // orange, red and still-green at once instead of turning as one mass.
+    // Quantised first and written only on a change of step, so a
+    // fast-forwarded clock doesn't restyle two hundred elements a frame.
+    _applyTurn(tree, progress) {
+      const green = hexRgb(tree.species.leaf.Summer);
+      tree.canopyLeaves.forEach((leaf) => {
+        if (leaf.gone) return;
+        const step = Math.round(clamp01((progress - leaf.turnStart) / leaf.turnSpan) * TURN_STEPS);
+        if (step === leaf.turnStep) return;
+        leaf.turnStep = step;
+        leaf.colour = mix(green, leaf.autumnRgb, step / TURN_STEPS);
+        leaf.el.style.setProperty('--leaf-color', leaf.colour);
+      });
     },
 
     // The middle-ground vegetation is far too small for individual leaves,
@@ -1910,10 +2034,14 @@
       this._clearFallTimer(tree);
 
       if (!tree.species.deciduous) {
+        // Conifers and palms carry the same canopy all year: no turn, no
+        // shed, just the season's own green.
         if (tree.canopyLeaves.length === 0) this._buildFullCanopy(tree, season);
         else {
+          const colour = tree.species.leaf[season] || tree.species.leaf.Summer;
           tree.canopyLeaves.forEach((l) => {
-            l.el.style.setProperty('--leaf-color', tree.species.leaf[season] || tree.species.leaf.Summer);
+            l.colour = colour;
+            l.el.style.setProperty('--leaf-color', colour);
           });
         }
         return;
@@ -1922,48 +2050,85 @@
       if (season === 'Spring' || season === 'Summer') {
         // New growth, and last autumn's litter has broken down over the
         // winter.
-        tree.litterLayer.innerHTML = '';
+        this._clearLitter(tree);
         this._buildFullCanopy(tree, season);
       } else if (season === 'Autumn') {
-        if (tree.canopyLeaves.length === 0) this._buildFullCanopy(tree, 'Autumn');
-        else {
-          tree.canopyLeaves.forEach((l) => {
-            l.el.style.setProperty('--leaf-color', tree.species.leaf.Autumn);
-          });
-        }
-        this._scheduleNextFall(tree);
+        // Rebuilt green rather than recoloured in place: every cluster
+        // needs a fresh turn clock and a full set of dots, and a canopy
+        // left half-shed by a clock that bounced out of autumn and back
+        // would start the season already thinned. How much of it comes
+        // off from here is the calendar's call, not this handler's —
+        // `_applyAutumnProgress` sets the target and starts the timer.
+        this._buildFullCanopy(tree, 'Summer');
+        tree.shedTarget = 0;
       } else if (season === 'Winter') {
         // Bare. Anything still attached goes straight to the ground with
         // no per-leaf animation — this is the path a clock jump takes when
-        // it skips autumn's real-time fall schedule entirely.
-        tree.canopyLeaves.filter((l) => !l.fallen).forEach(() => this._addLitterLeaf(tree));
+        // it skips autumn's real-time fall schedule entirely. The litter
+        // it dumps expires like any other, so this is a carpet that thins
+        // out rather than one that lies there until spring.
+        const left = Math.min(tree.shedUnits - tree.shedDone, LITTER_MAX);
+        for (let i = 0; i < left; i++) this._addLitterLeaf(tree, tree.species.leaf.Autumn);
         tree.canopyLayer.innerHTML = '';
         tree.canopyLeaves = [];
+        tree.shedUnits = 0;
+        tree.shedDone = 0;
+        tree.shedTarget = 0;
+        tree.falling = 0;
       }
     },
 
     _buildFullCanopy(tree, season) {
       const species = tree.species;
+      const palette = species.autumnPalette || [species.leaf.Autumn];
+      const colour = species.leaf[season] || species.leaf.Summer;
       tree.canopyLayer.innerHTML = '';
       tree.canopyLeaves = [];
+      tree.shedUnits = 0;
+      tree.shedDone = 0;
+      tree.shedTarget = 0;
       tree.anchors.forEach((anchor) => {
         for (let i = 0; i < species.leavesPerAnchor; i++) {
           const { leftPct, topPct } = anchorPct(anchor);
+          const left = leftPct + (tree.rng() - 0.5) * 4;
+          const top = topPct + (tree.rng() - 0.5) * 3.4;
           const el = document.createElement('div');
           el.className = 'leaf-cluster';
-          el.style.left = `${leftPct + (tree.rng() - 0.5) * 4}%`;
-          el.style.top = `${topPct + (tree.rng() - 0.5) * 3.4}%`;
-          el.style.setProperty('--leaf-color', species.leaf[season] || species.leaf.Summer);
+          el.style.left = `${left}%`;
+          el.style.top = `${top}%`;
+          el.style.setProperty('--leaf-color', colour);
           // 0 at the top of the tree, 1 at its foot.
           const heightT = clamp01(anchor.y / VB_H);
           const taper = species.coneTaper ? 0.18 + 1.05 * heightT : 1;
+          const scale = 0.8 + tree.rng() * 0.5;
           el.style.setProperty('--leaf-r', `${(species.leafRadiusVh * taper).toFixed(2)}vh`);
           el.style.setProperty('--leaf-aspect', String(species.leafAspect));
-          el.style.setProperty('--leaf-scale', (0.8 + tree.rng() * 0.5).toFixed(2));
-          el.style.boxShadow = clusterShadow(tree.rng, taper);
+          el.style.setProperty('--leaf-scale', scale.toFixed(2));
+          const dots = clusterDots(tree.rng, taper);
+          el.style.boxShadow = shadowFor(dots);
           el.style.animationDelay = `-${(tree.rng() * 2.6).toFixed(2)}s`;
           tree.canopyLayer.appendChild(el);
-          tree.canopyLeaves.push({ el, anchor, fallen: false });
+          tree.canopyLeaves.push({
+            el,
+            anchor,
+            left,
+            top,
+            dots,
+            scale,
+            // Its own dots plus itself: the element is the last leaf the
+            // cluster shrinks down to, and detaching it is the last shed.
+            units: dots.length + 1,
+            // Rolled once, from the tree's seeded rng, and kept for the
+            // whole season so a cluster's colour and its timing are
+            // stable rather than re-randomised on every frame.
+            turnStart: tree.rng() * TURN_START_MAX,
+            turnSpan: TURN_SPAN_MIN + tree.rng() * TURN_SPAN_RANGE,
+            autumnRgb: hexRgb(palette[Math.floor(tree.rng() * palette.length)]),
+            turnStep: -1,
+            colour,
+            gone: false
+          });
+          tree.shedUnits += dots.length + 1;
         }
       });
     },
@@ -1973,57 +2138,156 @@
       tree.fallTimer = null;
     },
 
-    // Leaf-fall timing is real time (setTimeout), the same convention
-    // WeatherFxUI's lightning flash uses: it's ambient, not a simulation,
-    // so it doesn't need to track game-time speed or survive a clock jump
-    // frame-accurately. What does need to survive one is the canopy state
-    // above, which is why that is resolved from scratch.
+    // Autumn runs on two clocks, and keeping them separate is the whole
+    // design. *How much* of the canopy is gone belongs to the game
+    // calendar: `_applyAutumnProgress` derives `shedTarget` from the date,
+    // so a slow autumn sheds slowly and the tree is bare exactly when
+    // winter arrives, whatever the clock speed did in between. *How often
+    // a leaf is seen to come off* is real time (setTimeout), the same
+    // convention WeatherFxUI's lightning flash uses, because that part is
+    // ambient rather than simulated. This timer never decides how many
+    // leaves fall; it only ever takes off a leaf the calendar already
+    // owes, and idles when it owes none.
     _scheduleNextFall(tree) {
       this._clearFallTimer(tree);
       const windPct = this.lastWindPct ?? 0.12;
-      const minMs = 900 - windPct * 500;
-      const maxMs = 3200 - windPct * 1800;
-      const delay = minMs + Math.random() * Math.max(200, maxMs - minMs);
-      tree.fallTimer = setTimeout(() => this._dropOneLeaf(tree, windPct), delay);
+      const minMs = 260 - windPct * 160;
+      const maxMs = 1100 - windPct * 700;
+      const delay = minMs + Math.random() * Math.max(120, maxMs - minMs);
+      tree.fallTimer = setTimeout(() => this._tickFall(tree), delay);
     },
 
-    _dropOneLeaf(tree, windPct) {
-      const attached = tree.canopyLeaves.filter((l) => !l.fallen);
-      if (tree.season !== 'Autumn' || attached.length === 0) return;
+    _tickFall(tree) {
+      tree.fallTimer = null;
+      if (tree.season !== 'Autumn') return;
 
-      const leaf = attached[Math.floor(Math.random() * attached.length)];
-      leaf.fallen = true;
+      const deficit = tree.shedTarget - tree.shedDone;
+      if (deficit > SHED_BURST_MAX) {
+        // A clock jump, or a display that opened halfway through autumn.
+        // Take the backlog off without animating it and keep only the
+        // tail for the eye — the same trade the winter handler makes, for
+        // the same reason: at that speed nobody can follow one leaf.
+        for (let i = 0; i < deficit - SHED_BURST_MAX; i++) this._shedOne(tree, false);
+      }
+      const animated = Math.min(Math.max(0, tree.shedTarget - tree.shedDone), SHED_PER_TICK);
+      for (let i = 0; i < animated; i++) this._shedOne(tree, true);
 
+      if (tree.shedDone < tree.shedUnits) this._scheduleNextFall(tree);
+    },
+
+    // Three candidates, most autumn-coloured wins. Cheap, and it stops a
+    // still-green cluster shedding while an orange one beside it hangs
+    // on, which is the thing that would read as random rather than as a
+    // season turning.
+    _pickSheddable(tree) {
+      let best = null;
+      for (let i = 0; i < 3; i++) {
+        const c = tree.canopyLeaves[Math.floor(Math.random() * tree.canopyLeaves.length)];
+        if (!c || c.gone) continue;
+        if (!best || c.turnStep > best.turnStep) best = c;
+      }
+      return best || tree.canopyLeaves.find((c) => !c.gone) || null;
+    },
+
+    // One unit off one cluster. A cluster's units are its box-shadow
+    // copies plus the element itself, so the same call both thins a blob
+    // and, on its last unit, detaches what is left of it: the single leaf
+    // the cluster has spent the season shrinking down to.
+    _shedOne(tree, animate) {
+      const leaf = this._pickSheddable(tree);
+      if (!leaf) return;
+      tree.shedDone++;
+
+      let ox = 0;
+      let oy = 0;
+      if (leaf.dots.length > 0) {
+        const dot = leaf.dots.splice(Math.floor(Math.random() * leaf.dots.length), 1)[0];
+        ox = dot.dx;
+        oy = dot.dy;
+        leaf.el.style.boxShadow = shadowFor(leaf.dots);
+        // The blob also draws in on itself as it empties. Dropping shadow
+        // copies alone thins the edge but leaves the middle as wide as it
+        // started, and the brief for this was that it has to read as
+        // thinning from across the room, not only up close.
+        const remaining = leaf.dots.length + 1;
+        leaf.el.style.setProperty(
+          '--leaf-scale',
+          (leaf.scale * Math.pow(remaining / leaf.units, 0.45)).toFixed(3)
+        );
+      } else {
+        leaf.gone = true;
+        leaf.el.remove();
+      }
+
+      if (animate) this._spawnFallingLeaf(tree, leaf, ox, oy);
+      else if (Math.random() < 0.25) this._addLitterLeaf(tree, leaf.colour);
+    },
+
+    // What detaches is leaf-sized, not blob-sized. A cluster is a mass of
+    // foliage and what comes off it is one leaf out of that mass —
+    // animating the cluster element itself is exactly what made the old
+    // version read as a lump dropping off the tree. It also dries on the
+    // way down, from the colour it was hanging at to a browner one, which
+    // costs two custom properties and a keyframe and no per-frame JS.
+    _spawnFallingLeaf(tree, leaf, ox, oy) {
+      if (tree.falling >= FALL_MAX_CONCURRENT) return;
+      tree.falling++;
+
+      const windPct = this.lastWindPct ?? 0.12;
+      const dry = darken(leaf.autumnRgb, 0.34);
       const sideways = (4 + Math.random() * 10) * (0.4 + windPct) * (Math.random() < 0.5 ? -1 : 1);
-      const leavesScreen = windPct > 0.65 && Math.random() < 0.6;
-      const travel = leavesScreen ? 70 : 45 + Math.random() * 10;
+      const offScreen = windPct > 0.65 && Math.random() < 0.6;
+      const travel = offScreen ? 70 : 45 + Math.random() * 10;
 
-      leaf.el.style.setProperty('--fall-x', `${sideways * (leavesScreen ? 3 : 1)}vh`);
-      leaf.el.style.setProperty('--fall-y', `${travel}vh`);
-      leaf.el.style.setProperty('--fall-rot', `${180 + Math.random() * 260}deg`);
-      leaf.el.style.animationDuration = `${(1.1 + Math.random() * 0.8 - windPct * 0.3).toFixed(2)}s`;
-      leaf.el.classList.add('falling');
+      const el = document.createElement('div');
+      el.className = 'falling-leaf';
+      el.style.left = `calc(${leaf.left.toFixed(2)}% + ${ox.toFixed(2)}vh)`;
+      el.style.top = `calc(${leaf.top.toFixed(2)}% + ${oy.toFixed(2)}vh)`;
+      el.style.setProperty('--fall-from', leaf.colour);
+      el.style.setProperty('--fall-to', dry);
+      el.style.setProperty('--fall-x', `${(sideways * (offScreen ? 3 : 1)).toFixed(2)}vh`);
+      el.style.setProperty('--fall-y', `${travel.toFixed(1)}vh`);
+      el.style.setProperty('--fall-rot', `${Math.round(180 + Math.random() * 260)}deg`);
+      el.style.animationDuration = `${(1.6 + Math.random() * 1.1 - windPct * 0.4).toFixed(2)}s`;
+      tree.canopyLayer.appendChild(el);
 
-      const onDone = () => {
-        leaf.el.removeEventListener('animationend', onDone);
-        if (leaf.el.parentNode) leaf.el.parentNode.removeChild(leaf.el);
-        if (!leavesScreen) this._addLitterLeaf(tree);
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        el.remove();
+        tree.falling = Math.max(0, tree.falling - 1);
+        if (!offScreen) this._addLitterLeaf(tree, dry);
       };
-      leaf.el.addEventListener('animationend', onDone);
-      // Belt and braces, in case animationend never fires: the element
-      // torn out by a season change mid-flight, or a browser quirk.
-      setTimeout(onDone, 2200);
-
-      this._scheduleNextFall(tree);
+      el.addEventListener('animationend', done, { once: true });
+      // Belt and braces, in case animationend never fires: the layer torn
+      // out by a season change mid-flight, or a browser quirk.
+      setTimeout(done, 3400);
     },
 
-    _addLitterLeaf(tree) {
+    // Litter carpets the ground but does not accumulate for the rest of
+    // the year: each leaf breaks down on its own animation and takes
+    // itself off the DOM, and the layer is capped on top of that so a
+    // long autumn never leaves the tablet holding a thousand divs.
+    _addLitterLeaf(tree, colour) {
       const el = document.createElement('div');
       el.className = 'litter-leaf';
-      el.style.left = `${Math.random() * 100}%`;
-      el.style.setProperty('--leaf-color', tree.species.leaf.Autumn);
+      el.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+      el.style.setProperty('--leaf-color', colour || tree.species.leaf.Autumn);
       el.style.transform = `rotate(${Math.floor(Math.random() * 360)}deg)`;
+      el.addEventListener('animationend', () => {
+        el.remove();
+        const i = tree.litter.indexOf(el);
+        if (i >= 0) tree.litter.splice(i, 1);
+      }, { once: true });
       tree.litterLayer.appendChild(el);
+      tree.litter.push(el);
+      while (tree.litter.length > LITTER_MAX) tree.litter.shift().remove();
+    },
+
+    _clearLitter(tree) {
+      tree.litterLayer.innerHTML = '';
+      tree.litter = [];
     },
 
     // ------------------------------------------------------- per frame
@@ -2043,6 +2307,7 @@
         // Everything derived has to be reapplied to the new build, so the
         // caches are dropped rather than compared against.
         this.lastSeason = null;
+        this.lastAutumnBucket = null;
         this.lastSnowBucket = null;
         this.lastCoverBucket = null;
       }
@@ -2057,6 +2322,24 @@
       if (season && season !== this.lastSeason) {
         this.lastSeason = season;
         this._applySeason(season);
+      }
+
+      // The season name alone can't drive autumn: the canopy has to know
+      // how far through it the clock is to be bare exactly at winter, and
+      // the server broadcasts only the name. Derived here from the same
+      // gameTime the sun and moon are placed from, and bucketed like the
+      // snow and the haze below so a running clock doesn't rewrite the
+      // whole canopy sixty times a second.
+      const gameTime = env.time ? env.time.gameTime : null;
+      const autumnBucket = gameTime == null
+        ? null
+        : (() => {
+            const p = autumnProgress(gameTime);
+            return p == null ? null : Math.round(p * AUTUMN_BUCKETS);
+          })();
+      if (autumnBucket !== this.lastAutumnBucket) {
+        this.lastAutumnBucket = autumnBucket;
+        if (autumnBucket != null) this._applyAutumnProgress(autumnBucket / AUTUMN_BUCKETS);
       }
 
       // Bucketed, so a drifting axis doesn't rewrite a hundred styles
@@ -2085,6 +2368,7 @@
       this.fading = null;
       this.lastThemeId = null;
       this.lastSeason = null;
+      this.lastAutumnBucket = null;
       this.lastWindPct = null;
       this.lastSnowBucket = null;
       this.lastCoverBucket = null;
