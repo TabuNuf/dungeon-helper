@@ -1,4 +1,4 @@
--- Weather And Time launcher. A stay-open applet: double-click it to start the
+-- Storm Haven launcher. A stay-open applet: double-click it to start the
 -- server and open the GM page; quit it (Cmd-Q, or Quit from its Dock icon)
 -- to stop the server again.
 --
@@ -11,7 +11,7 @@ global projectDir, gmURL, logFile, serverPID
 on setup()
 	set projectDir to "__PROJECT_DIR__"
 	set gmURL to "http://localhost:3000/gm"
-	set logFile to (POSIX path of (path to application support folder from user domain)) & "Weather And Time/server.log"
+	set logFile to (POSIX path of (path to application support folder from user domain)) & "Storm Haven/server.log"
 end setup
 
 on run
@@ -112,5 +112,5 @@ on showFailure(headline)
 	try
 		set tailText to do shell script "tail -n 15 " & quoted form of logFile
 	end try
-	display dialog headline & return & return & tailText & return & return & "Full log: " & logFile buttons {"OK"} default button 1 with title "Weather And Time" with icon stop
+	display dialog headline & return & return & tailText & return & return & "Full log: " & logFile buttons {"OK"} default button 1 with title "Storm Haven" with icon stop
 end showFailure

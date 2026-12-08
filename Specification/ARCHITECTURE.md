@@ -1,4 +1,4 @@
-# Weather & Time — module architecture
+# Storm Haven — module architecture
 
 ## Why this doc exists
 
@@ -570,7 +570,7 @@ runtime data, not source) on a 30-second interval and on `SIGINT`/`SIGTERM`,
 and reads it back at startup.
 
 That file and `user-content/` live in the per-user data folder resolved by
-`engine/dataDir.js` (`~/Library/Application Support/Weather And Time/` on a
+`engine/dataDir.js` (`~/Library/Application Support/Storm Haven/` on a
 Mac, `WT_DATA_DIR` to override), not in the code folder, so updating the code
 never touches a campaign. `server.js` moves a pre-data-folder copy across
 once at startup. `engine-and-modules.md`, "Persistence", has the details.

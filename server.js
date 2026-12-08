@@ -3,7 +3,7 @@
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { DATA_DIR, migrateLegacyData } = require('./engine/dataDir');
+const { DATA_DIR, OLD_DATA_DIR, migrateLegacyData } = require('./engine/dataDir');
 const { createApp, serveStatic } = require('./lib/http');
 const { WebSocketServer } = require('./lib/websocket');
 const { GameEngine } = require('./engine/gameEngine');
@@ -42,11 +42,14 @@ const wss = new WebSocketServer({
 
 // Before anything reads them: an install from before the data folder existed
 // still has save-state.json and user-content/ next to this file. Move them
-// once; see engine/dataDir.js.
-const migration = migrateLegacyData(__dirname);
-for (const name of migration.moved) console.log(`Moved ${name} into ${DATA_DIR}`);
-for (const p of migration.leftBehind) {
-  console.warn(`Not moved, the data folder already has its own copy: ${p}`);
+// once. The same goes for the data folder under the app's old name (Weather
+// And Time). See engine/dataDir.js.
+for (const from of [__dirname, OLD_DATA_DIR].filter(Boolean)) {
+  const migration = migrateLegacyData(from);
+  for (const name of migration.moved) console.log(`Moved ${name} from ${from} into ${DATA_DIR}`);
+  for (const p of migration.leftBehind) {
+    console.warn(`Not moved, the data folder already has its own copy: ${p}`);
+  }
 }
 
 const engine = new GameEngine();
@@ -171,7 +174,7 @@ process.on('SIGINT', saveAndExit);
 process.on('SIGTERM', saveAndExit);
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Weather and Time server running.`);
+  console.log(`Storm Haven server running.`);
   console.log(`GM control panel: http://localhost:${PORT}/gm`);
   console.log(`Data folder:      ${DATA_DIR}`);
   if (auth.enabled) {

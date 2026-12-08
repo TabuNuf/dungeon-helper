@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Help &mdash; Weather &amp; Time</title>
+<title>Help &mdash; Storm Haven</title>
 <!--
   A standalone instruction file, not part of the app: it sits at the root of
   the project and is meant to be opened by double-clicking it. All styling is
@@ -181,7 +181,7 @@
 <div class="wrap">
 
 <header>
-  <h1>Weather &amp; Time <span class="sub">Help</span></h1>
+  <h1>Storm Haven <span class="sub">Help</span></h1>
   <p class="lede">A local web app for running an atmospheric weather-and-time
   display during tabletop RPG sessions. Your computer runs the server, players
   watch a tablet showing the in-world time, date, season, and weather, and you
@@ -215,7 +215,7 @@ the app uses no npm packages, so there is no <code>npm install</code> step.</p>
 
 <pre><code>launcher/build.sh</code></pre>
 
-<p>That makes <code>launcher/Weather And Time.app</code>. Drag it to the Dock
+<p>That makes <code>launcher/Storm Haven.app</code>. Drag it to the Dock
 if you like. The Dock icon still points at the copy in the project folder.
 If you move the project folder, run <code>build.sh</code> again.</p>
 
@@ -249,7 +249,7 @@ that log in a dialog.</p>
 <p>It prints the addresses it serves and where it keeps its data:</p>
 
 <pre><code>GM control panel: http://localhost:3000/gm
-Data folder:      /Users/you/Library/Application Support/Weather And Time
+Data folder:      /Users/you/Library/Application Support/Storm Haven
 Tablet display:   http://192.168.1.42:3000/display
 Backlog editor:   http://localhost:3000/gm/todos.html</code></pre>
 
@@ -385,7 +385,7 @@ the tablet within the second. The controls you'll reach for most:</p>
 
 <p>Everything the app saves lives in a data folder outside the project
 folder, so updating the code never touches a campaign. On a Mac that is
-<code>~/Library/Application Support/Weather And Time/</code>. The server
+<code>~/Library/Application Support/Storm Haven/</code>. The server
 prints the exact path at startup. To put it somewhere else, start the server
 with <code>WT_DATA_DIR</code> set to another folder.</p>
 
@@ -393,6 +393,13 @@ with <code>WT_DATA_DIR</code> set to another folder.</p>
 start after updating moves them into the data folder. If the data folder
 already has its own copy, the old one is left where it is, and the server
 says so at startup.</p>
+
+<p>Until 8 December 2026 the app was called Weather &amp; Time, and its data
+folder was <code>~/Library/Application Support/Weather And Time/</code>. The
+first start after updating moves the save and your authored content from there
+into the new folder, on the same terms. The launcher from before the rename
+was called <code>Weather And Time.app</code>; run <code>launcher/build.sh</code>
+again to get <code>Storm Haven.app</code>, and put that in the Dock instead.</p>
 
 <p>Two kinds of thing get saved, in two different places, because they are
 worth different amounts to you.</p>
@@ -993,7 +1000,7 @@ for it to be archived with a note saying why.</p>
 </section>
 
 <footer>
-  Weather &amp; Time &mdash; a local tool for tabletop sessions. This file is
+  Storm Haven &mdash; a local tool for tabletop sessions. This file is
   the documentation for the project; there is no separate README. Deeper design
   detail on any feature lives in <code>Specification/</code>.
 </footer>

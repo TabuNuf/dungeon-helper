@@ -1,6 +1,6 @@
 # Display shell: day/night crossfade, fullscreen, responsive layout
 
-Part of the Weather & Time specification — see `README.md` for the index. Covers `SkyUI` and `DisplayShell` from `ARCHITECTURE.md`.
+Part of the Storm Haven specification — see `README.md` for the index. Covers `SkyUI` and `DisplayShell` from `ARCHITECTURE.md`.
 
 ## Day and night, crossfading
 

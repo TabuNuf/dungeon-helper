@@ -10,16 +10,32 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const APP_DIR_NAME = 'Weather And Time';
+// The folder names, as the app is called now and as it was called before it
+// became Storm Haven. `name` is used on Mac and Windows, `slug` on Linux.
+const APP_NAMES = { name: 'Storm Haven', slug: 'storm-haven' };
+const OLD_APP_NAMES = { name: 'Weather And Time', slug: 'weather-and-time' };
+
+function platformDataDir(names, env, platform, home) {
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', names.name);
+  if (platform === 'win32') return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), names.name);
+  return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), names.slug);
+}
 
 function resolveDataDir(env = process.env, platform = process.platform, home = os.homedir()) {
   if (env.WT_DATA_DIR) return path.resolve(env.WT_DATA_DIR);
-  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', APP_DIR_NAME);
-  if (platform === 'win32') return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), APP_DIR_NAME);
-  return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'weather-and-time');
+  return platformDataDir(APP_NAMES, env, platform, home);
+}
+
+// The data folder under the app's old name, which the server empties into
+// the current one at startup. Null when WT_DATA_DIR is set: an explicit
+// folder was never renamed.
+function resolveOldDataDir(env = process.env, platform = process.platform, home = os.homedir()) {
+  if (env.WT_DATA_DIR) return null;
+  return platformDataDir(OLD_APP_NAMES, env, platform, home);
 }
 
 const DATA_DIR = resolveDataDir();
+const OLD_DATA_DIR = resolveOldDataDir();
 
 // The two things that used to live in the repo root before the data folder
 // existed. Listed here so the migration below and the defaults in
@@ -27,8 +43,9 @@ const DATA_DIR = resolveDataDir();
 const SAVE_FILE = 'save-state.json';
 const USER_CONTENT = 'user-content';
 
-// One-time move of a pre-data-folder install's files from the code folder
-// into the data folder. Runs at server startup. Each item moves only if the
+// One-time move of save-state.json and user-content/ from an older location
+// into the data folder: the code folder (before the data folder existed) or
+// the data folder under the app's old name. Runs at server startup. Each item moves only if the
 // data folder has no copy of its own yet; if both exist, the old one is left
 // where it is and reported, rather than one silently overwriting the other.
 // Returns what happened, for the startup log.
@@ -57,4 +74,4 @@ function migrateLegacyData(fromDir, toDir = DATA_DIR) {
   return report;
 }
 
-module.exports = { DATA_DIR, SAVE_FILE, USER_CONTENT, resolveDataDir, migrateLegacyData };
+module.exports = { DATA_DIR, OLD_DATA_DIR, SAVE_FILE, USER_CONTENT, resolveDataDir, resolveOldDataDir, migrateLegacyData };

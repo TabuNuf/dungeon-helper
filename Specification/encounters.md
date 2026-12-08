@@ -1,6 +1,6 @@
 # Encounters roll a random type, not just a random monster
 
-Part of the Weather & Time specification — see `README.md` for the index.
+Part of the Storm Haven specification — see `README.md` for the index.
 
 **What this is for.** The original encounter roll only ever produced a
 monster off the region's wildlife table, and activating it always meant

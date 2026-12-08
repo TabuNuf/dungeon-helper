@@ -1,6 +1,6 @@
 # Smoke checklist
 
-Part of the Weather & Time specification — see `README.md` for the index, and `build-plan.md` for which step you're on.
+Part of the Storm Haven specification — see `README.md` for the index, and `build-plan.md` for which step you're on.
 
 Run this after every step in the build plan. There's no automated test suite, and most of what matters here is visual, so this list is the safety net. It takes about two minutes once you know it.
 

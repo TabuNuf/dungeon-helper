@@ -1,6 +1,6 @@
 # Build plan
 
-Part of the Weather & Time specification — see `README.md` for the index. This is the sequence: every step from the code as it stands today to the full module architecture, with what each step touches, how you know it worked, and where a decision is needed before it can start.
+Part of the Storm Haven specification — see `README.md` for the index. This is the sequence: every step from the code as it stands today to the full module architecture, with what each step touches, how you know it worked, and where a decision is needed before it can start.
 
 Steps are ordered so that each one leaves the app working. Nothing here requires a big-bang rewrite, and no step depends on a later step. Where a step is blocked on an unanswered question from `open-questions.md`, it says so at the top of that step rather than burying it.
 

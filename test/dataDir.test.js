@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { resolveDataDir, migrateLegacyData } = require('../engine/dataDir');
+const { resolveDataDir, resolveOldDataDir, migrateLegacyData } = require('../engine/dataDir');
 
 function tempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -17,18 +17,27 @@ test('WT_DATA_DIR overrides the data folder on every platform', () => {
 test('on a Mac the data folder is in Application Support', () => {
   assert.equal(
     resolveDataDir({}, 'darwin', '/Users/x'),
-    path.join('/Users/x', 'Library', 'Application Support', 'Weather And Time')
+    path.join('/Users/x', 'Library', 'Application Support', 'Storm Haven')
   );
 });
 
+test('the old data folder is the one under the app\'s former name, unless WT_DATA_DIR is set', () => {
+  assert.equal(
+    resolveOldDataDir({}, 'darwin', '/Users/x'),
+    path.join('/Users/x', 'Library', 'Application Support', 'Weather And Time')
+  );
+  assert.equal(resolveOldDataDir({}, 'linux', '/home/x'), path.join('/home/x', '.local', 'share', 'weather-and-time'));
+  assert.equal(resolveOldDataDir({ WT_DATA_DIR: '/srv/wt' }, 'darwin', '/Users/x'), null);
+});
+
 test('elsewhere it follows XDG_DATA_HOME, falling back to ~/.local/share', () => {
-  assert.equal(resolveDataDir({ XDG_DATA_HOME: '/d' }, 'linux', '/home/x'), path.join('/d', 'weather-and-time'));
-  assert.equal(resolveDataDir({}, 'linux', '/home/x'), path.join('/home/x', '.local', 'share', 'weather-and-time'));
+  assert.equal(resolveDataDir({ XDG_DATA_HOME: '/d' }, 'linux', '/home/x'), path.join('/d', 'storm-haven'));
+  assert.equal(resolveDataDir({}, 'linux', '/home/x'), path.join('/home/x', '.local', 'share', 'storm-haven'));
 });
 
 test('migration moves the old save file and user-content into the data folder', () => {
   const code = tempDir('wt-code-');
-  const data = path.join(tempDir('wt-data-'), 'Weather And Time');
+  const data = path.join(tempDir('wt-data-'), 'Storm Haven');
   fs.writeFileSync(path.join(code, 'save-state.json'), '{"a":1}');
   fs.mkdirSync(path.join(code, 'user-content', 'regions'), { recursive: true });
   fs.writeFileSync(path.join(code, 'user-content', 'regions', 'r.json'), '{}');

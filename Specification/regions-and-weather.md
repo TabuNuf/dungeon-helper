@@ -1,6 +1,6 @@
 # Regions and weather
 
-Part of the Weather & Time specification — see `README.md` for the index.
+Part of the Storm Haven specification — see `README.md` for the index.
 
 ## Regions
 

@@ -1,13 +1,13 @@
 #!/bin/sh
-# Builds "Weather And Time.app" next to this script, a stay-open AppleScript
+# Builds "Storm Haven.app" next to this script, a stay-open AppleScript
 # applet with this project folder's path written into it. Run it again if
 # you move the project folder. The .app is gitignored.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
 project="$(cd "$here/.." && pwd)"
-src="$here/Weather And Time.applescript"
-out="$here/Weather And Time.app"
+src="$here/Storm Haven.applescript"
+out="$here/Storm Haven.app"
 tmp="$(mktemp -t wt-launcher)"
 
 # Escape the path for an AppleScript string literal (backslash and quote),

@@ -1,6 +1,6 @@
 # The forecast is GM-facing, not shown to players
 
-Part of the Weather & Time specification — see `README.md` for the index.
+Part of the Storm Haven specification — see `README.md` for the index.
 
 **What shipped first (since replaced).** A `ForecastUI` display module showed a small "forecast" text label in the player-facing tablet's lower-right corner whenever a weather change was coming. The reasoning at the time was that the server only ever sent a boolean (`forecastPending`, from `environment.weather.forecastPending`, published by `modules/weather` — a comparison of the scheduler's next cadence deadline against the current game time and a threshold), never the upcoming weather itself, so nothing could leak through dev tools. That held up for *what* was coming, but missed that players shouldn't be told a change is imminent *at all* — it's GM prep information (queue the next ambient track, decide whether to fast-forward through a lull), not something that belongs on the players' screen. `todos/done-2026-08-16-hide-forecast-indicator-from-players.md` has the fuller complaint.
 

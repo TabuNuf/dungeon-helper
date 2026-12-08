@@ -1,4 +1,4 @@
-# Weather & Time — Specification
+# Storm Haven — Specification
 
 This folder is the living specification for the project: what's built, what's designed but not built yet, and what's still an open question. It's meant to be read before making changes and updated alongside them, not written once and left to drift — see the root `CLAUDE.md` for the rule that keeps that true.
 
