@@ -205,44 +205,67 @@
 
 <h2>Starting it up</h2>
 
-<p>Your computer is the server. You need
-<a href="https://nodejs.org">Node.js</a> 18 or newer on it, and nothing else:
-the app uses no npm packages, so there is no <code>npm install</code> step.</p>
+<p>Your computer is the server. There are two ways to run it: the desktop
+app, for Windows and Mac, or <code>npm start</code> from the project folder.</p>
 
-<h3>With the launcher (Mac)</h3>
+<h3>The desktop app (Windows and Mac)</h3>
 
-<p>Build the launcher once, from the project folder in Terminal:</p>
+<p>Install it from the installer for your computer:</p>
 
-<pre><code>launcher/build.sh</code></pre>
+<ul>
+  <li><strong>Mac with Apple silicon</strong> (M1 and later):
+  <code>Storm Haven-1.0.0-mac-arm64.dmg</code></li>
+  <li><strong>Mac with Intel</strong>: <code>Storm Haven-1.0.0-mac-x64.dmg</code></li>
+  <li><strong>Windows</strong>: <code>Storm Haven-1.0.0-win-x64.exe</code></li>
+</ul>
 
-<p>That makes <code>launcher/Storm Haven.app</code>. Drag it to the Dock
-if you like. The Dock icon still points at the copy in the project folder.
-If you move the project folder, run <code>build.sh</code> again.</p>
+<p>On a Mac, open the <code>.dmg</code> and drag Storm Haven into
+Applications. On Windows, run the <code>.exe</code> and follow the
+installer.</p>
 
-<p>Double-click it to start. It:</p>
+<div class="note warn">
+  <strong>The first start warns that the app is unsigned.</strong> The app
+  isn't signed with an Apple or Microsoft certificate, so both systems are
+  wary of it the first time. On a Mac, if it says Storm Haven can't be opened:
+  right-click (or <kbd>Ctrl</kbd>-click) the app in Applications, choose
+  <strong>Open</strong>, then <strong>Open</strong> again. If that is not
+  offered, go to System Settings &rarr; Privacy &amp; Security and choose
+  <strong>Open Anyway</strong>. On Windows, if SmartScreen says &ldquo;Windows
+  protected your PC&rdquo;: <strong>More info</strong>, then <strong>Run
+  anyway</strong>. Either way, only once.
+</div>
 
-<ol>
-  <li>updates the code with <code>git pull</code>, but only when the project
-  folder has no uncommitted changes. If you're offline, or the pull fails, it
-  starts the code you already have.</li>
-  <li>starts the server and opens the GM control panel in your browser.</li>
-  <li>stays in the Dock while the server runs. Clicking the Dock icon opens
-  the GM panel again.</li>
-</ol>
+<p>Starting the app starts the server and opens the GM control panel in the
+app's window. Closing that window quits the app, which saves and stops the
+server. If a server is already running on the computer (from
+<code>npm start</code>, say), the app shows that one instead, and leaves it
+running when you quit.</p>
 
-<p>Quit the launcher (<kbd>Cmd+Q</kbd>, or Quit from its Dock icon) to stop
-the server. It saves on the way out. If a server is already running when you
-double-click, the launcher only opens the page and quits; it leaves that
-server alone.</p>
+<p>The menus have what the GM panel doesn't: <strong>File &rarr; Copy Tablet
+Address</strong>, <strong>File &rarr; Show Data Folder</strong>,
+<strong>Help &rarr; Storm Haven Help</strong> (this page) and
+<strong>Help &rarr; Open Server Log</strong>. The server's output goes to
+<code>server.log</code> in the data folder (see
+<a href="#saving">How state is saved</a>), overwritten on each start. If the
+server fails to start, the app shows the end of that log.</p>
 
-<p>The server's output goes to <code>server.log</code> in the data folder
-(see <a href="#saving">How state is saved</a>), overwritten on each launch. If
-the server fails to start, or stops on its own, the launcher shows the end of
-that log in a dialog.</p>
+<p>The app does not update itself. For a new version, install the new
+installer over the old one; the data folder is not touched.</p>
+
+<div class="note">
+  <strong>Building the installers.</strong> From the project folder, after
+  <code>npm install</code> (which fetches Electron, used only for building the
+  app): <code>npm run dist:mac</code> makes both Mac installers and
+  <code>npm run dist:win</code> the Windows one, in <code>dist/</code>. Both
+  can be built on a Mac. <code>npm run desktop</code> runs the app straight
+  from the project folder without building it.
+</div>
 
 <h3>From a terminal</h3>
 
-<p>From the project folder:</p>
+<p>You need <a href="https://nodejs.org">Node.js</a> 18 or newer, and nothing
+else: the server uses no npm packages, so <code>npm start</code> works without
+<code>npm install</code>. From the project folder:</p>
 
 <pre><code>npm start</code></pre>
 
@@ -288,12 +311,17 @@ is on. To check the Wi-Fi address on a Mac, in Terminal:</p>
 
 <pre><code>ipconfig getifaddr en0</code></pre>
 
+<p>On Windows, in Command Prompt, <code>ipconfig</code> lists it as
+&ldquo;IPv4 Address&rdquo; under the Wi-Fi adapter.</p>
+
 <div class="note warn">
-  <strong>The first start asks about the firewall.</strong> If the macOS
-  firewall is on, the first time the server starts macOS asks whether
-  <code>node</code> may accept incoming network connections. Choose
-  <strong>Allow</strong>, or the tablet can't connect. The GM panel on the
-  same computer works either way.
+  <strong>The first start asks about the firewall.</strong> The first time
+  the server starts, the firewall asks whether it may accept incoming network
+  connections: on Windows always, on a Mac if the macOS firewall is on. It
+  asks about Storm Haven (the desktop app) or <code>node</code>
+  (<code>npm start</code>). Choose <strong>Allow</strong>; on Windows, tick
+  <strong>Private networks</strong>. Otherwise the tablet can't connect. The
+  GM panel on the same computer works either way.
 </div>
 
 <p>Put the tablet's browser into full-screen mode so no browser chrome shows
@@ -385,8 +413,10 @@ the tablet within the second. The controls you'll reach for most:</p>
 
 <p>Everything the app saves lives in a data folder outside the project
 folder, so updating the code never touches a campaign. On a Mac that is
-<code>~/Library/Application Support/Storm Haven/</code>. The server
-prints the exact path at startup. To put it somewhere else, start the server
+<code>~/Library/Application Support/Storm Haven/</code>, on Windows
+<code>%APPDATA%\Storm Haven\</code>. The server prints the exact path at
+startup, and the desktop app opens it from <strong>File &rarr; Show Data
+Folder</strong>. To put it somewhere else, start the server
 with <code>WT_DATA_DIR</code> set to another folder.</p>
 
 <p>Before 19 November 2026 these files lived in the project folder. The first
@@ -397,9 +427,10 @@ says so at startup.</p>
 <p>Until 8 December 2026 the app was called Weather &amp; Time, and its data
 folder was <code>~/Library/Application Support/Weather And Time/</code>. The
 first start after updating moves the save and your authored content from there
-into the new folder, on the same terms. The launcher from before the rename
-was called <code>Weather And Time.app</code>; run <code>launcher/build.sh</code>
-again to get <code>Storm Haven.app</code>, and put that in the Dock instead.</p>
+into the new folder, on the same terms. The Mac-only launcher from that time
+(<code>Weather And Time.app</code> or <code>Storm Haven.app</code> in the
+project's <code>launcher/</code> folder) is gone; remove it from the Dock and
+install the desktop app instead.</p>
 
 <p>Two kinds of thing get saved, in two different places, because they are
 worth different amounts to you.</p>
@@ -407,7 +438,7 @@ worth different amounts to you.</p>
 <p><strong>The session</strong> &mdash; the clock, the weather, food,
 encounters, the current fight &mdash; goes to <code>save-state.json</code>
 every 30 seconds, and again when you stop the server (<kbd>Ctrl+C</kbd>, or
-quitting the launcher).
+quitting the desktop app).
 Restarting picks up where you left off. Only an ungraceful crash loses
 anything, and at most the last 30 seconds. Deleting this file starts a fresh
 session from the defaults, and costs you nothing else.</p>
@@ -444,28 +475,32 @@ if you want to resume mid-session rather than starting fresh.</p>
   </tr>
   <tr>
     <td>Tablet won't connect, but the GM panel works</td>
-    <td>The macOS firewall is blocking <code>node</code>. System Settings
-    &rarr; Network &rarr; Firewall &rarr; Options, and set <code>node</code>
-    to allow incoming connections.</td>
+    <td>The firewall is blocking the server (Storm Haven, or <code>node</code>
+    with <code>npm start</code>). On a Mac: System Settings &rarr; Network
+    &rarr; Firewall &rarr; Options, and allow incoming connections for it. On
+    Windows: Windows Security &rarr; Firewall &amp; network protection &rarr;
+    Allow an app through firewall, and tick <strong>Private</strong> for
+    it.</td>
   </tr>
   <tr>
-    <td>Launcher says &ldquo;The server could not be started&rdquo; and the
-    log says Node.js was not found</td>
-    <td>Install Node.js from <a href="https://nodejs.org">nodejs.org</a>. The
-    launcher looks in Homebrew's and nvm's usual places as well as the
-    system ones.</td>
+    <td>Mac says Storm Haven &ldquo;can't be opened&rdquo; or is
+    &ldquo;damaged&rdquo;</td>
+    <td>It's unsigned. Right-click the app, <strong>Open</strong>, then
+    <strong>Open</strong> again, or System Settings &rarr; Privacy &amp;
+    Security &rarr; <strong>Open Anyway</strong>. If it still says
+    &ldquo;damaged&rdquo;, run <code>xattr -cr "/Applications/Storm
+    Haven.app"</code> in Terminal once.</td>
   </tr>
   <tr>
-    <td>Launcher does nothing, or can't find the project</td>
-    <td>The project folder moved since the launcher was built. Run
-    <code>launcher/build.sh</code> again.</td>
+    <td>Windows says &ldquo;Windows protected your PC&rdquo;</td>
+    <td>It's unsigned. <strong>More info</strong>, then <strong>Run
+    anyway</strong>.</td>
   </tr>
   <tr>
-    <td>Launcher didn't pick up the latest code</td>
-    <td>It skips <code>git pull</code> when the project folder has
-    uncommitted changes, and when the pull can't run (offline, or a merge
-    would be needed). <code>server.log</code> in the data folder says
-    which.</td>
+    <td>Desktop app says &ldquo;The server could not be started&rdquo;</td>
+    <td>The dialog shows the end of the server log; <strong>Help &rarr; Open
+    Server Log</strong> has all of it. If it says port 3000 is in use by
+    another program, close that program.</td>
   </tr>
   <tr>
     <td>Tablet shows &ldquo;No access&rdquo;</td>
@@ -481,18 +516,17 @@ if you want to resume mid-session rather than starting fresh.</p>
   </tr>
   <tr>
     <td>Header badge is red</td>
-    <td>The panel lost the server. Check the launcher is still in the Dock,
-    or the terminal is still running <code>npm start</code>, then reload the
+    <td>The panel lost the server. Check the desktop app is still open, or
+    the terminal is still running <code>npm start</code>, then reload the
     page.</td>
   </tr>
   <tr>
     <td><code>EADDRINUSE</code> on start</td>
     <td>Something is already on port 3000 &mdash; probably an older copy of
-    this server, possibly one the launcher started. Quit the launcher, or
-    stop the other server, or use another port with
-    <code>PORT=3001 npm start</code>. The launcher itself always uses port
-    3000: if something already answers there, it opens that instead of
-    starting a server.</td>
+    this server, possibly the desktop app. Quit it, or stop the other
+    server, or use another port with <code>PORT=3001 npm start</code>. The
+    desktop app uses port 3000 too, and if this server already answers
+    there, it shows that one instead of starting its own.</td>
   </tr>
   <tr>
     <td>Weather won't change on its own</td>
@@ -881,7 +915,8 @@ the model.</p>
   <tr><td><code>engine/</code></td><td>The module engine: world state, documents, scheduling, save/restore</td></tr>
   <tr><td><code>modules/</code></td><td>Server-side game modules, one folder each &mdash; clock, season, moon, region, weather, food, encounters, characters, battle, treasure, sound, theme</td></tr>
   <tr><td><code>content/</code></td><td>The regions the app ships with, one JSON file each</td></tr>
-  <tr><td><code>launcher/</code></td><td>The Mac launcher: its source, <code>build.sh</code>, and the start script it runs</td></tr>
+  <tr><td><code>desktop/</code></td><td>The desktop app (Electron): starts the server and shows the GM panel in its own window</td></tr>
+  <tr><td><code>dist/</code></td><td>The built installers, after <code>npm run dist:mac</code> or <code>dist:win</code>. Not in git.</td></tr>
   <tr><td><code>state/</code></td><td>Plain data the app never asks you to edit: encounter types</td></tr>
   <tr><td><code>public/gm/</code></td><td>GM panel, one script per tile under <code>modules/</code>, plus a matching <code>.css</code> for the tiles that need one</td></tr>
   <tr><td><code>public/display/</code></td><td>The tablet display</td></tr>
@@ -891,15 +926,17 @@ the model.</p>
 </table>
 </div>
 
-<p>In the data folder (<code>~/Library/Application Support/Weather And
-Time/</code> on a Mac), not the project folder:</p>
+<p>In the data folder (<code>~/Library/Application Support/Storm Haven/</code>
+on a Mac, <code>%APPDATA%\Storm Haven\</code> on Windows), not the project
+folder:</p>
 
 <div class="scroll">
 <table>
   <tr><th>Path</th><th>What it is</th></tr>
   <tr><td><code>user-content/</code></td><td>Characters and regions <em>you</em> wrote, one JSON file each</td></tr>
   <tr><td><code>save-state.json</code></td><td>The current session: clock, weather, fight. Disposable.</td></tr>
-  <tr><td><code>server.log</code></td><td>The last launcher start's server output</td></tr>
+  <tr><td><code>server.log</code></td><td>The desktop app's server output since it last started</td></tr>
+  <tr><td><code>browser/</code></td><td>The desktop app's own browser cache. Safe to delete while the app is closed.</td></tr>
 </table>
 </div>
 

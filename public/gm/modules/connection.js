@@ -55,7 +55,7 @@
       setUrl(`${location.protocol}//${location.host}/display`);
       // When the server has login on, the real link carries the display
       // key, which only the server knows; see auth.js. When this page was
-      // opened as localhost (the desktop launcher does that), localhost is
+      // opened as localhost (the desktop app does that), localhost is
       // useless to the tablet, so the server's LAN address is used instead.
       const onThisMachine = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
       fetch('/gm/display-link.json')

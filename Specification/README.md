@@ -12,7 +12,7 @@ That's also why the forecast is staged the way it is (see `forecast.md`), and wh
 
 `ARCHITECTURE.md` is the module system as built: the `GameModule`/`UIModule` contract in both of the shapes currently in the code, world state and the engine's other primitives, the class diagrams, and how to add or remove a module. Read this first.
 
-`ARCHITECTURE.md` also has the access-control section (the optional GM login, the display's secret link, and which messages a display connection may send) and the no-third-party-packages section (what `lib/http.js` and `lib/websocket.js` replace).
+`ARCHITECTURE.md` also has the access-control section (the optional GM login, the display's secret link, and which messages a display connection may send) and the no-third-party-packages section (what `lib/http.js` and `lib/websocket.js` replace), and the desktop-app section (the Electron shell, `startServer()`'s start/stop contract, and packaging for Windows and Mac).
 
 `architecture-class-diagram.mermaid` is the server-side class diagram as a standalone file, same content as embedded in `ARCHITECTURE.md`, kept separate so it can be opened directly in a mermaid viewer.
 

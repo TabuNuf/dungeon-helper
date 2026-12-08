@@ -1,14 +1,61 @@
 {
   "name": "storm-haven",
+  "productName": "Storm Haven",
   "version": "1.0.0",
   "description": "Tabletop RPG weather and time display for game masters. A GM control page drives a live clock and climate-based weather engine; a tablet display page shows the current in-world time, date, and weather to players.",
-  "main": "server.js",
+  "main": "desktop/main.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "desktop": "electron .",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
   },
   "engines": {
     "node": ">=18.11"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.stormhaven.desktop",
+    "productName": "Storm Haven",
+    "directories": {
+      "output": "dist"
+    },
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "package.json",
+      "server.js",
+      "auth.js",
+      "help.html",
+      "desktop/**",
+      "engine/**",
+      "lib/**",
+      "modules/**",
+      "state/**",
+      "content/**",
+      "public/**",
+      "tools/**"
+    ],
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] }
+      ],
+      "category": "public.app-category.games",
+      "identity": null
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ],
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

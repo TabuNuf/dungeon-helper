@@ -621,9 +621,11 @@ names both sides.
 
 ## No third-party packages
 
-The app has no npm dependencies, runtime or dev. `package.json` lists none,
-and `npm start` needs only Node 18.11+. Two small files stand in for what
-used to be Express and ws:
+The server has no npm dependencies. `npm start` needs only Node 18.11+ and
+no `npm install`. The one exception is build tooling for the desktop app:
+`electron` and `electron-builder` are devDependencies, recorded below under
+"The desktop app". Nothing the server loads comes from them. Two small files
+stand in for what used to be Express and ws:
 
 - `lib/http.js`: `createApp()` returns a request handler with Express-shaped
   `use(prefix, fn)`, `get`, `post`, `put`, and `(req, res, next)` handlers.
@@ -645,6 +647,45 @@ the `WebSocket` client built into Node 22+ and skip themselves on older
 versions.
 
 Adding a package back is a decision to record here, not a convenience.
+
+## The desktop app
+
+Storm Haven ships as an Electron app for Windows and Mac (`desktop/main.js`),
+decided 2026-12-08 over Tauri because the server is Node: Electron's main
+process runs it in-process, where Tauri would need a bundled Node sidecar or
+a Rust rewrite.
+
+**The server's start/stop contract.** `server.js` exports
+`startServer({ port, env, backlog, log, migrate })`. It resolves once
+listening with `{ port, gmUrl, lanOrigins(), stop() }`, and rejects with the
+listen error (`EADDRINUSE` when the port is taken). `stop()` clears the tick
+and save timers, saves, closes every WebSocket and the listener, and does not
+exit the process. `node server.js` calls it and adds the
+`SIGINT`/`SIGTERM` handlers that save and exit, so `npm start` behaves as
+before.
+
+**What the app does.** It points Electron's own browser data at
+`<data folder>/browser`, so the campaign files aren't mixed with caches.
+It writes the server's output to `<data folder>/server.log`, overwritten on
+each start, and starts the server on port 3000 (or `PORT`) with the backlog
+editor off once packaged, since there is no `todos/` folder to edit. Then it
+opens `gmUrl` in its own window. Same-origin `window.open` stays in the app;
+any other link goes to the system browser. If the port is taken and something
+answers there, it opens that server instead and doesn't stop it on quit.
+Otherwise it shows the log's tail in an error dialog and exits. Closing the
+window quits on every platform, and `before-quit` waits for `stop()`. A
+single-instance lock makes a second launch focus the first window. The menu
+adds Copy Tablet Address, Show Data Folder, Storm Haven Help (`help.html`)
+and Open Server Log.
+
+**Packaging.** `electron-builder`, configured under `build` in
+`package.json`: a `.dmg` per Mac architecture (arm64, x64) and an NSIS
+installer for Windows x64, all built on a Mac into `dist/`. Builds are
+unsigned (personal use; decided 2026-12-08). `win.signExecutable: false`
+skips signing but still writes the product name into the `.exe`. Updates
+are manual: install a newer installer over the old one. The `files` list
+decides what goes in the app. Tests, `todos/`, `Specification/` and
+`node_modules/` stay out.
 
 ## Access control
 

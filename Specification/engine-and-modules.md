@@ -516,16 +516,18 @@ The last two live in a per-user **data folder**, not the code folder
 Mac, `%APPDATA%\Storm Haven\` on Windows, `$XDG_DATA_HOME/storm-haven/`
 (default `~/.local/share/`) elsewhere. `WT_DATA_DIR` overrides it, for a
 hosted server's persistent volume. Only `content/` stays with the code, since
-it ships with it. The point is that updating the code (the launcher's
-`git pull`, or a packaged app replacing itself later) can never touch a
-campaign. On startup `server.js` calls `migrateLegacyData(__dirname)`, which
+it ships with it. The point is that updating the code (a `git pull`, or
+installing a new version of the desktop app) can never touch a campaign. On
+startup `startServer()` in `server.js` calls `migrateLegacyData(__dirname)`, which
 moves a pre-data-folder `save-state.json` and `user-content/` out of the code
 folder once. It then calls it again with `OLD_DATA_DIR`, the data folder
 under the app's old name (Weather And Time, `weather-and-time` on Linux), so
-renaming the app to Storm Haven didn't strand a campaign; the Mac launcher
-renames that folder outright when the new one doesn't exist yet. An item the
-data folder already has is left behind and logged rather than overwritten. Tests never touch the data folder: they pass temp
-paths to `loadSnapshot`/`saveSnapshot` and `documentDirs` to `GameEngine`.
+renaming the app to Storm Haven didn't strand a campaign. An item the data
+folder already has is left behind and logged rather than overwritten. Tests
+never touch the data folder: they pass temp paths to
+`loadSnapshot`/`saveSnapshot` and `documentDirs` to `GameEngine`, and
+`test/server.test.js` sets `WT_DATA_DIR` to a temp folder and starts the
+server with `migrate: false`.
 
 **Measured:** `save-state.json` went from 46KB to **3.7KB**, and deleting it
 now loses the session — the clock, the weather, the current fight — while
