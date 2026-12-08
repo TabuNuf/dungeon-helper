@@ -1,6 +1,6 @@
 # Going online: fix list
 
-Started 2026-08-13. Storm Haven currently runs local-only (LAN), with
+Started 2026-08-13. Dungeon Helper currently runs local-only (LAN), with
 no authentication anywhere. This list is the path to running it on a
 permanent server with a login, broken into pieces you can fix one at a
 time. Roughly ordered: do them top to bottom, but 1 and 2 are the ones
@@ -95,7 +95,7 @@ disk, so the host needs a persistent volume mounted for them, or every
 deploy wipes the saved game and uploads.
 
 Since 2026-11-19 both live in a data folder outside the code folder
-(`engine/dataDir.js`; `~/.local/share/storm-haven/` by default on
+(`engine/dataDir.js`; `~/.local/share/dungeon-helper/` by default on
 Linux). On the VPS, set `WT_DATA_DIR` to a folder outside the deployed
 code, so redeploying the code can't remove it.
 

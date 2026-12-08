@@ -3,7 +3,7 @@
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { DATA_DIR, OLD_DATA_DIR, migrateLegacyData } = require('./engine/dataDir');
+const { DATA_DIR, OLD_DATA_DIRS, migrateLegacyData } = require('./engine/dataDir');
 const { createApp, serveStatic } = require('./lib/http');
 const { WebSocketServer } = require('./lib/websocket');
 const { GameEngine } = require('./engine/gameEngine');
@@ -58,9 +58,9 @@ function startServer({ port = Number(process.env.PORT) || 3000, env = process.en
 
   // Before anything reads them: an install from before the data folder
   // existed still has save-state.json and user-content/ next to this file.
-  // Move them once. The same goes for the data folder under the app's old
-  // name (Weather And Time). See engine/dataDir.js.
-  for (const from of migrate ? [__dirname, OLD_DATA_DIR].filter(Boolean) : []) {
+  // Move them once. The same goes for the data folders under the app's old
+  // names (Storm Haven, then Weather And Time). See engine/dataDir.js.
+  for (const from of migrate ? [__dirname, ...OLD_DATA_DIRS] : []) {
     const migration = migrateLegacyData(from);
     for (const name of migration.moved) log.log(`Moved ${name} from ${from} into ${DATA_DIR}`);
     for (const p of migration.leftBehind) {
@@ -206,7 +206,7 @@ function startServer({ port = Number(process.env.PORT) || 3000, env = process.en
       saveTimer = setInterval(() => saveSnapshot(engine.persistable()), SAVE_INTERVAL_MS);
 
       const gmUrl = `http://localhost:${port}/gm`;
-      log.log('Storm Haven server running.');
+      log.log('Dungeon Helper server running.');
       log.log(`GM control panel: ${gmUrl}`);
       log.log(`Data folder:      ${DATA_DIR}`);
       if (auth.enabled) {

@@ -512,17 +512,18 @@ Three directories, in practice:
 - `save-state.json` — world state only, and nothing else. Disposable.
 
 The last two live in a per-user **data folder**, not the code folder
-(`engine/dataDir.js`): `~/Library/Application Support/Storm Haven/` on a
-Mac, `%APPDATA%\Storm Haven\` on Windows, `$XDG_DATA_HOME/storm-haven/`
+(`engine/dataDir.js`): `~/Library/Application Support/Dungeon Helper/` on a
+Mac, `%APPDATA%\Dungeon Helper\` on Windows, `$XDG_DATA_HOME/dungeon-helper/`
 (default `~/.local/share/`) elsewhere. `WT_DATA_DIR` overrides it, for a
 hosted server's persistent volume. Only `content/` stays with the code, since
 it ships with it. The point is that updating the code (a `git pull`, or
 installing a new version of the desktop app) can never touch a campaign. On
 startup `startServer()` in `server.js` calls `migrateLegacyData(__dirname)`, which
 moves a pre-data-folder `save-state.json` and `user-content/` out of the code
-folder once. It then calls it again with `OLD_DATA_DIR`, the data folder
-under the app's old name (Weather And Time, `weather-and-time` on Linux), so
-renaming the app to Storm Haven didn't strand a campaign. An item the data
+folder once. It then calls it again for each of `OLD_DATA_DIRS`, the data
+folders under the app's old names, newest first (Storm Haven, then Weather And
+Time; `storm-haven` and `weather-and-time` on Linux), so renaming the app to
+Dungeon Helper didn't strand a campaign. An item the data
 folder already has is left behind and logged rather than overwritten. Tests
 never touch the data folder: they pass temp paths to
 `loadSnapshot`/`saveSnapshot` and `documentDirs` to `GameEngine`, and

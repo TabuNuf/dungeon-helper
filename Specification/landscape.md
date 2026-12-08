@@ -1,6 +1,6 @@
 # The landscape
 
-Part of the Storm Haven specification — see `README.md` for the index.
+Part of the Dungeon Helper specification — see `README.md` for the index.
 
 Everything the scene draws between the sky and the bottom of the screen, owned by one module: `LandscapeUI` (`public/display/modules/landscape.js`).
 

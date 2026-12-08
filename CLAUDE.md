@@ -1,4 +1,4 @@
-# Storm Haven
+# Dungeon Helper
 
 A local web app for running an atmospheric weather-and-time display during tabletop RPG sessions. See `help.html` for what it does and how to run it, and `Specification/README.md` for the design this project is being built toward, an event-driven module system (`GameModule` on the server, `UIModule` on the client) so features like food, encounters, sound, and the visual/seasonal display can be added or torn out one at a time without touching the rest of the app.
 

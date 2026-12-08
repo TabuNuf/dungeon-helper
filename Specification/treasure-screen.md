@@ -1,6 +1,6 @@
 # The treasure reveal is a GM-triggered, GM-cleared player-display screen
 
-Part of the Storm Haven specification — see `README.md` for the index.
+Part of the Dungeon Helper specification — see `README.md` for the index.
 
 **What this is for.** Handing out loot after a fight was either interrupted
 play (the GM reading a list out loud) or left the players with nothing to

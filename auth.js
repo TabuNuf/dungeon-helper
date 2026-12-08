@@ -89,7 +89,7 @@ function page(title, body) {
 
 function loginPage(error) {
   return page('GM login', `
-<h1>Storm Haven</h1>
+<h1>Dungeon Helper</h1>
 ${error ? `<p class="error">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="/login">
   <input type="password" name="password" placeholder="GM password" autofocus required />

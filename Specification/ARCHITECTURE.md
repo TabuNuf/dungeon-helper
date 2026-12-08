@@ -1,4 +1,4 @@
-# Storm Haven — module architecture
+# Dungeon Helper — module architecture
 
 ## Why this doc exists
 
@@ -570,7 +570,7 @@ runtime data, not source) on a 30-second interval and on `SIGINT`/`SIGTERM`,
 and reads it back at startup.
 
 That file and `user-content/` live in the per-user data folder resolved by
-`engine/dataDir.js` (`~/Library/Application Support/Storm Haven/` on a
+`engine/dataDir.js` (`~/Library/Application Support/Dungeon Helper/` on a
 Mac, `WT_DATA_DIR` to override), not in the code folder, so updating the code
 never touches a campaign. `server.js` moves a pre-data-folder copy across
 once at startup. `engine-and-modules.md`, "Persistence", has the details.
@@ -650,7 +650,7 @@ Adding a package back is a decision to record here, not a convenience.
 
 ## The desktop app
 
-Storm Haven ships as an Electron app for Windows and Mac (`desktop/main.js`),
+Dungeon Helper ships as an Electron app for Windows and Mac (`desktop/main.js`),
 decided 2026-12-08 over Tauri because the server is Node: Electron's main
 process runs it in-process, where Tauri would need a bundled Node sidecar or
 a Rust rewrite.
@@ -675,7 +675,7 @@ answers there, it opens that server instead and doesn't stop it on quit.
 Otherwise it shows the log's tail in an error dialog and exits. Closing the
 window quits on every platform, and `before-quit` waits for `stop()`. A
 single-instance lock makes a second launch focus the first window. The menu
-adds Copy Tablet Address, Show Data Folder, Storm Haven Help (`help.html`)
+adds Copy Tablet Address, Show Data Folder, Dungeon Helper Help (`help.html`)
 and Open Server Log.
 
 **Packaging.** `electron-builder`, configured under `build` in

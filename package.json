@@ -1,6 +1,6 @@
 {
-  "name": "storm-haven",
-  "productName": "Storm Haven",
+  "name": "dungeon-helper",
+  "productName": "Dungeon Helper",
   "version": "1.0.0",
   "description": "Tabletop RPG weather and time display for game masters. A GM control page drives a live clock and climate-based weather engine; a tablet display page shows the current in-world time, date, and weather to players.",
   "main": "desktop/main.js",
@@ -21,8 +21,8 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "app.stormhaven.desktop",
-    "productName": "Storm Haven",
+    "appId": "app.dungeonhelper.desktop",
+    "productName": "Dungeon Helper",
     "directories": {
       "output": "dist",
       "buildResources": "build"

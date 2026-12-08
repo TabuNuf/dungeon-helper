@@ -1,6 +1,6 @@
 # The battle/initiative tracker takes bookkeeping off the table, not combat itself
 
-Part of the Storm Haven specification — see `README.md` for the index.
+Part of the Dungeon Helper specification — see `README.md` for the index.
 
 **What this is for.** Rolling and calling out initiative, then keeping tally
 of whose turn it is, was disrupting play more than it should — dice rolls

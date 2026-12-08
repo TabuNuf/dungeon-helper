@@ -1,4 +1,4 @@
-// Storm Haven as a desktop app (Electron), for Windows and Mac.
+// Dungeon Helper as a desktop app (Electron), for Windows and Mac.
 //
 // The server runs right here, in Electron's main process: it is plain Node
 // with no npm packages, so server.js's startServer() needs nothing else.
@@ -14,7 +14,7 @@ const path = require('path');
 const http = require('http');
 const { app, BrowserWindow, Menu, dialog, shell, clipboard } = require('electron');
 
-app.setName('Storm Haven');
+app.setName('Dungeon Helper');
 
 const { startServer } = require('../server');
 const { DATA_DIR } = require('../engine/dataDir');
@@ -39,7 +39,7 @@ let logStream = null;
 function openLog() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   logStream = fs.createWriteStream(LOG_FILE, { flags: 'w' });
-  logStream.write(`Storm Haven ${app.getVersion()}, ${new Date().toString()}\n`);
+  logStream.write(`Dungeon Helper ${app.getVersion()}, ${new Date().toString()}\n`);
 }
 const log = {
   log: (...a) => { console.log(...a); logStream && logStream.write(a.join(' ') + '\n'); },
@@ -55,7 +55,7 @@ function logTail(lines = 15) {
 }
 
 function fail(headline, detail) {
-  dialog.showErrorBox('Storm Haven', `${headline}\n\n${detail || logTail()}\n\nFull log: ${LOG_FILE}`);
+  dialog.showErrorBox('Dungeon Helper', `${headline}\n\n${detail || logTail()}\n\nFull log: ${LOG_FILE}`);
 }
 
 // Does a server already answer at this URL?
@@ -76,7 +76,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
-    title: 'Storm Haven',
+    title: 'Dungeon Helper',
     backgroundColor: '#14161c',
     icon: DEV_ICON,
     webPreferences: { contextIsolation: true, nodeIntegration: false }
@@ -95,7 +95,7 @@ function createWindow() {
 }
 
 function openHelp() {
-  const win = new BrowserWindow({ width: 1000, height: 800, title: 'Storm Haven help' });
+  const win = new BrowserWindow({ width: 1000, height: 800, title: 'Dungeon Helper help' });
   win.loadFile(path.join(__dirname, '..', 'help.html'));
 }
 
@@ -122,7 +122,7 @@ function buildMenu() {
     {
       role: 'help',
       submenu: [
-        { label: 'Storm Haven Help', click: openHelp },
+        { label: 'Dungeon Helper Help', click: openHelp },
         { label: 'Open Server Log', click: () => shell.openPath(LOG_FILE) }
       ]
     }

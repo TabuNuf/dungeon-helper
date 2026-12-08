@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { resolveDataDir, resolveOldDataDir, migrateLegacyData } = require('../engine/dataDir');
+const { resolveDataDir, resolveOldDataDirs, migrateLegacyData } = require('../engine/dataDir');
 
 function tempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -17,27 +17,31 @@ test('WT_DATA_DIR overrides the data folder on every platform', () => {
 test('on a Mac the data folder is in Application Support', () => {
   assert.equal(
     resolveDataDir({}, 'darwin', '/Users/x'),
-    path.join('/Users/x', 'Library', 'Application Support', 'Storm Haven')
+    path.join('/Users/x', 'Library', 'Application Support', 'Dungeon Helper')
   );
 });
 
-test('the old data folder is the one under the app\'s former name, unless WT_DATA_DIR is set', () => {
-  assert.equal(
-    resolveOldDataDir({}, 'darwin', '/Users/x'),
-    path.join('/Users/x', 'Library', 'Application Support', 'Weather And Time')
-  );
-  assert.equal(resolveOldDataDir({}, 'linux', '/home/x'), path.join('/home/x', '.local', 'share', 'weather-and-time'));
-  assert.equal(resolveOldDataDir({ WT_DATA_DIR: '/srv/wt' }, 'darwin', '/Users/x'), null);
+test('the old data folders are the ones under the app\'s former names, newest first, unless WT_DATA_DIR is set', () => {
+  const support = path.join('/Users/x', 'Library', 'Application Support');
+  assert.deepEqual(resolveOldDataDirs({}, 'darwin', '/Users/x'), [
+    path.join(support, 'Storm Haven'),
+    path.join(support, 'Weather And Time'),
+  ]);
+  assert.deepEqual(resolveOldDataDirs({}, 'linux', '/home/x'), [
+    path.join('/home/x', '.local', 'share', 'storm-haven'),
+    path.join('/home/x', '.local', 'share', 'weather-and-time'),
+  ]);
+  assert.deepEqual(resolveOldDataDirs({ WT_DATA_DIR: '/srv/wt' }, 'darwin', '/Users/x'), []);
 });
 
 test('elsewhere it follows XDG_DATA_HOME, falling back to ~/.local/share', () => {
-  assert.equal(resolveDataDir({ XDG_DATA_HOME: '/d' }, 'linux', '/home/x'), path.join('/d', 'storm-haven'));
-  assert.equal(resolveDataDir({}, 'linux', '/home/x'), path.join('/home/x', '.local', 'share', 'storm-haven'));
+  assert.equal(resolveDataDir({ XDG_DATA_HOME: '/d' }, 'linux', '/home/x'), path.join('/d', 'dungeon-helper'));
+  assert.equal(resolveDataDir({}, 'linux', '/home/x'), path.join('/home/x', '.local', 'share', 'dungeon-helper'));
 });
 
 test('migration moves the old save file and user-content into the data folder', () => {
   const code = tempDir('wt-code-');
-  const data = path.join(tempDir('wt-data-'), 'Storm Haven');
+  const data = path.join(tempDir('wt-data-'), 'Dungeon Helper');
   fs.writeFileSync(path.join(code, 'save-state.json'), '{"a":1}');
   fs.mkdirSync(path.join(code, 'user-content', 'regions'), { recursive: true });
   fs.writeFileSync(path.join(code, 'user-content', 'regions', 'r.json'), '{}');

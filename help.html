@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Help &mdash; Storm Haven</title>
+<title>Help &mdash; Dungeon Helper</title>
 <!--
   A standalone instruction file, not part of the app: it sits at the root of
   the project and is meant to be opened by double-clicking it. All styling is
@@ -181,7 +181,7 @@
 <div class="wrap">
 
 <header>
-  <h1>Storm Haven <span class="sub">Help</span></h1>
+  <h1>Dungeon Helper <span class="sub">Help</span></h1>
   <p class="lede">A local web app for running an atmospheric weather-and-time
   display during tabletop RPG sessions. Your computer runs the server, players
   watch a tablet showing the in-world time, date, season, and weather, and you
@@ -214,19 +214,19 @@ app, for Windows and Mac, or <code>npm start</code> from the project folder.</p>
 
 <ul>
   <li><strong>Mac with Apple silicon</strong> (M1 and later):
-  <code>Storm Haven-1.0.0-mac-arm64.dmg</code></li>
-  <li><strong>Mac with Intel</strong>: <code>Storm Haven-1.0.0-mac-x64.dmg</code></li>
-  <li><strong>Windows</strong>: <code>Storm Haven-1.0.0-win-x64.exe</code></li>
+  <code>Dungeon Helper-1.0.0-mac-arm64.dmg</code></li>
+  <li><strong>Mac with Intel</strong>: <code>Dungeon Helper-1.0.0-mac-x64.dmg</code></li>
+  <li><strong>Windows</strong>: <code>Dungeon Helper-1.0.0-win-x64.exe</code></li>
 </ul>
 
-<p>On a Mac, open the <code>.dmg</code> and drag Storm Haven into
+<p>On a Mac, open the <code>.dmg</code> and drag Dungeon Helper into
 Applications. On Windows, run the <code>.exe</code> and follow the
 installer.</p>
 
 <div class="note warn">
   <strong>The first start warns that the app is unsigned.</strong> The app
   isn't signed with an Apple or Microsoft certificate, so both systems are
-  wary of it the first time. On a Mac, if it says Storm Haven can't be opened:
+  wary of it the first time. On a Mac, if it says Dungeon Helper can't be opened:
   right-click (or <kbd>Ctrl</kbd>-click) the app in Applications, choose
   <strong>Open</strong>, then <strong>Open</strong> again. If that is not
   offered, go to System Settings &rarr; Privacy &amp; Security and choose
@@ -243,7 +243,7 @@ running when you quit.</p>
 
 <p>The menus have what the GM panel doesn't: <strong>File &rarr; Copy Tablet
 Address</strong>, <strong>File &rarr; Show Data Folder</strong>,
-<strong>Help &rarr; Storm Haven Help</strong> (this page) and
+<strong>Help &rarr; Dungeon Helper Help</strong> (this page) and
 <strong>Help &rarr; Open Server Log</strong>. The server's output goes to
 <code>server.log</code> in the data folder (see
 <a href="#saving">How state is saved</a>), overwritten on each start. If the
@@ -274,7 +274,7 @@ else: the server uses no npm packages, so <code>npm start</code> works without
 <p>It prints the addresses it serves and where it keeps its data:</p>
 
 <pre><code>GM control panel: http://localhost:3000/gm
-Data folder:      /Users/you/Library/Application Support/Storm Haven
+Data folder:      /Users/you/Library/Application Support/Dungeon Helper
 Tablet display:   http://192.168.1.42:3000/display
 Backlog editor:   http://localhost:3000/gm/todos.html</code></pre>
 
@@ -320,7 +320,7 @@ is on. To check the Wi-Fi address on a Mac, in Terminal:</p>
   <strong>The first start asks about the firewall.</strong> The first time
   the server starts, the firewall asks whether it may accept incoming network
   connections: on Windows always, on a Mac if the macOS firewall is on. It
-  asks about Storm Haven (the desktop app) or <code>node</code>
+  asks about Dungeon Helper (the desktop app) or <code>node</code>
   (<code>npm start</code>). Choose <strong>Allow</strong>; on Windows, tick
   <strong>Private networks</strong>. Otherwise the tablet can't connect. The
   GM panel on the same computer works either way.
@@ -415,8 +415,8 @@ the tablet within the second. The controls you'll reach for most:</p>
 
 <p>Everything the app saves lives in a data folder outside the project
 folder, so updating the code never touches a campaign. On a Mac that is
-<code>~/Library/Application Support/Storm Haven/</code>, on Windows
-<code>%APPDATA%\Storm Haven\</code>. The server prints the exact path at
+<code>~/Library/Application Support/Dungeon Helper/</code>, on Windows
+<code>%APPDATA%\Dungeon Helper\</code>. The server prints the exact path at
 startup, and the desktop app opens it from <strong>File &rarr; Show Data
 Folder</strong>. To put it somewhere else, start the server
 with <code>WT_DATA_DIR</code> set to another folder.</p>
@@ -426,10 +426,14 @@ start after updating moves them into the data folder. If the data folder
 already has its own copy, the old one is left where it is, and the server
 says so at startup.</p>
 
-<p>Until 8 December 2026 the app was called Weather &amp; Time, and its data
-folder was <code>~/Library/Application Support/Weather And Time/</code>. The
-first start after updating moves the save and your authored content from there
-into the new folder, on the same terms. The Mac-only launcher from that time
+<p>The app was called Weather &amp; Time until 8 December 2026, then Storm
+Haven for a short while. Its data folder was
+<code>~/Library/Application Support/Weather And Time/</code>, then
+<code>~/Library/Application Support/Storm Haven/</code>
+(<code>%APPDATA%\Storm Haven\</code> on Windows). The first start after
+updating moves the save and your authored content from either one into the new
+folder, on the same terms, taking the Storm Haven copy first. The Mac-only
+launcher from that time
 (<code>Weather And Time.app</code> or <code>Storm Haven.app</code> in the
 project's <code>launcher/</code> folder) is gone; remove it from the Dock and
 install the desktop app instead.</p>
@@ -477,7 +481,7 @@ if you want to resume mid-session rather than starting fresh.</p>
   </tr>
   <tr>
     <td>Tablet won't connect, but the GM panel works</td>
-    <td>The firewall is blocking the server (Storm Haven, or <code>node</code>
+    <td>The firewall is blocking the server (Dungeon Helper, or <code>node</code>
     with <code>npm start</code>). On a Mac: System Settings &rarr; Network
     &rarr; Firewall &rarr; Options, and allow incoming connections for it. On
     Windows: Windows Security &rarr; Firewall &amp; network protection &rarr;
@@ -485,13 +489,13 @@ if you want to resume mid-session rather than starting fresh.</p>
     it.</td>
   </tr>
   <tr>
-    <td>Mac says Storm Haven &ldquo;can't be opened&rdquo; or is
+    <td>Mac says Dungeon Helper &ldquo;can't be opened&rdquo; or is
     &ldquo;damaged&rdquo;</td>
     <td>It's unsigned. Right-click the app, <strong>Open</strong>, then
     <strong>Open</strong> again, or System Settings &rarr; Privacy &amp;
     Security &rarr; <strong>Open Anyway</strong>. If it still says
-    &ldquo;damaged&rdquo;, run <code>xattr -cr "/Applications/Storm
-    Haven.app"</code> in Terminal once.</td>
+    &ldquo;damaged&rdquo;, run <code>xattr -cr "/Applications/Dungeon
+    Helper.app"</code> in Terminal once.</td>
   </tr>
   <tr>
     <td>Windows says &ldquo;Windows protected your PC&rdquo;</td>
@@ -929,8 +933,8 @@ the model.</p>
 </table>
 </div>
 
-<p>In the data folder (<code>~/Library/Application Support/Storm Haven/</code>
-on a Mac, <code>%APPDATA%\Storm Haven\</code> on Windows), not the project
+<p>In the data folder (<code>~/Library/Application Support/Dungeon Helper/</code>
+on a Mac, <code>%APPDATA%\Dungeon Helper\</code> on Windows), not the project
 folder:</p>
 
 <div class="scroll">
@@ -1040,7 +1044,7 @@ for it to be archived with a note saying why.</p>
 </section>
 
 <footer>
-  Storm Haven &mdash; a local tool for tabletop sessions. This file is
+  Dungeon Helper &mdash; a local tool for tabletop sessions. This file is
   the documentation for the project; there is no separate README. Deeper design
   detail on any feature lives in <code>Specification/</code>.
 </footer>

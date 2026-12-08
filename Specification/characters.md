@@ -1,6 +1,6 @@
 # Characters — the party roster and each PC's stat sheet
 
-Part of the Storm Haven specification — see `README.md` for the index.
+Part of the Dungeon Helper specification — see `README.md` for the index.
 
 **What this is for.** `CharacterModule` owns the party roster independent
 of any one feature that reads it. It started life inside `BattleModule` (a
