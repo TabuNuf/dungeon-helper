@@ -27,6 +27,12 @@ const LOG_FILE = path.join(DATA_DIR, 'server.log');
 // itself. Keep it in a subfolder so the campaign files stay easy to find.
 app.setPath('userData', path.join(DATA_DIR, 'browser'));
 
+// A built app gets its icon from the installer (build/icon.png, turned into
+// .icns and .ico by electron-builder). Run from the project folder with
+// `npm run desktop`, it would show Electron's own icon, so set it here.
+const DEV_ICON = app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png');
+if (DEV_ICON && app.dock) app.whenReady().then(() => app.dock.setIcon(DEV_ICON));
+
 // Server output goes to server.log in the data folder, overwritten on each
 // start, and to the terminal when there is one (`npm run desktop`).
 let logStream = null;
@@ -72,6 +78,7 @@ function createWindow() {
     height: 900,
     title: 'Storm Haven',
     backgroundColor: '#14161c',
+    icon: DEV_ICON,
     webPreferences: { contextIsolation: true, nodeIntegration: false }
   });
   mainWindow.loadURL(gmUrl);

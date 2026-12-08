@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.js",
     "desktop": "electron .",
     "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "dist:win": "electron-builder --win",
+    "icon": "electron tools/render-icon.js"
   },
   "engines": {
     "node": ">=18.11"
@@ -23,7 +24,8 @@
     "appId": "app.stormhaven.desktop",
     "productName": "Storm Haven",
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "build"
     },
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "files": [
@@ -38,20 +40,23 @@
       "state/**",
       "content/**",
       "public/**",
-      "tools/**"
+      "tools/**",
+      "!tools/render-icon.js"
     ],
     "mac": {
       "target": [
         { "target": "dmg", "arch": ["arm64", "x64"] }
       ],
       "category": "public.app-category.games",
-      "identity": null
+      "identity": null,
+      "icon": "build/icon.png"
     },
     "win": {
       "target": [
         { "target": "nsis", "arch": ["x64"] }
       ],
-      "signExecutable": false
+      "signExecutable": false,
+      "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Storm Haven app icon: a lighthouse in a storm. Source for
+       build/icon.png; regenerate it with `npm run icon`. The body follows
+       Apple's icon grid (824px square, 100px margin) so the Mac icon sits
+       the same size as its neighbours in the Dock. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3754"/>
+      <stop offset="0.65" stop-color="#1a2133"/>
+      <stop offset="1" stop-color="#11151f"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d3150"/>
+      <stop offset="1" stop-color="#0e1729"/>
+    </linearGradient>
+    <linearGradient id="beamL" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffd27a" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffd27a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd27a" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffd27a" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe3a3" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffc45c" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="body">
+      <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#body)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+
+    <!-- Storm cloud -->
+    <g fill="#465373">
+      <circle cx="250" cy="225" r="120"/>
+      <circle cx="400" cy="170" r="135"/>
+      <circle cx="580" cy="185" r="130"/>
+      <circle cx="750" cy="230" r="125"/>
+      <rect x="100" y="100" width="824" height="200"/>
+    </g>
+    <g fill="#3a4561">
+      <circle cx="320" cy="290" r="80"/>
+      <circle cx="470" cy="275" r="90"/>
+      <circle cx="650" cy="285" r="85"/>
+      <circle cx="800" cy="300" r="70"/>
+    </g>
+
+    <!-- Rain -->
+    <g stroke="#7f8fb4" stroke-width="10" stroke-linecap="round" opacity="0.55">
+      <line x1="215" y1="400" x2="190" y2="470"/>
+      <line x1="285" y1="520" x2="260" y2="590"/>
+      <line x1="180" y1="610" x2="155" y2="680"/>
+      <line x1="345" y1="400" x2="320" y2="470"/>
+      <line x1="700" y1="390" x2="675" y2="460"/>
+      <line x1="800" y1="500" x2="775" y2="570"/>
+      <line x1="745" y1="620" x2="720" y2="690"/>
+      <line x1="860" y1="400" x2="835" y2="470"/>
+    </g>
+
+    <!-- Beams -->
+    <polygon points="512,402 100,300 100,520" fill="url(#beamL)"/>
+    <polygon points="512,402 924,300 924,520" fill="url(#beamR)"/>
+    <circle cx="512" cy="402" r="120" fill="url(#glow)"/>
+
+    <!-- Sea -->
+    <path d="M100 780 Q 180 745 260 780 T 420 780 T 580 780 T 740 780 T 900 780 T 1060 780 V 924 H 100 Z" fill="url(#sea)"/>
+
+    <!-- Lighthouse -->
+    <polygon points="430,800 594,800 568,462 456,462" fill="#e9e4d8"/>
+    <polygon points="444,640 580,640 575,580 449,580" fill="#b8483e"/>
+    <polygon points="434,760 590,760 585,700 439,700" fill="#b8483e"/>
+    <rect x="440" y="446" width="144" height="22" rx="6" fill="#2a2f3d"/>
+    <rect x="468" y="362" width="88" height="86" rx="8" fill="#ffd27a"/>
+    <rect x="468" y="362" width="88" height="86" rx="8" fill="none" stroke="#2a2f3d" stroke-width="10"/>
+    <line x1="512" y1="362" x2="512" y2="448" stroke="#2a2f3d" stroke-width="8"/>
+    <polygon points="452,366 572,366 512,300" fill="#b8483e"/>
+    <circle cx="512" cy="296" r="11" fill="#2a2f3d"/>
+
+    <!-- Waves breaking at the foot -->
+    <path d="M100 822 Q 190 790 280 822 T 460 822 T 640 822 T 820 822 T 1000 822 V 924 H 100 Z" fill="#162641"/>
+    <path d="M100 822 Q 190 790 280 822 T 460 822 T 640 822 T 820 822 T 1000 822" fill="none" stroke="#5e7bab" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+  </g>
+</svg>

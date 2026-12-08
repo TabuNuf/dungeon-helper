@@ -682,7 +682,13 @@ and Open Server Log.
 `package.json`: a `.dmg` per Mac architecture (arm64, x64) and an NSIS
 installer for Windows x64, all built on a Mac into `dist/`. Builds are
 unsigned (personal use; decided 2026-12-08). `win.signExecutable: false`
-skips signing but still writes the product name into the `.exe`. Updates
+skips signing but still writes the product name and icon into the `.exe`.
+The icon is drawn in `build/icon.svg` (a lighthouse in a storm, on Apple's
+824px-in-1024 grid) and rendered to `build/icon.png` by
+`tools/render-icon.js` (`npm run icon`), which uses Electron's own renderer so
+no image tools are needed. electron-builder makes the `.icns` and `.ico`
+from the PNG. `npm run desktop` sets the same PNG as the Dock and window
+icon, since an unpackaged run would otherwise show Electron's. Updates
 are manual: install a newer installer over the old one. The `files` list
 decides what goes in the app. Tests, `todos/`, `Specification/` and
 `node_modules/` stay out.

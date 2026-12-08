@@ -258,7 +258,9 @@ installer over the old one; the data folder is not touched.</p>
   app): <code>npm run dist:mac</code> makes both Mac installers and
   <code>npm run dist:win</code> the Windows one, in <code>dist/</code>. Both
   can be built on a Mac. <code>npm run desktop</code> runs the app straight
-  from the project folder without building it.
+  from the project folder without building it. The app icon is drawn in
+  <code>build/icon.svg</code>; after editing it, <code>npm run icon</code>
+  makes <code>build/icon.png</code>, which the builds use.
 </div>
 
 <h3>From a terminal</h3>
@@ -916,6 +918,7 @@ the model.</p>
   <tr><td><code>modules/</code></td><td>Server-side game modules, one folder each &mdash; clock, season, moon, region, weather, food, encounters, characters, battle, treasure, sound, theme</td></tr>
   <tr><td><code>content/</code></td><td>The regions the app ships with, one JSON file each</td></tr>
   <tr><td><code>desktop/</code></td><td>The desktop app (Electron): starts the server and shows the GM panel in its own window</td></tr>
+  <tr><td><code>build/</code></td><td>The app icon: <code>icon.svg</code> (the drawing) and <code>icon.png</code> (made from it by <code>npm run icon</code>)</td></tr>
   <tr><td><code>dist/</code></td><td>The built installers, after <code>npm run dist:mac</code> or <code>dist:win</code>. Not in git.</td></tr>
   <tr><td><code>state/</code></td><td>Plain data the app never asks you to edit: encounter types</td></tr>
   <tr><td><code>public/gm/</code></td><td>GM panel, one script per tile under <code>modules/</code>, plus a matching <code>.css</code> for the tiles that need one</td></tr>
