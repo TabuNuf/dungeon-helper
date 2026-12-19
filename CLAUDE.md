@@ -63,7 +63,7 @@ If the code and the spec disagree on something that isn't a documented open ques
 
 ## The backlog is on the Doit board
 
-Since 2026-12-18 the backlog lives on the Doit board (project id `dungeon-helper`), not in `todos/`. `DEPLOYMENT-TODO.md` stays separate: it is the path to hosting this online. `todos/open/` and `todos/order.json` are frozen copies of what was moved: never add to them or read them for work. T-002.20 retires them and the `/gm/todos.html` page.
+Since 2026-12-18 the backlog lives on the Doit board (project id `dungeon-helper`), not in `todos/`. `DEPLOYMENT-TODO.md` stays separate: it is the path to hosting this online. The old `todos/open/` files and the `/gm/todos.html` backlog page were removed (T-002.20); only `todos/archive/` remains.
 
 - Bugs go to the rolling bug epic `EPIC-001` with `doit add dungeon-helper EPIC-001 "<title>" --type bug --description "<symptoms, files, root cause if known>"`. Anything else the user describes goes into the epic it belongs to, or to the end of `EPIC-002` when none fits. Don't start fixing it right away unless asked to.
 - `EPIC-002` (Parked) holds the old todos in their old priority order. It is split into real epics before anything is built from it.

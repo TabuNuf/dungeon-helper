@@ -166,7 +166,7 @@ display's `#battle-conditions` readout — see the "two deliberate
 exceptions" section above for why this one isn't gated on
 `showPlayerControls` the way the turn tracker is. See
 `todos/2026-08-17-environmental-combat-conditions.md` for the scoping
-discussion and `todos/2026-08-18-custom-environmental-conditions.md` for
+discussion and Doit task `dungeon-helper/T-002.2` for
 what's still deferred (a way for the GM to add their own custom conditions
 beyond this fixed list).
 
@@ -181,4 +181,4 @@ beyond this fixed list).
   screen and having it gate whether an encounter or treasure is noticed).
   Character sheet data is the prerequisite for that, but the roll-and-
   reveal flow itself is a separate, not-yet-built follow-up — see
-  `todos/2026-08-19-secret-stat-roll.md`.
+  Doit task `dungeon-helper/T-002.5`.

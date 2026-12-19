@@ -74,12 +74,12 @@ rolled) since nothing about the type table changes what that button is for.
 - No difficulty scaling by party size or level. Raised in the same
   conversation that scoped this, but the GM doesn't track party size/level
   anywhere yet and explicitly deferred that tracking — see
-  `todos/2026-08-18-track-party-size-and-level.md`. Every type rolls with
+  Doit task `dungeon-helper/T-002.4`. Every type rolls with
   equal likelihood regardless of how tough the party is.
 - No automatic hook from `hidden-treasure-cache` into `TreasureModule` —
   the GM reads the container-flavor card and opens the existing Treasure
   panel by hand if they want to actually run it. An auto-generated loot
-  list is its own deferred idea, `todos/2026-08-17-treasure-generator.md`.
+  list is its own deferred idea, Doit task `dungeon-helper/T-002.1`.
 - No weighting between types — all thirty roll with equal probability. Easy
   to add a `weight` field to `ENCOUNTER_TYPES` later (same shape as the
   wildlife table's `weight`) if some types turn out to come up too often or

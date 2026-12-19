@@ -275,8 +275,7 @@ else: the server uses no npm packages, so <code>npm start</code> works without
 
 <pre><code>GM control panel: http://localhost:3000/gm
 Data folder:      /Users/you/Library/Application Support/Dungeon Helper
-Tablet display:   http://192.168.1.42:3000/display
-Backlog editor:   http://localhost:3000/gm/todos.html</code></pre>
+Tablet display:   http://192.168.1.42:3000/display</code></pre>
 
 <p>Open the <strong>GM control panel</strong> on the computer running the
 server. That's the page you drive the session from. Stop the server with
@@ -383,8 +382,6 @@ settings instead of typing them on the command line.</p>
   allowed for a year. The display can still press the battle
   <strong>Done</strong> button, but nothing else on it can change the
   game.</li>
-  <li><strong>The backlog editor</strong> is switched off, because it edits
-  files on the server.</li>
 </ul>
 
 <p>To lock out every tablet that has the old link, change
@@ -572,11 +569,6 @@ if you want to resume mid-session rather than starting fresh.</p>
     <td>The server is refusing to start because a module asked for a value
     nothing provides &mdash; you will only see this after editing the code.
     The message names the missing value and which module wanted it.</td>
-  </tr>
-  <tr>
-    <td>Backlog page won't save</td>
-    <td>It needs the server running, and a server started before the backlog
-    feature was added won't have the route &mdash; restart it.</td>
   </tr>
 </table>
 </div>
@@ -928,7 +920,7 @@ the model.</p>
   <tr><td><code>public/gm/</code></td><td>GM panel, one script per tile under <code>modules/</code>, plus a matching <code>.css</code> for the tiles that need one</td></tr>
   <tr><td><code>public/display/</code></td><td>The tablet display</td></tr>
   <tr><td><code>public/shared/</code></td><td>Helpers used by both pages</td></tr>
-  <tr><td><code>todos/</code></td><td>The backlog &mdash; see the next tab</td></tr>
+  <tr><td><code>todos/</code></td><td>The archive of tasks finished before the backlog moved to Doit (see the next tab)</td></tr>
   <tr><td><code>Specification/</code></td><td>The design this is being built toward</td></tr>
 </table>
 </div>
@@ -959,87 +951,34 @@ torn out without touching the rest.
 
 <h2>What the backlog is</h2>
 
-<p>Nothing to do with running a game: <code>todos/</code> is the list of work
-on the app itself &mdash; bugs to fix, features to build, ideas to scope. One
-task per file, kept in the project so it travels with the code.</p>
+<p>Nothing to do with running a game: the backlog is the list of work on the
+app itself: bugs to fix, features to build, ideas to scope. Since 2026-12-18 it
+lives on the Doit board, under the project <code>dungeon-helper</code>, not in
+this folder.</p>
 
 <p>It's separate from <code>DEPLOYMENT-TODO.md</code>, which is specifically
 about hosting this online one day.</p>
 
-<h2>The editor</h2>
+<h2>Opening it</h2>
 
-<p>With the server running, open
-<strong><code>http://localhost:3000/gm/todos.html</code></strong>. Unlike this
-help file, that page does need the server, because it writes to disk.</p>
+<p>Start the board from the Doit folder with <code>node bin/server.js</code>
+and open <strong><code>http://localhost:4317</code></strong>, or use its
+command line, <code>node ~/Repos/doit/bin/doit.js help</code>. Dungeon
+Helper's own server no longer has a backlog page.</p>
 
 <ul>
-  <li>The left column lists open tasks in priority order, numbered.
-  <strong>Drag a row</strong> to reprioritize.</li>
-  <li>Click a task to read and edit its title and body on the right. The body
-  is markdown.</li>
-  <li><strong>New task</strong> asks for a title and adds it at the bottom, at
-  lowest priority.</li>
-  <li><strong>Save</strong>, or <kbd>&#8984;S</kbd>, writes everything to disk.
-  The badge tracks unsaved changes and the browser warns before you close with
-  edits pending.</li>
+  <li><strong>EPIC-001, Bugs (rolling)</strong> holds the bugs.</li>
+  <li><strong>EPIC-002, Backlog moved from todos/</strong> holds the other
+  tasks from the old list, in their old order. It is parked until it is split
+  into real epics.</li>
 </ul>
 
-<p>The page reloads whenever it regains focus, as long as nothing is unsaved,
-so a tab left open all day won't overwrite a change made elsewhere.</p>
+<h2>The old files</h2>
 
-<h2>The files</h2>
-
-<div class="scroll">
-<table>
-  <tr><th>Path</th><th>What it is</th></tr>
-  <tr>
-    <td><code>todos/open/&lt;id&gt;.json</code></td>
-    <td>One open task: <code>id</code>, <code>title</code>, <code>created</code>,
-    <code>status</code>, and a markdown <code>body</code>. The id matches the
-    filename, in the form <code>YYYY-MM-DD-slug</code>.</td>
-  </tr>
-  <tr>
-    <td><code>todos/order.json</code></td>
-    <td>Priority, and only priority: a list of ids, highest first. The task
-    files carry no priority of their own, so reordering touches this file
-    alone.</td>
-  </tr>
-  <tr>
-    <td><code>todos/archive/</code></td>
-    <td>Finished tasks, one markdown file each, with a note on what actually
-    changed. Kept as the record; never deleted.</td>
-  </tr>
-  <tr>
-    <td><code>todos/README.md</code></td>
-    <td>The same layout, explained next to the files.</td>
-  </tr>
-</table>
-</div>
-
-<p>One task per file means reading or editing one task never involves loading
-the others. Editing them by hand in an editor is perfectly fine &mdash; the
-page is a convenience, not the only way in.</p>
-
-<div class="note">
-  <strong>Two things that must agree.</strong> Every id in
-  <code>order.json</code> needs a file in <code>open/</code>, and every file in
-  <code>open/</code> needs to appear in <code>order.json</code>. If they drift
-  apart, the editor shows a warning banner across the top rather than quietly
-  guessing, and still lists any task missing from the order so it can't
-  disappear.
-</div>
-
-<h2>Finishing a task</h2>
-
-<p>The editor has no delete or done button on purpose. Completing a task means
-writing it out to <code>todos/archive/</code> with a paragraph describing what
-changed &mdash; and that note is the whole point of the archive, so it's done
-deliberately rather than by pressing a button. That also means the editor never
-deletes a file, which is what stops a stale browser tab from wiping a task
-added since it loaded.</p>
-
-<p>To drop a task you've decided not to do, remove its entry by hand, or ask
-for it to be archived with a note saying why.</p>
+<p><code>todos/archive/</code> keeps the tasks finished before the move, one
+markdown file each, with a note on what changed. They are the record and are
+never deleted. The old <code>todos/open/</code> files, <code>order.json</code>
+and the <code>/gm/todos.html</code> page are gone.</p>
 
 </section>
 

@@ -656,7 +656,7 @@ process runs it in-process, where Tauri would need a bundled Node sidecar or
 a Rust rewrite.
 
 **The server's start/stop contract.** `server.js` exports
-`startServer({ port, env, backlog, log, migrate })`. It resolves once
+`startServer({ port, env, log, migrate })`. It resolves once
 listening with `{ port, gmUrl, lanOrigins(), stop() }`, and rejects with the
 listen error (`EADDRINUSE` when the port is taken). `stop()` clears the tick
 and save timers, saves, closes every WebSocket and the listener, and does not
@@ -667,8 +667,7 @@ before.
 **What the app does.** It points Electron's own browser data at
 `<data folder>/browser`, so the campaign files aren't mixed with caches.
 It writes the server's output to `<data folder>/server.log`, overwritten on
-each start, and starts the server on port 3000 (or `PORT`) with the backlog
-editor off once packaged, since there is no `todos/` folder to edit. Then it
+each start, and starts the server on port 3000 (or `PORT`). Then it
 opens `gmUrl` in its own window. Same-origin `window.open` stays in the app;
 any other link goes to the system browser. If the port is taken and something
 answers there, it opens that server instead and doesn't stop it on quit.
@@ -737,9 +736,6 @@ with it off; `lanOrigins` is this machine's non-internal IPv4 addresses as
 `lanOrigins[0]` instead of the page's own origin when the panel is open as
 `localhost`. The same address, without the key, is shown in the page header
 on every page; clicking it copies the full link.
-
-**The backlog editor** (`tools/todosApi.js`) is not mounted while login is on,
-since it writes files on the server.
 
 Not covered yet: rate limiting beyond a fixed 1-second pause on a failed
 login, and shape checks on the messages a GM sends. Both are tracked in

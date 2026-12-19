@@ -135,7 +135,7 @@ already had. The sidebar's edit mode has to list modules to a person, and
 - `public/gm/index.html` — the `#gm-layout` wrapper the sidebar is inserted
   into, and the header's sidebar toggle.
 - `public/gm/style.css` — the fixed-height shell (`body.gm-panel`, scoped
-  because `todos.html` shares this stylesheet), the sidebar, and the edit
+  because `region-editor.html` shares this stylesheet), the sidebar, and the edit
   chrome.
 
 ## Open questions

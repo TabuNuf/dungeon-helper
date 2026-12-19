@@ -51,7 +51,8 @@ Node's `crypto`, so no new dependency.
 files under `todos/`. Mount it only when running locally (e.g. behind an
 environment flag), or at minimum behind the GM login.
 
-Done: not mounted while login is on.
+Done: not mounted while login is on, and since 2026-12-18 removed altogether
+(the backlog moved to the Doit board).
 
 ## 3. Move secrets to environment variables
 

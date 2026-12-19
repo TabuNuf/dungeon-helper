@@ -5,9 +5,9 @@
    with no rules left stranded here. What stays: the page frame and
    sidebar (pages.js), and the shared control vocabulary every tile is
    built from -- .panel, .row, button, the inputs, .badge, .toggle-btn,
-   .danger-btn, .info-icon, the details accordion, .hidden. todos.html
-   and region-editor.html load this file too and reach the same
-   vocabulary; neither loads any module stylesheet. */
+   .danger-btn, .info-icon, the details accordion, .hidden.
+   region-editor.html loads this file too and reaches the same
+   vocabulary; it loads no module stylesheet. */
 
 * { box-sizing: border-box; }
 
@@ -22,7 +22,7 @@ body {
 /* The GM panel shell is a fixed-height column: header, then sidebar +
    panels filling the rest. The panel grid scrolls inside itself so the
    page sidebar stays fully visible at any scroll depth. Scoped to
-   .gm-panel because todos.html shares this stylesheet. */
+   .gm-panel because region-editor.html shares this stylesheet. */
 body.gm-panel {
   height: 100vh;
   overflow: hidden;

@@ -598,7 +598,7 @@ fourth cannot be designed out. It has to be earned:
 That is the only evidence that matters, because it is the thing the whole
 redesign is for. Neither half is tested by any amount of reading.
 
-For the *add* side, `todos/open/2026-08-18-track-party-size-and-level.json`
+For the *add* side, Doit task `dungeon-helper/T-002.4`
 is the natural candidate — party size and level are exactly a document
 field plus a policy, with nothing else to them. If that lands as one
 folder and one registration line, the design works.

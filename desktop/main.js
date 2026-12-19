@@ -83,7 +83,7 @@ function createWindow() {
   });
   mainWindow.loadURL(gmUrl);
 
-  // Pages of the app itself (region editor, backlog) open in another app
+  // Pages of the app itself (the region editor) open in another app
   // window; anything else goes to the system browser.
   const ownOrigin = new URL(gmUrl).origin;
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -133,7 +133,7 @@ function buildMenu() {
 async function start() {
   openLog();
   try {
-    server = await startServer({ port: PORT, backlog: !app.isPackaged, log });
+    server = await startServer({ port: PORT, log });
     gmUrl = server.gmUrl;
     const lan = server.lanOrigins();
     tabletUrl = `${lan.length ? lan[0] : `http://localhost:${server.port}`}/display`;

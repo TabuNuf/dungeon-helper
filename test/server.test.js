@@ -13,7 +13,7 @@ const { startServer } = require('../server');
 const quiet = { log() {}, warn() {} };
 
 test('starts on a free port, serves the GM page, and stop() saves and closes', async () => {
-  const srv = await startServer({ port: 0, env: {}, backlog: false, log: quiet, migrate: false });
+  const srv = await startServer({ port: 0, env: {}, log: quiet, migrate: false });
   assert.ok(srv.port > 0);
   assert.equal(srv.gmUrl, `http://localhost:${srv.port}/gm`);
 
@@ -30,16 +30,16 @@ test('starts on a free port, serves the GM page, and stop() saves and closes', a
 });
 
 test('rejects with EADDRINUSE when the port is taken', async () => {
-  const first = await startServer({ port: 0, env: {}, backlog: false, log: quiet, migrate: false });
+  const first = await startServer({ port: 0, env: {}, log: quiet, migrate: false });
   await assert.rejects(
-    startServer({ port: first.port, env: {}, backlog: false, log: quiet, migrate: false }),
+    startServer({ port: first.port, env: {}, log: quiet, migrate: false }),
     { code: 'EADDRINUSE' }
   );
   await first.stop();
 });
 
-test('the backlog editor is off when asked', async () => {
-  const srv = await startServer({ port: 0, env: {}, backlog: false, log: quiet, migrate: false });
+test('there is no backlog API (the backlog moved to the Doit board)', async () => {
+  const srv = await startServer({ port: 0, env: {}, log: quiet, migrate: false });
   const res = await fetch(`http://localhost:${srv.port}/api/todos`);
   assert.notEqual(res.status, 200);
   await srv.stop();

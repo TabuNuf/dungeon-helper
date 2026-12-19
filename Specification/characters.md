@@ -79,6 +79,6 @@ an unwieldy scroll.
 - No "secret roll" UI (e.g. rolling a PC's Perception behind the screen and
   having it gate whether an encounter or treasure is noticed). This
   module's sheet data is the prerequisite for that feature, not the
-  feature itself — see `todos/2026-08-19-secret-stat-roll.md`.
+  feature itself — see Doit task `dungeon-helper/T-002.5`.
 - No per-combatant damage tracking — HP here is reference info the GM
   updates by hand, same as `battle-tracker.md`'s stance on the same field.

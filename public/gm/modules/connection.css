@@ -29,6 +29,6 @@
 #tablet-addr:hover { background: #343846; }
 
 /* The two connection states of the shared .badge; .badge itself stays
-   in style.css, where todos.html and the other modules reach it. */
+   in style.css, where region-editor.html and the other modules reach it. */
 .badge.offline { background: #5a2020; color: #f5c6c6; }
 .badge.online { background: #1f4d2e; color: #b9f0c8; }

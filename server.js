@@ -20,7 +20,6 @@ const { BattleModule } = require('./modules/battle');
 const { TreasureModule } = require('./modules/treasure');
 const { SoundModule } = require('./modules/sound');
 const { GraphicsThemeModule } = require('./modules/theme');
-const { mountTodosApi } = require('./tools/todosApi');
 const { createAuth } = require('./auth');
 
 // Starts the whole server: migrates old data, builds the engine, serves the
@@ -35,12 +34,10 @@ const { createAuth } = require('./auth');
 // Options:
 //   port     default PORT from the environment, else 3000
 //   env      where auth reads GM_PASSWORD etc., default process.env
-//   backlog  mount the backlog editor (tools/todosApi.js), default true. The
-//            packaged app turns it off: it has no todos/ folder to edit.
 //   log      something with log() and warn(), default console
 //   migrate  move old save files into the data folder first, default true.
 //            Tests turn it off so they can never move real files.
-function startServer({ port = Number(process.env.PORT) || 3000, env = process.env, backlog = true, log = console, migrate = true } = {}) {
+function startServer({ port = Number(process.env.PORT) || 3000, env = process.env, log = console, migrate = true } = {}) {
   // Login is off unless GM_PASSWORD is set; see auth.js.
   const auth = createAuth(env);
 
@@ -119,14 +116,6 @@ function startServer({ port = Number(process.env.PORT) || 3000, env = process.en
   app.use('/display', serveStatic(path.join(__dirname, 'public/display')));
   app.use('/shared', serveStatic(path.join(__dirname, 'public/shared')));
   app.get('/', (req, res) => res.redirect('/gm'));
-
-  // Backlog editor at /gm/todos.html -- a local dev tool over the files in
-  // todos/, not part of the game engine or the module system. See
-  // tools/todosApi.js. It writes files on the server, so it's left off
-  // whenever login is on (i.e. when the app is hosted), and in the packaged
-  // desktop app.
-  const backlogOn = backlog && !auth.enabled;
-  if (backlogOn) mountTodosApi(app);
 
   // The wire payload carries `world` -- every migrated module's state,
   // namespaced by domain (state.world.environment.weather.temperatureC) --
@@ -214,7 +203,6 @@ function startServer({ port = Number(process.env.PORT) || 3000, env = process.en
       } else {
         const lan = lanOrigins();
         log.log(`Tablet display:   ${lan.length ? `${lan[0]}/display` : `http://localhost:${port}/display`}`);
-        if (backlogOn) log.log(`Backlog editor:   http://localhost:${port}/gm/todos.html`);
       }
       resolve({ port, gmUrl, lanOrigins, stop });
     });

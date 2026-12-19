@@ -164,8 +164,7 @@ So does the vocabulary a tile is *built from*, as opposed to the rules that
 make it that tile: `.panel`, `.row`, `.row-label`, `button`, the input and
 `details` element styling, `.badge`, `.toggle-btn`, `.danger-btn`,
 `.info-icon`, `.section-divider`, `.section-heading`, `.hidden`. These are
-shared by three or more tiles and by `todos.html` and
-`region-editor.html`, which load `public/gm/style.css` and no module
+shared by three or more tiles and by `region-editor.html`, which loads `public/gm/style.css` and no module
 stylesheet at all. Duplicating them per module would be worse than sharing
 them. A single-variant rule is not shared vocabulary, though — `.badge`
 stays in the shell while `.badge.forecast` lives in `modules/weather.css`
@@ -206,7 +205,7 @@ by nothing else, with the shared vocabulary above as the only exception.
 ## Known leaks
 
 Recorded here so the tier list above is honest about what is currently
-true versus what is intended. Each has an entry in `todos/open/`.
+true versus what is intended. Each open one has a task on the Doit board (`dungeon-helper`).
 
 1. ~~**`display.js` hardcodes three module ids.**~~ **Fixed.** The
    per-frame `info` computation moved out of the shell into `TimeInfoUI`
@@ -274,19 +273,7 @@ deadlines, not "recompute myself whenever the clock moves."
 
 ## What is not a module
 
-`todos/`, `tools/todosApi.js` and `public/gm/todos.html` / `todos.js` /
-`todos.css` are the backlog editor. They are a local dev tool that happens
-to be served by the same Express app, mounted directly via
-`mountTodosApi(app)` in `server.js`. They do not register with the engine,
-do not implement `GameModule` or `UIModule`, do not appear in
-`serialize()`, and never touch the WebSocket.
-
-They are therefore out of scope for anything architectural. Don't read
-them for context when changing the app, don't treat `todosApi.js` as an
-example of how anything in the app works, and don't let a refactor of the
-module system reach into them. The only reason to open those files is to
-change the backlog editor itself.
-
-The same goes the other way: a change to the module system, the wire
-format or the engine can never require a change to the backlog editor. If
-it appears to, something has been wired together that shouldn't be.
+`todos/archive/` is the record of tasks finished before the backlog moved
+to the Doit board on 2026-12-18. Nothing in the app reads it, and it is out
+of scope for anything architectural. The backlog editor that used to be
+served at `/gm/todos.html` was removed with the move.
